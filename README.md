@@ -3,6 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/papptronix/ha-simple-status?color=c8922a&label=release)](https://github.com/papptronix/ha-simple-status/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/papptronix/ha-simple-status/total?color=c8922a)](https://github.com/papptronix/ha-simple-status/releases)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-41BDF5?logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
+[![HACS default list](https://img.shields.io/github/pulls/detail/state/hacs/default/17102?label=HACS%20default%20list&logo=homeassistantcommunitystore&logoColor=white)](https://github.com/hacs/default/pull/17102)
 [![License: MIT](https://img.shields.io/github/license/papptronix/ha-simple-status?color=c8922a)](LICENSE)
 
 [![Tests](https://github.com/papptronix/ha-simple-status/actions/workflows/tests.yml/badge.svg)](https://github.com/papptronix/ha-simple-status/actions/workflows/tests.yml)
