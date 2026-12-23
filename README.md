@@ -12,7 +12,7 @@
 
 **Your whole home in one sentence, with one button.** It tells you what needs you, and when nothing does, it says so.
 
-<p align="center"><img src="docs/screens.png" alt="Simple Status on three phones: a calm evening with the words “warming to 70°” touched and the thermostat's minus and plus in the button's place; bedtime, “The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min”, with one button, “Lock up, lights off”; and water at the kitchen sink on red, with “Shut off the water”" width="800"></p>
+<p align="center"><img src="docs/hero.gif" alt="Simple Status in use: “The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min.” The button “Lock up, lights off” is tapped twice, and it says “All is well.” Then the words “warming to 70°” are touched, the button turns into minus and plus, and the thermostat goes to 72°" width="800"></p>
 
 ## Why Simple Status
 
@@ -27,6 +27,8 @@
 - 📱 **Fits every screen.** Phones, foldables (closed, open or sideways) and wall tablets.
 - ⚡ **Nothing to set up.** It reads the doors, locks, lights, sensors, TVs and people you already have.
 - 🔒 **Private.** It runs in your browser and talks only to your Home Assistant.
+
+<p align="center"><img src="docs/screens.png" alt="Simple Status on three phones: a calm evening with the words “warming to 70°” touched and the thermostat's minus and plus in the button's place; bedtime, “The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min”, with one button, “Lock up, lights off”; and water at the kitchen sink on red, with “Shut off the water”" width="800"></p>
 
 <p align="center"><img src="docs/foldable.png" alt="Simple Status on a foldable phone. Open on its side: the sentence on the left, and on the right “Back door unlocked since 9:30” with the buttons Lock and Fine tonight. Closed: “All is well”, the robot 62 % done, and a picture of a package at the front door" width="800"></p>
 
