@@ -30,8 +30,11 @@ h1 .w { display: inline; border-radius: 3px; padding: 0 .06em; margin: 0 -.06em;
 h1 .w.sel { background: var(--mark); } .night h1 .w.sel { background: color-mix(in srgb, var(--mark) 22%, transparent); }
 .then h1 { opacity: .82; }
 
-.why { display: block; font-weight: 500; font-size: 13.5px; line-height: 1.4; color: var(--soft); margin: 12px 0 0; padding: 2px 0; text-wrap: balance; }
-.proof { display: block; margin: 15px 0 0; font-weight: 600; font-size: 11.5px; line-height: 1.6; letter-spacing: .11em; text-transform: uppercase; color: var(--soft); padding: 4px 0; }
+.why, .proof { display: flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; } .why[aria-expanded=true], .proof[aria-expanded=true] { width: 100%; }
+.see, .shut { flex: none; font-style: normal; } .see { font-size: 17px; line-height: 1; font-weight: 500; color: var(--faint); margin-top: -2px; }
+.shut { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px 7px 13px; margin-block: -7px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1; letter-spacing: 0; text-transform: none; } .shut b { font-size: 18px; line-height: 12px; font-weight: 400; }
+.why { font-weight: 500; font-size: 13.5px; line-height: 1.4; color: var(--soft); margin: 12px 0 0; padding: 2px 0; text-wrap: balance; }
+.proof { margin: 15px 0 0; font-weight: 600; font-size: 11.5px; line-height: 1.6; letter-spacing: .11em; text-transform: uppercase; color: var(--soft); padding: 4px 0; }
 .proof u { text-decoration: none; color: var(--ink); }
 p.body { font-size: clamp(17px, 6cqi, 22px); line-height: 1.6; color: var(--soft); margin: 12px 0 0; text-wrap: pretty; }
 /* A word that can be touched. Its underline is a bar: --p says how far along the thing is. */
@@ -98,6 +101,8 @@ button.go:active { transform: scale(.985); }
   h1 { font-size: clamp(38px, 7.6cqi, 60px); } h1.big { font-size: clamp(64px, 14cqi, 116px); } h1.long { font-size: clamp(32px, 6.2cqi, 48px); }
   p.body { font-size: clamp(20px, 4cqi, 28px); } .clip { height: 190px; }
   .when em { position: absolute; right: 26px; }
+  /* what was checked, in two columns: it fits without scrolling */
+  .list { display: grid; grid-template-columns: 1fr 1fr; column-gap: 34px; } .list .usual, .list li.pick { grid-column: 1 / -1; }
 }
 /* Wide enough for two: the sentence on one side, its button on the other, the day across both. */
 @container (min-width: 760px) {

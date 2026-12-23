@@ -16,7 +16,7 @@ body:
     attributes:
       label: Versions
       description: Simple Status and Home Assistant
-      placeholder: Simple Status 0.2.2, Home Assistant 2026.12.3
+      placeholder: Simple Status 0.2.3, Home Assistant 2026.12.3
     validations:
       required: true
   - type: input

@@ -328,12 +328,13 @@ class SimpleStatusCard extends HTMLElement {
     const hero = text(said.title), big = (said.tone === "calm" || alarm) && hero.length <= 24;
     let h = `<div class="when"><span class="lamp ${off ? "off" : said.tone === "calm" ? "" : said.tone}"></span>${off ? `Not connected · as of ${esc(clock(this._lostAt || now, w.tz, o))}` : `${esc(said.stamp)}${said.who ? `<em>${esc(said.who)}</em>` : ""}`}</div>`;
     h += `<h1 class="${big ? "big" : hero.length > 96 ? "long" : ""}">${this._parts(said.title, "hero")}</h1>`;
+    const more = v.open ? `<i class="shut">Close<b aria-hidden="true">×</b></i>` : `<i class="see" aria-hidden="true">›</i>`;
     if (off) h += `<p class="why">This screen has lost its connection to the house. What it shows is from ${esc(clock(this._lostAt || now, w.tz, o))}.</p>`;
     // What was checked is behind one line: the proof under a calm sentence, the reason under a loose end.
     else if (said.tone === "calm") {
       const seen = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
-      h += `<button class="proof" data-act="proof" aria-expanded="${v.open === "checked"}" aria-label="What was checked">${esc(said.proof.join(" · ")) || (seen ? "" : "What was checked")}${seen ? `${said.proof.length ? " · " : ""}<u>${esc(seen)}</u>` : ""}</button>`;
-    } else if (!alarm) h += `<button class="why" data-act="proof" aria-expanded="${v.open === "checked"}">${esc(said.why || "What was checked")}</button>`;
+      h += `<button class="proof" data-act="proof" aria-expanded="${v.open === "checked"}"><span>${esc(said.proof.join(" · ")) || (seen ? "" : "What was checked")}${seen ? `${said.proof.length ? " · " : ""}<u>${esc(seen)}</u>` : ""}</span>${more}</button>`;
+    } else if (!alarm) h += `<button class="why" data-act="proof" aria-expanded="${v.open === "checked"}"><span>${esc(said.why || "What was checked")}</span>${more}</button>`;
     if (v.open === "checked") h += this._checked(said);
     else if (v.open === "list") h += this._list(said);
     else if (said.body.length) h += `<p class="body">${this._parts(said.body, "body")}</p>`;
@@ -439,12 +440,12 @@ class SimpleStatusCard extends HTMLElement {
     if (act === "now") { this._letGo(0); return; }
     // What acts or hides a thing waits for the screen to settle.
     if (!this._settled(performance.now()) && !["word", "proof", "open", "less", "more"].includes(act)) return;
-    if (act === "proof") { v.open = v.open ? null : "checked"; v.sel = null; }
+    if (act === "proof") { v.open = v.open ? null : "checked"; v.sel = null; this._backSoon(); }
     else if (act === "word") {
       if (k.startsWith("group:") && said?.loose.some((l) => `group:${l.group}` === k || k === "group:more")) { v.open = v.open === "list" ? null : "list"; v.sel = null; } // more than one can be put right: pick
       else { v.sel = v.sel === k ? null : k; if (v.open === "list" && !v.sel) v.open = null; }
       v.note = ""; v.more = null; v.armed = null;
-      clearTimeout(this._selT); this._selT = setTimeout(() => { v.sel = null; v.open = null; this._refresh(); }, 60000); // a wall tablet comes back to the home by itself
+      this._backSoon();
     }
     else if (act === "open") return this._open(k);
     else if (act === "package") return this._open("package");
@@ -459,6 +460,8 @@ class SimpleStatusCard extends HTMLElement {
     else if (act === "offer-skip") return this._teachIt(this._store.skip(hass, k, today(now, w.tz), now), "");
     this._refresh();
   }
+  /** A wall tablet comes back to the home by itself. */
+  _backSoon() { const v = this._view; clearTimeout(this._selT); this._selT = setTimeout(() => { v.sel = null; v.open = null; this._refresh(); }, 60000); }
   /** Told to the card: once it is kept, `said` is shown (with a further answer, if there is one). Not kept: that is said, and nothing changes. */
   _teachIt(p, said, more = null) {
     const v = this._view, sel = v.sel, done = () => { this._teachStamp = null; this._refresh(); };

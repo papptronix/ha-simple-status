@@ -114,7 +114,9 @@ def test_what_was_checked_opens_and_closes(page):
     pg.wait_for_timeout(500)
     shown = pg.locator("simple-status-card .screen").inner_text()
     assert "leak sensors" in shown and "Everyone’s home." in shown, shown
-    pg.locator("simple-status-card [data-act=proof]").first.click()
+    close = pg.locator("simple-status-card .shut")
+    assert close.inner_text().startswith("Close") and close.bounding_box()["height"] >= 26, "the way out is written on it"
+    close.click()
     pg.wait_for_timeout(500)
     assert "leak sensors" not in pg.locator("simple-status-card .screen").inner_text() and "All is well" in said(pg)
 
@@ -137,6 +139,15 @@ def test_wide_takes_the_strip_beside_a_clock_at_the_side_but_not_beside_a_camera
       card.remove(); return { ...out, left: c.style.getPropertyValue('--view-container-inset-right') }; }""", left)
     assert (got["width"] == 466) is taken and got["under"] == 0 and got["left"] == ""
     assert (got["low"] > 466 - 84) is taken, "below the clock the button has the whole width"
+
+
+@pytest.mark.parametrize("moment", ["A", "B"])
+def test_what_was_checked_fits_an_unfolded_phone_on_its_side(page, moment):
+    pg = page(moment, width=951, height=669)
+    pg.add_style_tag(content=".wrap { max-width: none !important }")
+    pg.locator("simple-status-card [data-act=proof]").first.click()
+    pg.wait_for_timeout(500)
+    assert pg.locator("simple-status-card").bounding_box()["height"] <= 560
 
 
 def test_the_card_knows_its_version_and_has_an_editor(page):
