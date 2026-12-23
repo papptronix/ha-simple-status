@@ -80,7 +80,7 @@ test("at night an unlocked door is a loose end whatever the habit, and says how 
   const s = m.tell();
   assert.equal(text(s.hero), "The front door is unlocked.");
   assert.equal(s.loose[0].why, "night");
-  assert.equal(s.why, "Unlocked for 10 min; at this hour it was locked on 10 of the last 10 nights.");
+  assert.equal(s.why, "Locked at this hour on 10 of the last 10 nights.");
   assert.deepEqual(s.go.calls.map((c) => [c.how, c.entity, c.ask]), [["lock", "lock.front_door", true]]);
   assert.equal(s.go.label, "Lock the front door");
 });
@@ -102,7 +102,7 @@ test("lights in a room someone is using are no loose end; once the room is empty
   const empty = tiny({ areas: AREAS, things: base({ ...lights, "binary_sensor.garage_motion": ["Garage motion", "garage", { device_class: "motion" }, "off", NOW - 35 * 60] }), history: { "light.garage": [[LONG, "off"]], "binary_sensor.garage_motion": [[LONG, "off"], [NOW - 36 * 60, "on"]] } });
   const s = empty.tell();
   assert.equal(text(s.hero), "The garage lights are still on.");
-  assert.equal(s.why, "On for 40 min; at this hour they were off on 10 of the last 10 nights.");
+  assert.equal(s.why, "Off at this hour on 10 of the last 10 nights.");
   assert.deepEqual(s.go.calls.map((c) => [c.how, c.key]), [["off", "lights:garage"]]);
 });
 
@@ -127,7 +127,7 @@ test("with only three days of history the home's habits do not speak yet, and th
   const m = tiny({ now, days: 3, areas: AREAS, things: base({ "lock.front_door": ["Front door", "hall", {}, "unlocked", now - 2 * H] }), history: { "lock.front_door": [[now - 3 * DAY, "locked"]] } });
   const s = m.tell();
   assert.equal(s.tone, "calm");
-  assert.equal(text(s.body), "Sam is home. The front door is unlocked.");
+  assert.equal(text(s.body), "The front door is unlocked.");
   assert.match(row(s, "In order").text, /still being learned \(3 of 7 days\)/);
   assert.equal(s.proof.includes("Locked"), false);
 });
@@ -170,7 +170,7 @@ test("the box that plays on a TV is that TV, and the TV's own sound is not music
   }) });
   // T12: the box is kept, and is not said while the TV is on
   assert.equal(m.world.byKey.get("media_player.box").kind, "speaker");
-  assert.equal(text(m.tell().body), "Sam is home. The TV is on in the den, and music is playing in the kitchen.");
+  assert.equal(text(m.tell().body), "The TV is on in the den, and music is playing in the kitchen.");
 });
 
 test("a silenced danger is never well: it stays on the screen as a note until the sensor is clear", () => {

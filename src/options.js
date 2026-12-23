@@ -57,6 +57,7 @@ export function clean(c) {
     store: typeof map(c.store).hush === "string" && typeof map(c.store).normal === "string" ? { hush: c.store.hush, normal: c.store.normal } : null,
     water_valve: typeof c.water_valve === "string" && /^(valve|switch)\./.test(c.water_valve) ? c.water_valve : "",
     low_battery: Number.isFinite(+c.low_battery) && c.low_battery !== null && c.low_battery !== "" ? +c.low_battery : 15,
+    wide: c.wide === true,
     h24: c.h24 === true ? true : c.h24 === false ? false : undefined,
     theme: c.theme === "night" || c.theme === "paper" ? c.theme : "auto", height: /^\s*\d+(\.\d+)?\s*$/.test(c.height) ? `${parseFloat(c.height)}px` : typeof c.height === "string" ? c.height : "", // a bare number: pixels
   };

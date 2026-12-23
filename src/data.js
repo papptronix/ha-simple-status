@@ -19,6 +19,7 @@ export async function load(hass, opts, now) {
   const ask = (entity_ids, from, more) => (entity_ids.length
     ? hass.callWS({ type: "history/history_during_period", start_time: iso(from), end_time: iso(now), entity_ids, minimal_response: true, no_attributes: true, significant_changes_only: false, ...more })
     : Promise.resolve({}));
+  if (opts.package?.entity && hass.states?.[opts.package.entity]) ids.push(opts.package.entity); // since when it has been there
   const quiet = (p) => p.then((r) => r || {}, () => null);
   const [main, seen, warm] = await Promise.all([quiet(ask(ids, start)), quiet(ask(motion.filter((e) => !ids.includes(e)), now - 2 * 86400)), quiet(ask(heat, now - 2 * 86400, { minimal_response: false, no_attributes: false }))]);
   const history = {}, climate = {};
@@ -51,7 +52,8 @@ export function keepUp(world, hass, before, watch) {
 export function watched(found, opts) {
   const { ids, motion } = followed(found), also = new Set(["sun.sun"]);
   for (const p of opts.protect || []) if (p?.entity) also.add(p.entity);
-  if (opts.package?.entity) also.add(opts.package.entity);
+  if (opts.package?.entity) ids.push(opts.package.entity);
+  for (const u of found.units) if (u.progress) also.add(u.progress);
   if (opts.water_valve) also.add(opts.water_valve);
   for (const s of Array.isArray(opts.schedule) ? opts.schedule : []) { if (s?.entity) also.add(s.entity); if (s?.when) also.add(s.when); }
   return { ids: [...new Set([...ids, ...motion])], also: [...also] };

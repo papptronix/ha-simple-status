@@ -1,7 +1,7 @@
 // The card itself, driven in node: what a tap does, and when it does nothing because the screen just changed.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advance, button, card, clock, connect, disconnect, flush, frame, heading, pushed, scrub, tap, top, when } from "./helpers-card.mjs";
+import { advance, button, buttons, caption, card, clock, connect, disconnect, flush, frame, heading, marks, press, pushed, scrub, slot, tap, top, when } from "./helpers-card.mjs";
 import { act, makeHome, OPTIONS } from "../demo/home.js";
 
 /** One of the made-up moments on a card. Service calls are noted and done to the made-up home. */
@@ -26,14 +26,16 @@ async function open(key, { options = OPTIONS, refuse = () => false, change } = {
   return { el, made, calls, logbook, set, done: () => disconnect(el) };
 }
 
+const said = (c) => c.el.shadowRoot.parts[".aloud"].innerHTML;
+
 test("S2: leaving the view after a scrub, or with the button armed, comes back to now with nothing armed", async () => {
-  const c = await open("B"), live = heading(c.el);
+  const c = await open("B"), live = said(c);
   advance(5000);
   scrub(c.el, 12);
   assert.match(when(c.el), /^Earlier/);
   advance(1000); disconnect(c.el); advance(60 * 1000); connect(c.el); advance(1000);
   assert.doesNotMatch(when(c.el), /^Earlier/, "back on the view: now, not the past");
-  assert.equal(heading(c.el), live);
+  assert.equal(said(c), live);
   // A leak that starts later shows, live.
   c.set("binary_sensor.kitchen_sink_leak", "on"); advance(1000);
   assert.match(heading(c.el), /^Water at the kitchen sink/);
@@ -42,11 +44,11 @@ test("S2: leaving the view after a scrub, or with the button armed, comes back t
 
   const d = await open("B");
   advance(5000);
-  tap(d.el, "go"); frame();
+  press(d.el, "Lock up, lights off"); frame();
   assert.match(button(d.el), /^Tap again/);
   advance(1000); disconnect(d.el); advance(10 * 60 * 1000); connect(d.el); frame();
   assert.equal(button(d.el), "Lock up, lights off", "not armed any more");
-  advance(2000); tap(d.el, "go"); await flush();
+  advance(2000); press(d.el, "Lock up, lights off"); await flush();
   assert.deepEqual(d.calls, [], "one tap only asks again");
   d.done();
 });
@@ -70,10 +72,10 @@ test("S4: the button that comes back after a scrub, a TV button for another TV, 
   advance(3000); a.set("lock.back_door", "locked"); advance(3000);
   assert.equal(button(a.el), "Turn off the garage lights");
   scrub(a.el, 30); assert.equal(button(a.el), null);
-  advance(1800); assert.equal(button(a.el), "Turn off the garage lights");
-  advance(40); tap(a.el, "go"); await flush();
+  tap(a.el, "now"); advance(1); assert.equal(button(a.el), "Turn off the garage lights");
+  advance(40); tap(a.el, "do", "0"); await flush();
   assert.deepEqual(a.calls, []);
-  advance(400); tap(a.el, "go"); await flush();
+  advance(400); tap(a.el, "do", "0"); await flush();
   assert.deepEqual(a.calls, [["light", "turn_off", ["light.garage"]]]);
   a.done();
 
@@ -91,62 +93,160 @@ test("S4: the button that comes back after a scrub, a TV button for another TV, 
   st["media_player.office_tv"] = { ...st["media_player.office_tv"], state: "on", last_changed: iso(clock.now - 1800), last_updated: iso(clock.now - 1800) };
   b.el.hass = b.made.hass = { ...b.made.hass, states: st }; frame();
   assert.equal(button(b.el), "Turn off the TV");
-  advance(40); tap(b.el, "go"); await flush();
+  advance(40); tap(b.el, "do", "0"); await flush();
   assert.deepEqual(b.calls, [], "the other TV's button has only just come");
-  advance(400); tap(b.el, "go"); await flush();
+  advance(400); tap(b.el, "do", "0"); await flush();
   assert.deepEqual(b.calls, [["media_player", "turn_off", "media_player.office_tv"]]);
   b.done();
 
-  // (c) A double tap on the amber words lands on the panel's "Turn them off".
+  // (c) A double tap on the amber words lands on nothing: the button that takes their shape waits.
   const c = await open("B");
   advance(5000);
   tap(c.el, "word", "lights:garage"); frame();
-  assert.match(top(c.el), /data-act="fix1"/);
-  advance(60); tap(c.el, "fix1", "lights:garage"); tap(c.el, "hush30", "lights:garage"); await flush();
-  assert.deepEqual(c.calls, [], "neither the fix nor “Not now” from the same double tap");
-  advance(400); tap(c.el, "fix1", "lights:garage"); await flush();
+  assert.deepEqual(buttons(c.el), ["Turn off", "Fine tonight"]);
+  assert.match(caption(c.el), /^Garage lights on since 10:10$/);
+  advance(60); press(c.el, "Turn off"); press(c.el, "Fine tonight"); await flush();
+  assert.deepEqual(c.calls, [], "neither from the same double tap");
+  advance(400); press(c.el, "Turn off"); await flush();
   assert.deepEqual(c.calls, [["light", "turn_off", ["light.garage"]]]);
+  assert.match(caption(c.el), /^Garage lights off, 10:50\.$/, "what the lights themselves say, not that it was sent");
   c.done();
 });
 
-test("S4: “Do it now” waits when the screen changed under it", async () => {
+test("a move of the household asks once more, and not in the moment the screen changed under it", async () => {
   const c = await open("B");
   advance(5000);
-  tap(c.el, "offer", "script.good_night"); frame(); advance(2000);
-  assert.match(top(c.el), /data-act="offer-do"/);
-  // The loose ends are put right elsewhere: the button above goes and the offer moves up under the finger.
   c.set("lock.back_door", "locked"); c.set("light.garage", "off");
-  assert.equal(button(c.el), null);
-  advance(50); tap(c.el, "offer-do", "script.good_night"); await flush();
-  assert.deepEqual(c.calls, []);
-  advance(400); tap(c.el, "offer-do", "script.good_night"); await flush();
+  assert.deepEqual(buttons(c.el), ["Good night"], "with nothing left to put right: what is usually done about now");
+  assert.match(caption(c.el), /^Around 10:40 on \d of the last \d+ nightsNot tonight$/);
+  advance(50); press(c.el, "Good night"); frame();
+  assert.deepEqual(buttons(c.el), ["Good night"], "too soon: not even asked");
+  advance(400); press(c.el, "Good night"); frame();
+  assert.deepEqual(buttons(c.el), ["Tap again to start"]);
+  assert.match(caption(c.el), /^Everything off except the bedroom/, "what it does, before it is done");
+  advance(100); tap(c.el, "do", "0"); await flush();
+  assert.deepEqual(c.calls, [], "a double tap counts once");
+  advance(600); tap(c.el, "do", "0"); await flush();
   assert.deepEqual(c.calls, [["script", "turn_on", "script.good_night"]]);
   c.done();
 });
 
-test("S7: a word the house could not keep is said, and the panel comes back", async () => {
+test("time passing changes the words and nothing else: an armed button stays armed, nothing is read aloud again", async () => {
+  const c = await open("B");
+  advance(28000);
+  press(c.el, "Lock up, lights off"); frame();
+  const before = heading(c.el), aloud = said(c);
+  advance(4000); // the 30-second tick: a minute more on the garage lights
+  assert.notEqual(heading(c.el), before); assert.equal(said(c), aloud);
+  assert.match(button(c.el), /^Tap again/);
+  c.done();
+});
+
+test("S7: a word the house could not keep is said, and the thing is still there to touch", async () => {
   const c = await open("B", { refuse: (d) => d === "input_text" });
   advance(5000);
   tap(c.el, "word", "lights:garage"); frame(); advance(1000);
-  tap(c.el, "hush30", "lights:garage"); await flush();
-  assert.match(top(c.el), /That could not be saved\./);
-  assert.match(top(c.el), /class="panel"/, "the panel is open again, to try once more");
+  press(c.el, "Fine tonight"); await flush();
+  assert.match(caption(c.el), /^That could not be saved\./);
+  assert.deepEqual(buttons(c.el), ["Turn off", "Fine tonight"], "to try once more");
   assert.match(heading(c.el), /garage lights/, "and nothing is hidden");
+  c.done();
+});
+
+test("“Fine tonight”, and then always: the second answer is offered only after the first", async () => {
+  const c = await open("B");
+  advance(5000);
+  tap(c.el, "word", "lights:garage"); frame(); advance(1000);
+  assert.doesNotMatch(slot(c.el), /Always/);
+  press(c.el, "Fine tonight"); await flush(); advance(500);
+  assert.equal(heading(c.el), "The back door has been unlocked for 1 h 20 min.");
+  assert.match(caption(c.el), /^Left until morning\.Always fine at night$/);
+  tap(c.el, "always", "lights:garage"); await flush();
+  assert.ok(c.calls.every((x) => x[0] === "input_text"), "nothing is switched");
+  assert.ok(c.made.hass.states["input_text.simple_status_normal"].state, "kept for every night");
+  // What was called fine is found behind the reason, and can be flagged again.
+  advance(10000); tap(c.el, "proof"); frame();
+  assert.match(top(c.el), /data-act="word" data-k="lights:garage"/);
+  tap(c.el, "word", "lights:garage"); frame(); advance(500);
+  press(c.el, "Flag it again"); await flush();
+  assert.equal(c.made.hass.states["input_text.simple_status_normal"].state, "");
+  c.done();
+});
+
+test("a word becomes its control: the TV, and the thermostat, whose taps are sent once", async () => {
+  const c = await open("A");
+  advance(5000);
+  assert.deepEqual(buttons(c.el), []);
+  assert.match(top(c.el), /data-k="climate\.home"[^>]*style="--p:33%"/, "the underline is how far it is");
+  tap(c.el, "word", "climate.home"); frame(); advance(1000);
+  assert.match(caption(c.el), /^Thermostat 68° now$/);
+  tap(c.el, "more"); tap(c.el, "more"); tap(c.el, "less"); frame();
+  assert.match(slot(c.el), />71°</); assert.deepEqual(c.calls, []);
+  advance(1000); await flush();
+  assert.deepEqual(c.calls, [["climate", "set_temperature", "climate.home"]]);
+  assert.equal(c.made.hass.states["climate.home"].attributes.temperature, 71);
+  tap(c.el, "word", "media_player.living_room_tv"); frame(); advance(1000);
+  assert.deepEqual(buttons(c.el), ["Turn off"], "on, but not playing: nothing to pause");
+  c.set("media_player.living_room_tv", "playing"); advance(1000);
+  assert.deepEqual(buttons(c.el), ["Pause", "Turn off"]);
+  advance(61000);
+  assert.deepEqual(buttons(c.el), [], "left alone for a minute, the card comes back to the home");
+  c.done();
+});
+
+test("sent is not done: a lock that does not lock is said", async () => {
+  const c = await open("B");
+  c.made.hass.callService = async () => {};
+  advance(5000);
+  tap(c.el, "word", "lock.back_door"); frame(); advance(1000);
+  press(c.el, "Lock"); advance(700); tap(c.el, "do", "0"); await flush();
+  assert.equal(caption(c.el), "Sent to the house.");
+  advance(21000);
+  assert.equal(caption(c.el), "Back door did not lock.");
+  c.done();
+});
+
+test("the day line: the finger is drawn to a mark, and a habit can be started early from there", async () => {
+  const c = await open("A");
+  advance(5000);
+  assert.match(marks(c.el), /class="name"[^>]*><s>Next<\/s> lights dim <s>9:30<\/s>/);
+  assert.match(marks(c.el), /seg out/, "the hours nobody was home");
+  scrub(c.el, 288 * (15.6 / 24)); // 9:36 PM on a line from 6 AM
+  assert.equal(heading(c.el), "At 9:30, the lights dim.");
+  assert.deepEqual(buttons(c.el), [], "what the home does by itself is only told");
+  scrub(c.el, 288 * (16.6 / 24)); advance(500);
+  assert.match(heading(c.el), /^Around 10:40, usually good night\.$/);
+  press(c.el, "Good night"); frame(); advance(700);
+  assert.deepEqual(c.calls, []);
+  tap(c.el, "do", "0"); await flush();
+  assert.deepEqual(c.calls, [["script", "turn_on", "script.good_night"]]);
+  assert.doesNotMatch(when(c.el), /^Later/, "and back to now");
+  c.done();
+});
+
+test("the day line: what was left too long is drawn from when it began", async () => {
+  const c = await open("B");
+  advance(1000);
+  const late = marks(c.el).match(/seg late" style="left:([\d.]+)%;width:([\d.]+)%/);
+  assert.ok(Math.abs(+late[1] - (15.5 / 24) * 100) < 0.3 && Math.abs(+late[2] - (80 / 1440) * 100) < 0.3, late[0]);
+  assert.match(marks(c.el), /name late"[^>]*>since 9:30</);
   c.done();
 });
 
 test("S10: only a picture or a page of this Home Assistant: not “/\\host”", async () => {
   const away = { ...OPTIONS, package: { ...OPTIONS.package, path: "/\\evil.example/x" } };
   const c = await open("C", { options: away, change: (m) => { m.hass.states["camera.front_door"].attributes.entity_picture = "/\\evil.example/p.jpg"; } });
-  advance(5000);
-  assert.doesNotMatch(top(c.el), /<img/);
-  tap(c.el, "open", "package");
+  advance(5000); tap(c.el, "word", "package"); frame(); advance(500);
+  assert.doesNotMatch(slot(c.el), /<img/);
+  tap(c.el, "package");
   assert.equal(pushed.length, 0);
   c.done();
   const d = await open("C");
   advance(5000);
-  assert.match(top(d.el), /<img src="\/demo\/porch.svg"/);
-  tap(d.el, "open", "package");
+  assert.deepEqual(buttons(d.el), ["See the package"]);
+  tap(d.el, "word", "package"); frame(); advance(500);
+  assert.match(slot(d.el), /<img src="\/demo\/porch.svg"/);
+  press(d.el, "See the package");
   assert.deepEqual(pushed.pop()?.[2], "/demo/?clip=1");
   d.done();
 });

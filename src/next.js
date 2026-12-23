@@ -145,32 +145,20 @@ function when(t, T, tz, h12) {
 }
 
 /**
- * The line under the sentence: "Next, baby bedtime, usually around 8:15. The lights dim at 9:30."
- * -> { parts, soon: [{ t, kind, say, entity }], offer }
- * soon: what the day line draws ahead of now. offer: the move whose usual time is now (20 min before to 75 after).
+ * What comes after T.
+ * -> { soon: [{ t, kind, say, entity }], offer, first: { say, at, entity } | null }
+ * soon: what the day line draws ahead of now. offer: the move whose usual time is near (40 min before to 75 after).
+ * first: what the line names, the soonest that is not already offered: "the lights dim", "9:30".
  */
 export function next(w, T, { schedule, found, skip, h12 = true } = {}) {
   const set = planned(schedule, w.states, T, w.tz), hab = usual(found, T, w.tz, { skip });
   const soon = [...set, ...hab.filter((m) => m.t > T).map((m) => ({ t: m.t, kind: "usual", say: inSentence(m.name), entity: m.entity, days: m.days, of: m.of }))];
-  const parts = [];
-  const out = w.units.filter((u) => u.kind === "person").filter((p) => w.active(p, T).on === false)
-    .map((p) => ({ p, r: usualReturn(w, p, T) })).filter((x) => x.r && x.r.t > T - 1800 && x.r.t <= T + 8 * 3600).sort((a, b) => a.r.t - b.r.t); // an evening's habit says nothing at 1 AM
-  for (const { p, r } of out) {
-    soon.push({ t: Math.max(r.t, T + 60), kind: "usual", say: `${p.name} is usually back`, entity: p.key, days: r.days });
-    if (!parts.length) parts.push({ t: p.name, k: p.key }, ` is usually back around ${when(about(r.t), T, w.tz, h12)}.`); // the first one home
+  for (const p of w.units.filter((u) => u.kind === "person" && w.active(u, T).on === false)) {
+    const r = usualReturn(w, p, T);
+    if (r && r.t > T - 1800 && r.t <= T + 8 * 3600) soon.push({ t: Math.max(r.t, T + 60), kind: "usual", say: `${p.name} is usually back`, entity: p.key, days: r.days }); // an evening's habit says nothing at 1 AM
   }
   soon.sort((a, b) => a.t - b.t);
-  const offer = hab.filter((m) => T >= m.t - 1200).sort((a, b) => Math.abs(a.t - T) - Math.abs(b.t - T))[0] || null;
-  // In the order they come: what the people here usually do next, and what the home is set to do next.
-  const move = hab.find((m) => m.t > T + 1200), first = set[0], two = [];
-  if (move) two.push({ t: move.t, lead: [{ t: inSentence(move.name), k: `move:${move.entity}` }, `, usually around ${clockWord(about(move.t), w.tz, { h12, ampm: false })}.`] });
-  if (first) two.push({ t: first.t, lead: [`${first.say} at ${when(first.t, T, w.tz, h12)}.`], set: true });
-  two.sort((a, b) => a.t - b.t);
-  two.forEach((x, i) => {
-    if (parts.length) parts.push(" ");
-    if (!i) parts.push("Next, ", ...x.lead);
-    else if (x.set) parts.push(x.lead[0].slice(0, 1).toUpperCase() + x.lead[0].slice(1));
-    else parts.push("Then ", ...x.lead);
-  });
-  return { parts, soon, offer };
+  const offer = hab.filter((m) => T >= m.t - 2400).sort((a, b) => Math.abs(a.t - T) - Math.abs(b.t - T))[0] || null;
+  const s = soon.find((x) => !offer || x.entity !== offer.entity);
+  return { soon, offer, first: s ? { say: s.say, at: s.kind === "set" ? when(s.t, T, w.tz, h12) : `around ${when(about(s.t), T, w.tz, h12)}`, entity: s.entity } : null };
 }

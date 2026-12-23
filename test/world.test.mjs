@@ -82,7 +82,7 @@ test("what is usual for the hour, and how long a thing usually stays on", () => 
   assert.equal(rare(d), true);
   assert.equal(usualRun(m.world, u), 300);
   assert.equal(m.tell().loose[0].why, "long", "20 minutes where five are usual (not yet 30 min: not “unusual for the hour”)");
-  assert.equal(m.tell().why, "Unlocked for 20 min; usually unlocked for under 5 min.");
+  assert.equal(m.tell().why, "Usually unlocked for under 5 min.");
   assert.deepEqual([rare({ days: 6, on: 0 }), rare({ days: 10, on: 1 }), rare({ days: 10, on: 2 }), uncommon({ days: 10, on: 3 }), uncommon({ days: 10, on: 4 })], [false, true, false, true, false]);
 });
 

@@ -48,7 +48,7 @@ class Part {
   contains() { return false; }
   querySelectorAll() { return []; }
 }
-const PARTS = ["ha-card", ".top", ".foot", ".line", ".marks", ".knob", ".hours"];
+const PARTS = ["ha-card", ".top", ".slot", ".aloud", ".line", ".marks", ".knob", ".hours"];
 class Root {
   constructor() { this.parts = {}; this.on = {}; this.activeElement = null; this._html = ""; }
   set innerHTML(v) { this._html = v; for (const s of PARTS) this.parts[s] = new Part(); }
@@ -76,6 +76,14 @@ export function tap(el, act, k) { el.shadowRoot.on.click({ composedPath: () => [
 /** Drag the day line to x (0 .. 288) and let go. */
 export function scrub(el, x) { const line = el.shadowRoot.parts[".line"]; line.on.pointerdown({ pointerId: 1, clientX: x, button: 0 }); line.on.pointerup({ pointerId: 1 }); frame(); }
 export const top = (el) => el.shadowRoot.parts[".top"]?.innerHTML || "";
-export const heading = (el) => (top(el).match(/<h1[^>]*>(.*?)<\/h1>/) || [])[1]?.replace(/<[^>]+>/g, "") || "";
-export const button = (el) => (top(el).match(/data-act="go"[^>]*><span>(.*?)<\/span>/) || [])[1] || null;
+export const heading = (el) => (top(el).match(/<h1[^>]*>(.*?)<\/h1>/) || [])[1]?.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ") || "";
+export const slot = (el) => el.shadowRoot.parts[".slot"]?.innerHTML || "";
+/** The words on the buttons, in order. */
+export const buttons = (el) => [...slot(el).matchAll(/data-act="do"[^>]*>(.*?)<\/button>/g)].map((m) => m[1].replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)));
+export const button = (el) => buttons(el)[0] || null;
+/** The line over the buttons. */
+export const caption = (el) => (slot(el).match(/<div class="cap">(.*?)<\/div>/) || [])[1]?.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ") || "";
+export const marks = (el) => el.shadowRoot.parts[".marks"]?.innerHTML || "";
+/** A tap on the button with these words. */
+export function press(el, label) { const i = buttons(el).indexOf(label); if (i < 0) throw new Error(`no button ${label}: ${buttons(el)}`); tap(el, "do", String(i)); }
 export const when = (el) => (top(el).match(/<div class="when">(.*?)<\/div>/) || [])[1]?.replace(/<[^>]+>/g, "") || "";

@@ -116,7 +116,7 @@ test("the nobody-home wait counts from the last one leaving, not from when the d
 
 // T8
 test("people are home, out, or cannot be told", () => {
-  const who = (a, b) => text(tiny({ things: { "person.alex": ["Alex", null, {}, a, NOW - 3 * H], "person.sam": ["Sam", null, {}, b, NOW - 3 * H] } }).tell().body);
+  const who = (a, b) => (tiny({ things: { "person.alex": ["Alex", null, {}, a, NOW - 3 * H], "person.sam": ["Sam", null, {}, b, NOW - 3 * H] } }).tell()).people;
   assert.equal(who("unknown", "home"), "Sam is home; where Alex is cannot be told.");
   assert.equal(who("unknown", "unavailable"), "Who is home cannot be told.");
   assert.equal(who("not_home", "unknown"), "Alex is out; where Sam is cannot be told.");
@@ -125,7 +125,7 @@ test("people are home, out, or cannot be told", () => {
 
 // T9
 test("nobody home for days says the day, and before the history begins says no time at all", () => {
-  const away = (rows) => text(tiny({ things: sam("not_home", rows[rows.length - 1][0]), history: { "person.sam": rows } }).tell().body);
+  const away = (rows) => (tiny({ things: sam("not_home", rows[rows.length - 1][0]), history: { "person.sam": rows } }).tell()).people;
   assert.equal(away([[LONG, "home"], [NOW - 3 * DAY - H, "not_home"]]), "Nobody’s been home since Saturday.");
   assert.equal(away([[LONG, "home"], [NOW - DAY - H, "not_home"]]), "Nobody’s been home since yesterday 10:30 PM.");
   assert.equal(away([[LONG, "home"], [NOW - H, "not_home"]]), "Nobody’s been home since 10:30.");
@@ -168,7 +168,7 @@ test("a receiver by a TV is said while the TV is off; a TV on its home screen is
   assert.equal(text(room("idle", "off").hero), "The TV is still on in the living room, and nobody’s home.");
   assert.equal(room("standby", "idle").tone, "calm", "a box on its home screen does not tell whether the screen is on");
   const robot = tiny({ things: { ...sam(), "vacuum.r": ["Robo", null, { supported_features: 16 }, "returning", NOW - 60] } }).tell();
-  assert.equal(text(robot.body), "Sam is home. The robot is heading back.");
+  assert.equal(text(robot.body), "The robot is heading back.");
 });
 
 // truth-MISSED-1
@@ -272,11 +272,11 @@ test("a lock on its way or jammed is “not locked”, never “unlocked” by s
   const lock = (state, name = "Back door") => tiny({ things: { ...sam("not_home", NOW - 5 * H), "lock.back": [name, null, {}, state, NOW - 2 * H] }, history: { "lock.back": [[LONG, "locked"]], "person.sam": [[LONG, "home"]] } }).tell();
   const stuck = lock("locking");
   assert.equal(text(stuck.hero), "The back door is still not locked, and nobody’s home.");
-  assert.match(stuck.why, /^Not locked for 2 h; nobody is home\.$/);
+  assert.equal(text(stuck.title), "The back door has not been locked for 2 h, and nobody’s home.");
   assert.match(row(stuck, "Secure").text, /back door not locked/);
   assert.equal(text(lock("jammed").hero), "The back door lock is still jammed, and nobody’s home.");
   assert.equal(text(lock("jammed", "Smart Lock").hero), "The smart lock is still jammed, and nobody’s home.");
-  assert.match(lock("jammed").why, /^Jammed for 2 h/);
+  assert.equal(text(lock("jammed").title), "The back door lock has been jammed for 2 h, and nobody’s home.");
   assert.equal(text(lock("unlocked").hero), "The back door is still unlocked, and nobody’s home.");
 });
 

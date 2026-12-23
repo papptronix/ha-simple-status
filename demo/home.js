@@ -27,8 +27,9 @@ const THINGS = {
   "light.garage": ["Garage", "garage", {}, "off"], "light.bedroom": ["Bedroom", "bedroom", {}, "off"], "light.office": ["Office", "office", {}, "off"],
   "media_player.living_room_tv": ["Living room TV", "living_room", { device_class: "tv", supported_features: 152461 }, "off"],
   "media_player.kitchen_speaker": ["Kitchen speaker", "kitchen", { device_class: "speaker", supported_features: 21437 }, "idle"],
-  "climate.home": ["Thermostat", "hall", { hvac_action: "idle", current_temperature: 68, temperature: 68 }, "heat"],
+  "climate.home": ["Thermostat", "hall", { supported_features: 385, hvac_action: "idle", current_temperature: 68, temperature: 68 }, "heat"],
   "vacuum.robot": ["Robot", "hall", { supported_features: 12316 }, "docked"],
+  "sensor.robot_progress": ["Robot cleaning progress", "hall", { unit_of_measurement: "%" }, "0"],
   "valve.main_water": ["Main water", "garage", { device_class: "water", supported_features: 3 }, "open"],
   "binary_sensor.kitchen_motion": ["Kitchen motion", "kitchen", { device_class: "motion" }, "off"],
   "binary_sensor.living_room_motion": ["Living room motion", "living_room", { device_class: "motion" }, "off"],
@@ -104,7 +105,7 @@ function moment(key, now, ev, log) {
     put("sensor.back_door_battery", now - 5 * H, "8");
     while (log.length && log[log.length - 1].when > now - 6 * H) log.pop(); // nobody has said good night yet
   }
-  if (key === "C") { put("binary_sensor.package", now - 20 * 60, "on"); }
+  if (key === "C") { put("binary_sensor.package", now - 20 * 60, "on"); put("sensor.robot_progress", now - 60, "62"); }
   if (key === "D") put("binary_sensor.kitchen_sink_leak", now - 40, "on");
 }
 
@@ -117,7 +118,7 @@ export function makeHome(key = "A") {
   for (const [e, [name, area, attrs, before]] of Object.entries(THINGS)) {
     const rows = ev[e] || [], last = rows[rows.length - 1];
     states[e] = { entity_id: e, state: last ? last[1] : before, attributes: { friendly_name: name, ...attrs, ...(last?.[2] || {}) }, last_changed: new Date((last ? last[0] : start - DAY) * 1000).toISOString(), last_updated: new Date((last ? last[0] : start - DAY) * 1000).toISOString() };
-    entities[e] = { entity_id: e, area_id: area, device_id: null, labels: [], hidden: false, entity_category: null, name: null, platform: "demo" };
+    entities[e] = { entity_id: e, area_id: area, device_id: /robot/.test(e) ? "robot" : null, labels: [], hidden: false, entity_category: null, name: null, platform: "demo" };
   }
   const noon = midnight(now, TZ) + 12 * H, rise = noon - 5.3 * H, set = noon + 5.4 * H;
   states["sun.sun"].attributes = { friendly_name: "Sun", next_rising: new Date((rise > now ? rise : rise + DAY) * 1000).toISOString(), next_setting: new Date((set > now ? set : set + DAY) * 1000).toISOString() };
@@ -150,6 +151,9 @@ export function act(states, domain, service, data, now) {
   const set = (e, state, attrs) => { if (out[e]) out[e] = { ...out[e], state, attributes: { ...out[e].attributes, ...(attrs || {}) }, last_changed: out[e].state === state ? out[e].last_changed : iso, last_updated: iso }; };
   const to = { "lock.lock": "locked", "cover.close_cover": "closed", "valve.close_valve": "closed", "light.turn_off": "off", "media_player.turn_off": "off", "media_player.media_pause": "paused", "media_player.media_stop": "idle", "vacuum.return_to_base": "returning" }[`${domain}.${service}`];
   if (to) for (const e of ids) set(e, to);
+  if (domain === "vacuum" && service === "pause") for (const e of ids) set(e, "paused");
+  if (domain === "media_player" && service === "media_play") for (const e of ids) set(e, "playing");
+  if (domain === "climate" && service === "set_temperature") for (const e of ids) set(e, out[e]?.state, { temperature: data.temperature });
   if (domain === "input_text" && service === "set_value") for (const e of ids) set(e, String(data.value));
   if (domain === "script" && service === "turn_on" && ids.includes("script.good_night")) {
     for (const e of Object.keys(out)) if (e.startsWith("light.") && e !== "light.bedroom") set(e, "off");

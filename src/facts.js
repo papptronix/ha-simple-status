@@ -68,7 +68,7 @@ export function facts(w, T, { live = false, teach = {} } = {}) {
     const run = usualRun(w, u), long = run !== null && lasted > Math.max(2 * run, 900);
     const add = (tier, group, more) => {
       Object.assign(fact, { tier, group }, more);
-      if (fact.fix && u.area && guarded.has(u.area)) fact.fix = null; // nothing is switched in a guarded room (a sleeping baby)
+      if (u.area && guarded.has(u.area)) { fact.fix = null; fact.guarded = true; } // nothing is switched in a guarded room (a sleeping baby)
       if (tier === "loose" && hushed(u, a, fact.why)) { aside.push({ ...fact, aside: "hush", until: teach.hush[u.key].until }); fact.tier = "going"; fact.why = ""; }
       else if (tier === "loose" && fact.why !== "away" && normal(u)) { aside.push({ ...fact, aside: "normal" }); fact.tier = "going"; fact.why = ""; }
       out.push(fact);
@@ -112,7 +112,7 @@ export function facts(w, T, { live = false, teach = {} } = {}) {
   const wide = new Set(out.filter((f) => f.group === "open").map((f) => f.u.label));
   const kept = out.filter((f) => !(f.group === "unlocked" && wide.has(f.u.label)));
   for (const f of kept) if (f.group === "unlocked" || f.group === "open" || f.group === "tv" || f.group === "speaker") f.asUsual = f.tier === "going" && !!f.usual && common(f.usual);
-  return { facts: kept, aside, lit, passing, home, out: out_, unsure, people, away, night, hour: h, sinceAway, awayOpen };
+  return { facts: kept, guarded, aside, lit, passing, home, out: out_, unsure, people, away, night, hour: h, sinceAway, awayOpen };
 }
 
 /** What can wait: low batteries, cameras that stopped answering, and what the home's own sensors call a problem. */

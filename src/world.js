@@ -72,6 +72,8 @@ export function units(home, opts = {}) {
   const labelsOf = (e) => { const r = entities[e] || {}; return [...(r.labels || []), ...(devices[r.device_id]?.labels || [])]; };
   const quiet = (e) => labelsOf(e).some((l) => (opts.may_be_offline || []).includes(l)); // off on purpose at times: never news
   const ids = Object.keys(states).sort();
+  // How far a robot is: the percent sensor of its own device.
+  const progress = (e) => { const d = entities[e]?.device_id; return (d && ids.find((x) => x.startsWith("sensor.") && entities[x]?.device_id === d && states[x].attributes?.unit_of_measurement === "%" && (entities[x].translation_key === "clean_percent" || /(?:^|_)progress$/.test(x)))) || null; };
 
   // A device with several lights: its own light speaks for it (not a lamp's parts or a strip's segments).
   const byDevice = new Map();
@@ -121,7 +123,7 @@ export function units(home, opts = {}) {
       else unit(e, c === "tv" || c === "receiver" ? "tv" : "speaker", name(e), a, [e], { cls: c });
     }
     else if (d === "valve" && e === opts.water_valve) continue; // the main valve is open as a rule: a state, not something running
-    else if (d === "climate" || d === "vacuum" || d === "valve") unit(e, d, name(e), a, [e]);
+    else if (d === "climate" || d === "vacuum" || d === "valve") unit(e, d, name(e), a, [e], d === "vacuum" ? { progress: progress(e) } : {});
     else if (d === "person" && Array.isArray(at.device_trackers) && !at.device_trackers.length && !known(states[e].state)) continue; // nothing ever says where they are
     else if (d === "person") unit(e, "person", name(e), null, [e]);
   }
@@ -231,7 +233,7 @@ export class World {
     for (const u of this.units) for (const e of u.ents) this.unitOf.set(e, u);
     for (const [e, s] of Object.entries(states)) if (this.unitOf.has(e) || this._seenBy(e)) this.push(e, s.state, Date.parse(s.last_changed) / 1000 || now, now);
   }
-  _seenBy(e) { for (const es of this.motion.values()) if (es.has(e)) return true; return false; }
+  _seenBy(e) { if (e === this.opts.package?.entity) return true; for (const es of this.motion.values()) if (es.has(e)) return true; return false; }
 
   /**
    * A newer state of an entity. Returns whether anything changed. arrived: when this screen received it, if known.
@@ -352,6 +354,22 @@ export class World {
       const last = rows[rows.length - 1];
       if (last && (!known(last[1]) || last[0] > was)) { this._clean.delete(e); const u = this.unitOf.get(e); if (u) this._line.delete(u.key); } // (a stamp ahead of the clock moves with it)
     }
+  }
+  /** How far along a thing is at T, 0 to 1: a robot's own percent, the way from where the heating began to its target. null: it does not say. */
+  progress(u, T) {
+    if (u.kind === "vacuum") {
+      const s = u.progress && T >= this.now - 120 ? this.states[u.progress]?.state : null, p = known(s) ? +s / 100 : NaN;
+      return p > 0 && p <= 1 ? p : null;
+    }
+    if (u.kind !== "climate") return null;
+    const rows = this.climate[u.key] || [], r = this.climateAt(u, T);
+    let i = bisect(rows, T);
+    if (!r || i < 0 || rows[i][1].action !== r.action) return null;
+    while (i > 0 && rows[i - 1][1].action === r.action) i--;
+    const from = rows[i][1].current;
+    if (![from, r.current, r.target].every((x) => known(x) && Number.isFinite(+x)) || from === r.target) return null;
+    const p = (r.current - from) / (r.target - from);
+    return p >= 0 && p < 1 ? p : null;
   }
   /** The thermostat's reading at T: { action, current, target } or null. */
   climateAt(u, T) {

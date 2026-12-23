@@ -14,16 +14,18 @@
   <a href="https://github.com/papptronix/ha-simple-status/actions/workflows/codeql.yml"><img src="https://github.com/papptronix/ha-simple-status/actions/workflows/codeql.yml/badge.svg" alt="CodeQL security scan"></a>
 </p>
 
-<p align="center"><img src="docs/hero.png" alt="Three phone screens. “All is well.” with what was checked. “The back door is still unlocked, and the garage lights are still on.” with the reason and one button, “Lock up, lights off”. “Water at the kitchen sink.” on red, with “Shut off the water”" width="880"></p>
+<p align="center"><img src="docs/hero.png" alt="Three phone screens. “The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min.” with one button, “Lock up, lights off”. “All is well.” with the words “warming to 70°” touched and the thermostat’s minus and plus in the button’s place. “Water at the kitchen sink.” on red, with “Shut off the water”" width="880"></p>
 
 Most dashboards show everything. This card shows only what matters now: one sentence, why it says so, and one button
 that puts it right. When nothing needs you, it says that and stays quiet.
 
-- 🏠 **One sentence:** a door left unlocked, lights nobody uses, a TV playing to an empty house, a leak
+- 🏠 **One sentence:** a door left unlocked and for how long, lights nobody uses, a TV playing to an empty house, a leak
 - 📊 **It knows what's normal:** it learns from your home's last ten days, so your usual evening is never news
-- 👆 **One button:** it names what it will do. Locking and closing ask you to tap again; shutting off the water in a leak
-  takes one tap
-- 🕘 **The day as a line:** drag back to see what it would have said then, forward for what is set to happen
+- 👆 **One button:** it names what it will do, asks again before it locks or closes, and then says whether it worked
+- ✍️ **Every word is a control:** touch “TV”, “5 rooms” or “70°” and the button becomes Pause, Turn all off, or − and +. A word’s underline shows
+  how far along it is: the robot’s round, the way to 70°
+- 🕘 **The day as a line:** thick while someone was home, amber where something was left too long. Drag back to see what it
+  would have said then, forward to see what comes and to start it early
 - 🚨 **Danger first:** smoke, gas, carbon monoxide and water take over the whole screen
 - 🔎 **The proof:** when all is well, tap to see everything that was checked
 
@@ -42,24 +44,26 @@ It works best when lights, sensors and doors are in their areas, and people have
 
 ## Teach it
 
-When it brings up something that is fine, tap its name and tell it:
+When it brings up something that is fine, touch its name and tell it:
 
 | Tap | What happens |
 |---|---|
-| **Not now** | Quiet about it for 30 minutes |
-| **Leave it on tonight** | Quiet until morning (or until this evening, by day) |
-| **This is normal here** | Not brought up again at this time of day, while someone is home |
+| **Fine tonight** | Quiet until morning (by day **Fine today**: until this evening) |
+| **Always fine at night** | Offered right after. Not brought up again at this time of day, while someone is home |
+
+To take it back, tap the line under the sentence, then the thing, then **Flag it again**.
 
 <details>
 <summary><b>Options</b></summary>
 <br>
 
-None are needed. The first eight are in the card's editor.
+None are needed. The first nine are in the card's editor.
 
 | Option | What it does |
 |---|---|
 | `theme` | `auto` follows Home Assistant, `paper` is light, `night` is dark |
 | `height` | The card's height, such as `600px` |
+| `wide` | `true` uses the whole width on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels. For a page where this card is alone |
 | `exclude` | Entities to leave out. `*` stands for anything: `camera.*_snapshot` |
 | `may_be_offline` | Labels (their ids) of things that are never news when they don't answer |
 | `water_valve` | Your main water valve, offered when there is a leak |
@@ -120,7 +124,9 @@ moves:
   garage door. A person without a phone or tracker isn't counted. A wet rain or plant sensor is no leak: put one it
   takes for a leak under `exclude`.
 - **What it switches:** only what a button names, only after a tap, and doors and locks only to close and lock them.
-  It can also start a script or scene that you start by hand every evening, when you open its suggestion and tap.
+  It can also start a script or scene that you start by hand every evening, after you tap twice.
+- **How far along:** a robot needs a percent sensor on its own device; heating counts from where it began to warm.
+- **Screens:** phones, foldables (closed, open and sideways), tablets. On a wide one the button stands beside the sentence.
 - **The history** is what your recorder keeps. Entities left out of the recorder have no habits.
 - The card speaks English.
 - Without HACS: copy `dist/ha-simple-status.js` to `/config/www/` and add `/local/ha-simple-status.js` as a JavaScript

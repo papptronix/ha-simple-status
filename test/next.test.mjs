@@ -107,15 +107,18 @@ test("a move is offered around its time, not once it was made today, and not aft
   assert.deepEqual(usual([m], MID + DAY + 22.4 * H, TZ, { skip: { "script.good_night": day } }).length, 1, "asked again tomorrow");
 });
 
-test("the sentence under the main one keeps the order of the evening", async () => {
+test("the line names the soonest thing, but not what is offered already", async () => {
   const m = await at("A");
-  assert.equal(m.text(m.after().parts), "Next, the lights dim at 9:30. Then good night, usually around 10:40.");
-  assert.equal(m.text(m.after(m.now + 2.2 * H).parts), "Next, good night, usually around 10:40. Lights out at midnight.", "9:52 PM");
+  assert.deepEqual(m.after().first, { say: "the lights dim", at: "9:30", entity: null });
+  assert.deepEqual(m.after().soon.map((s) => s.say), ["the lights dim", "good night", "lights out"]);
+  assert.equal(m.after(m.now + 2.2 * H).first.at, "around 10:40", "9:52 PM");
+  assert.equal(m.after(m.now + 2.4 * H).offer.name, "good night", "10:04 PM: within 40 minutes of its time, it is offered");
+  assert.equal(m.after(m.now + 2.4 * H).first.say, "lights out");
   const b = await at("B");
   assert.equal(b.after().offer.name, "good night");
   assert.equal(b.after(b.now, { "script.good_night": Math.round((b.now - 4 * H - (b.now - 4 * H - 6 * H) % DAY) / DAY) }).offer, null, "not tonight");
   const d = await at("D");
-  assert.equal(d.text(d.after().parts), "Next, the lights dim at 9:30 PM.", "far away: say which half of the day");
+  assert.equal(d.after().first.at, "9:30 PM", "far away: say which half of the day");
 });
 
 test("N2: a script an automation ran is not a move, though the log hands it the user id of whoever set the automation off", () => {
@@ -169,8 +172,8 @@ test("N4: “usually back around” only when that is within the next hours, nev
   const out = (t, at) => tiny({ now: t, things: { "person.alex": ["Alex", null, {}, "not_home", at] }, history: { "person.alex": [...home(t), [at, "not_home"]] } });
   const left = NOW - 15.5 * H; // Tuesday 8:00 AM
   const night = out(now, left);
-  assert.equal(text(next(night.world, now, { h12: true }).parts), "", "1:10 AM: nothing about 5:30");
+  assert.equal(next(night.world, now, { h12: true }).first, null, "1:10 AM: nothing about 5:30");
   const noon = NOW + 12 * H; // Wednesday 11:30 AM, still out since Tuesday morning
   const day = out(noon, left);
-  assert.equal(text(next(day.world, noon, { h12: true }).parts), "Alex is usually back around 5:30.");
+  assert.deepEqual(next(day.world, noon, { h12: true }).first, { say: "Alex is usually back", at: "around 5:30", entity: "person.alex" });
 });

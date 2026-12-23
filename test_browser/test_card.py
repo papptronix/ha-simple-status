@@ -13,11 +13,41 @@ def calls(pg):
 
 
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
-@pytest.mark.parametrize("moment, words", [("A", "All is well"), ("B", "unlocked"), ("C", "package"), ("D", "Water")])
+@pytest.mark.parametrize("moment, words", [("A", "All is well"), ("B", "unlocked"), ("C", "All is well"), ("D", "Water")])
 def test_each_moment_is_one_sentence_and_nothing_sticks_out(page, engine, moment, words):
     pg = page(moment, engine=engine)
     assert words.lower() in said(pg).lower()
     assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+SCREENS = {"phone": (390, 844), "folded": (466, 678), "unfolded": (669, 951), "unfolded sideways": (951, 669), "small": (320, 568)}
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("screen", SCREENS)
+@pytest.mark.parametrize("moment", "ABCD")
+def test_nothing_is_cut_off_or_overlaps_on_any_screen(page, engine, screen, moment):
+    w, h = SCREENS[screen]
+    pg = page(moment, engine=engine, width=w, height=h)
+    boxes = pg.evaluate("""() => { const r = card.shadowRoot, b = (s) => { const e = r.querySelector(s); if (!e) return null; const x = e.getBoundingClientRect(); return x.width ? [x.left, x.top, x.right, x.bottom] : null; };
+      const names = [...r.querySelectorAll('.name')].map((e) => { const x = e.getBoundingClientRect(); return [x.left, x.right]; }).sort((a, c) => a[0] - c[0]);
+      return { card: b('ha-card'), h1: b('h1'), last: b('.top > :last-child'), slot: b('.slot'), line: b('.line'), names, wide: document.documentElement.scrollWidth <= innerWidth }; }""")
+    left, _, right, bottom = boxes["card"]
+    assert boxes["wide"] and boxes["line"][3] <= bottom and boxes["h1"][0] >= left and boxes["h1"][2] <= right
+    if boxes["slot"]:
+        s, t = boxes["slot"], boxes["last"]
+        assert t[3] <= s[1] + 1 or t[2] <= s[0] + 1, "the button is under the words or beside them"
+        assert s[3] <= boxes["line"][1] + 1
+    assert all(a[1] <= b[0] for a, b in zip(boxes["names"], boxes["names"][1:])) and all(n[0] >= left and n[1] <= right for n in boxes["names"])
+
+
+def test_unfolding_places_the_names_anew(page):
+    pg = page("C", width=466, height=678)
+    assert pg.locator("simple-status-card .name").count() == 1
+    pg.set_viewport_size({"width": 951, "height": 669})
+    pg.add_style_tag(content=".wrap { max-width: none !important }")
+    pg.wait_for_timeout(500)
+    assert pg.locator("simple-status-card .name").count() == 2
 
 
 def test_a_calm_home_has_no_button_to_press(page):
@@ -25,7 +55,7 @@ def test_a_calm_home_has_no_button_to_press(page):
     assert pg.locator("simple-status-card button.go").count() == 0 and calls(pg) == []
 
 
-def test_locking_up_asks_once_more_and_then_does_exactly_what_it_said(page):
+def test_locking_up_asks_once_more_and_then_says_what_happened(page):
     pg = page("B")
     go = pg.locator("simple-status-card button.go")
     go.click()
@@ -36,6 +66,8 @@ def test_locking_up_asks_once_more_and_then_does_exactly_what_it_said(page):
     pg.wait_for_timeout(900)
     done = calls(pg)
     assert ["lock", "lock"] in [c[:2] for c in done] and not any("unlock" in c[1] or "open" in c[1] for c in done)
+    assert "Back door locked and garage lights off, 10:50." in pg.locator("simple-status-card .slot").inner_text()
+    assert "All is well" in said(pg)
 
 
 def test_a_double_tap_counts_once(page):
@@ -45,21 +77,59 @@ def test_a_double_tap_counts_once(page):
     assert calls(pg) == []
 
 
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_a_touched_word_turns_the_button_into_its_control(page, engine):
+    pg = page("A", engine=engine)
+    pg.locator("simple-status-card [data-k='climate.home']").click()
+    pg.wait_for_timeout(600)
+    pg.locator("simple-status-card [data-act=more]").click()
+    pg.locator("simple-status-card [data-act=more]").click()
+    pg.wait_for_timeout(1500)
+    assert calls(pg) == [["climate", "set_temperature", {"entity_id": "climate.home", "temperature": 72}]]
+    pg.locator("simple-status-card [data-k='climate.home']").first.click()
+    pg.wait_for_timeout(300)
+    assert pg.locator("simple-status-card .slot").inner_text() == ""
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_the_line_is_dragged_to_what_comes_and_back(page, engine):
+    pg = page("A", engine=engine)
+    box = pg.locator("simple-status-card .line").bounding_box()
+    x = lambda hour: box["x"] + box["width"] * (hour - 6) / 24
+    y = box["y"] + 36
+    pg.mouse.move(x(19.6), y)
+    pg.mouse.down()
+    pg.mouse.move(x(21.6), y, steps=4)
+    pg.mouse.up()
+    pg.wait_for_timeout(300)
+    assert said(pg) == "At 9:30, the lights dim."
+    pg.locator("simple-status-card [data-act=now]").click()
+    pg.wait_for_timeout(300)
+    assert said(pg) == "All is well." and calls(pg) == []
+
+
 def test_what_was_checked_opens_and_closes(page):
     pg = page("A")
     pg.locator("simple-status-card [data-act=proof]").first.click()
     pg.wait_for_timeout(500)
     shown = pg.locator("simple-status-card .screen").inner_text()
-    assert "leak sensors" in shown and "10" not in said(pg), shown
-    pg.locator("simple-status-card [data-act=proof], simple-status-card [data-act=shut]").first.click()
+    assert "leak sensors" in shown and "Everyone’s home." in shown, shown
+    pg.locator("simple-status-card [data-act=proof]").first.click()
     pg.wait_for_timeout(500)
     assert "leak sensors" not in pg.locator("simple-status-card .screen").inner_text() and "All is well" in said(pg)
+
+
+def test_wide_lifts_the_page_s_own_cap_and_puts_it_back(page):
+    pg = page("A")
+    cap = """() => { const v = document.createElement('hui-sections-view'), r = v.attachShadow({ mode: 'open' }); document.body.append(v); const c = document.createElement('simple-status-card');
+      c.setConfig({ wide: true }); r.append(c); const get = () => v.style.getPropertyValue('--ha-view-sections-column-max-width'), out = [get()]; c.setConfig({}); out.push(get()); c.setConfig({ wide: true }); out.push(get()); c.remove(); out.push(get()); v.remove(); return out; }"""
+    assert pg.evaluate(cap) == ["1200px", "", "1200px", ""]
 
 
 def test_the_card_knows_its_version_and_has_an_editor(page):
     pg = page("A")
     names = pg.evaluate("customElements.get('simple-status-card').getConfigForm().schema.map((s) => s.name)")
-    assert names == ["theme", "height", "exclude", "may_be_offline", "water_valve", "low_battery", "learn_moves", "store"]
+    assert names == ["theme", "height", "wide", "exclude", "may_be_offline", "water_valve", "low_battery", "learn_moves", "store"]
     assert pg.evaluate("window.customCards.find((c) => c.type === 'simple-status-card').name") == "HA Simple Status"
     version = json.load(open("package.json"))["version"]
     assert open("dist/ha-simple-status.js").read(80).startswith(f"/*! HA Simple Status {version} ")
