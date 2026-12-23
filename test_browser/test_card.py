@@ -126,6 +126,19 @@ def test_wide_lifts_the_page_s_own_cap_and_puts_it_back(page):
     assert pg.evaluate(cap) == ["1200px", "", "1200px", ""]
 
 
+@pytest.mark.parametrize("left, taken", [("0px", True), ("60px", False)])
+def test_wide_takes_the_strip_beside_a_clock_at_the_side_but_not_beside_a_camera(page, left, taken):
+    pg = page("B", width=466, height=678)
+    got = pg.evaluate("""async (left) => { const root = document.documentElement.style; root.setProperty('--safe-area-inset-right', '84px'); root.setProperty('--safe-area-inset-left', left); root.setProperty('--view-container-inset-right', '84px');
+      const c = document.createElement('hui-view-container'), v = document.createElement('hui-sections-view'); c.style.cssText = 'display:block;box-sizing:border-box;padding:20px var(--view-container-inset-right) 0 0;position:absolute;inset:0'; v.style.display = 'block'; c.append(v); document.body.append(c);
+      card.remove(); card.setConfig({ ...card._opts, wide: true, height: '404px' }); v.append(card); await new Promise((r) => setTimeout(r, 900));
+      const box = (e) => { const x = document.createRange(); x.selectNodeContents(e); return [...x.getClientRects()].map((r) => [r.right, r.top]); }, r = card.shadowRoot;
+      const out = { width: card.getBoundingClientRect().width, under: ['.when em', 'h1'].flatMap((s) => box(r.querySelector(s))).filter(([right, top]) => right > innerWidth - 84 && top < 160).length, low: r.querySelector('.slot').getBoundingClientRect().right };
+      card.remove(); return { ...out, left: c.style.getPropertyValue('--view-container-inset-right') }; }""", left)
+    assert (got["width"] == 466) is taken and got["under"] == 0 and got["left"] == ""
+    assert (got["low"] > 466 - 84) is taken, "below the clock the button has the whole width"
+
+
 def test_the_card_knows_its_version_and_has_an_editor(page):
     pg = page("A")
     names = pg.evaluate("customElements.get('simple-status-card').getConfigForm().schema.map((s) => s.name)")

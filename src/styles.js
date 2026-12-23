@@ -42,6 +42,7 @@ p.body .o.wrap { white-space: normal; } p.body .o.sel { background-color: color-
 p.body b { font-weight: 500; color: var(--ink); }
 
 .wide { flex: 1; display: flex; flex-direction: column; }
+.top::before { content: ""; float: right; width: var(--corner-w, 0); height: var(--corner-h, 0); } /* a clock at the side of the screen: the words go around it */
 .grow { flex: 1; min-height: 16px; }
 /* The one place for buttons, always just above the line. */
 .slot { margin: 0 0 14px; } .slot.none { margin: 0; }

@@ -1,4 +1,4 @@
-<img src="docs/brand/logo@2x.png" alt="Simple Status" width="420">
+<img src="docs/banner.png" alt="Simple Status" width="100%">
 
 [![Release](https://img.shields.io/github/v/release/papptronix/ha-simple-status?color=c8922a&label=release)](https://github.com/papptronix/ha-simple-status/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/papptronix/ha-simple-status/total?color=c8922a)](https://github.com/papptronix/ha-simple-status/releases)
@@ -93,7 +93,7 @@ None are needed. The first nine are in the card's editor.
 |---|---|
 | `theme` | `auto` follows Home Assistant, `paper` is light, `night` is dark |
 | `height` | The card's height, such as `600px` |
-| `wide` | `true` uses the whole width on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels. For a page where this card is alone |
+| `wide` | `true` uses the whole width on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels, and the strip beside the clock on a folded one. For a page where this card is alone |
 | `exclude` | Entities to leave out. `*` stands for anything: `camera.*_snapshot` |
 | `may_be_offline` | Labels (their ids) of things that are never news when they don't answer |
 | `water_valve` | Your main water valve, offered when there is a leak |
