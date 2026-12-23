@@ -1,0 +1,36 @@
+name: Something is wrong
+description: A sentence that is wrong, a button that misbehaves, or the card not showing
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Names of rooms and devices say a lot about a home. Change them in what you paste if you'd rather not share them.
+  - type: textarea
+    id: what
+    attributes:
+      label: What did the card say, what was really so, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: HA Simple Status and Home Assistant
+      placeholder: HA Simple Status 0.1.0, Home Assistant 2026.12.3
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: iPhone 16, Home Assistant app
+  - type: input
+    id: language
+    attributes:
+      label: Home Assistant's language
+      placeholder: English
+  - type: textarea
+    id: log
+    attributes:
+      label: Errors from the browser's console, if any
+      render: text

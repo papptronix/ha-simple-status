@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>HA Simple Status: demo</title>
+<style>
+  body { margin: 0; background: #E4DFD3; font-family: -apple-system, system-ui, sans-serif; }
+  body.dark { background: #000; }
+  nav { display: flex; gap: 6px; justify-content: center; padding: 10px 8px 0; flex-wrap: wrap; }
+  nav a { font-size: 12px; color: inherit; opacity: .55; text-decoration: none; padding: 6px 10px; border-radius: 99px; border: 1px solid currentColor; }
+  nav a.on { opacity: 1; } body.dark nav { color: #F1ECE2; }
+  body.bare nav { display: none; }
+  .wrap { max-width: 460px; margin: 0 auto; padding: 10px 8px 16px; }
+  ha-card { display: block; }
+</style></head>
+<body>
+<nav id="nav"></nav>
+<div class="wrap" id="slot"></div>
+<script type="module">
+  // The made-up home of demo/home.js at one of its four moments. The page's clock is set to that moment and runs on.
+  import { makeHome, act, OPTIONS, MOMENTS } from "./home.js";
+  const q = new URLSearchParams(location.search), key = MOMENTS[(q.get("s") || "A").toUpperCase()] ? (q.get("s") || "A").toUpperCase() : "A";
+  const { hass, now } = makeHome(key);
+  const real = Date.now.bind(Date), shift = now * 1000 - real();
+  Date.now = () => real() + shift;
+  if (q.get("theme")) hass.themes.darkMode = q.get("theme") === "night";
+  document.body.classList.toggle("dark", hass.themes.darkMode);
+  document.body.classList.toggle("bare", q.has("bare"));
+  document.getElementById("nav").innerHTML = Object.entries(MOMENTS).map(([k, m]) => `<a class="${k === key ? "on" : ""}" href="?s=${k}">${k} · ${m.title}</a>`).join("");
+  customElements.define("ha-card", class extends HTMLElement {});
+  await import("../dist/ha-simple-status.js");
+  const card = document.createElement("simple-status-card");
+  const options = { ...OPTIONS, ...(q.get("height") ? { height: q.get("height") } : {}) };
+  if (q.has("local")) delete options.store; // keep what is taught in this browser instead of the home's helpers
+  card.setConfig(options);
+  let live = hass;
+  live.callService = async (domain, service, data) => {
+    live.calls.push([domain, service, data]);
+    await new Promise((r) => setTimeout(r, 200));
+    live = { ...live, states: act(live.states, domain, service, data, Date.now() / 1000) };
+    card.hass = live;
+  };
+  card.addEventListener("hass-more-info", (e) => { window.lastMoreInfo = e.detail.entityId; });
+  card.hass = live;
+  document.getElementById("slot").append(card);
+  Object.assign(window, { card, hassNow: () => live, setHass: (h) => { live = h; card.hass = h; } });
+</script>
+</body></html>
