@@ -1,6 +1,6 @@
 # Security
 
-HA Simple Status runs in your browser, inside Home Assistant. It has no server, sends nothing anywhere, and only asks Home
+Simple Status runs in your browser, inside Home Assistant. It has no server, sends nothing anywhere, and only asks Home
 Assistant for what your account may already see. What you teach it is kept in two text helpers of your
 Home Assistant, or on your own device.
 

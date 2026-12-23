@@ -27,11 +27,11 @@ ICON = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="
   </g>
 </svg>
 '''
-W = 1400
+W = 1190
 LOGO = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} 256" width="{W}" height="256">
   <defs><linearGradient id="word" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e3a1"/><stop offset="0.45" stop-color="#d8ad48"/><stop offset="0.55" stop-color="#b8862a"/><stop offset="1" stop-color="#8e6214"/></linearGradient></defs>
   {ICON.replace('width="512" height="512"', 'x="0" y="0" width="256" height="256"', 1)}
-  <text x="306" y="168" font-family="Didot, 'Bodoni 72', serif" font-size="126" letter-spacing="4" fill="url(#word)">HA Simple Status</text>
+  <text x="306" y="168" font-family="Didot, 'Bodoni 72', serif" font-size="126" letter-spacing="4" fill="url(#word)">Simple Status</text>
 </svg>
 '''
 (HERE / "icon.svg").write_text(ICON)

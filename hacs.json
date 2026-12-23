@@ -1,5 +1,5 @@
 {
-  "name": "HA Simple Status",
+  "name": "Simple Status",
   "filename": "ha-simple-status.js",
   "homeassistant": "2026.2.0",
   "render_readme": true

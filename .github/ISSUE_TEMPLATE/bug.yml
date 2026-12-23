@@ -15,8 +15,8 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: HA Simple Status and Home Assistant
-      placeholder: HA Simple Status 0.1.0, Home Assistant 2026.12.3
+      description: Simple Status and Home Assistant
+      placeholder: Simple Status 0.2.1, Home Assistant 2026.12.3
     validations:
       required: true
   - type: input

@@ -39,8 +39,8 @@ const THINGS = {
   "camera.side": ["Side", null, {}, "idle"],
   "sensor.back_door_battery": ["Back door battery", "kitchen", { device_class: "battery", unit_of_measurement: "%" }, "64"],
   "script.good_night": ["Good night", null, { last_triggered: null }, "off"],
-  "input_text.simple_status_hush": ["HA Simple Status: left as it is", null, { max: 255 }, ""],
-  "input_text.simple_status_normal": ["HA Simple Status: normal here", null, { max: 255 }, ""],
+  "input_text.simple_status_hush": ["Simple Status: left as it is", null, { max: 255 }, ""],
+  "input_text.simple_status_normal": ["Simple Status: normal here", null, { max: 255 }, ""],
   "sun.sun": ["Sun", null, {}, "above_horizon"],
 };
 /** The card's options for this home. */

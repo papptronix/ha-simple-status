@@ -1,34 +1,45 @@
-"""docs/hero.png: the demo's made-up home at three moments. Run: npm run build && python docs/make_pictures.py"""
+"""The README's pictures, from the demo's made-up home. Run: npm run build && python docs/make_pictures.py"""
 import base64
 import subprocess
 from pathlib import Path
 
+from phones import fan
 from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).parent
-SHOTS = [("B", "What needs you, and one button", None), ("A", "Touch a word: the button is its control", "climate.home"), ("D", "Danger comes first", None)]
+BAR = """<div style="height:56px;display:flex;align-items:center;gap:14px;padding:0 18px;font:20px system-ui,sans-serif;color:%s"><i style="width:22px;height:3px;border-radius:2px;background:currentColor;box-shadow:0 -7px currentColor,0 7px currentColor"></i>Home</div>"""
 server = subprocess.Popen(["node", "demo/serve.mjs"], stdout=subprocess.PIPE, cwd=HERE.parent)
 server.stdout.readline()
 try:
     with sync_playwright() as p:
-        b = p.chromium.launch()
-        pics = []
-        for moment, words, touch in SHOTS:
-            pg = b.new_page(viewport={"width": 390, "height": 740}, device_scale_factor=2)
-            pg.goto(f"http://127.0.0.1:8097/demo/?s={moment}&bare=1&height=600px")
+        b = p.webkit.launch()
+
+        def shot(moment, w, h, card, touch=None, bar=True, top=0):
+            pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
+            pg.goto(f"http://127.0.0.1:8097/demo/?s={moment}&bare=1&height={card}px")
             pg.wait_for_selector("simple-status-card h1")
-            pg.wait_for_timeout(1200)
+            dark = moment != "C"
+            if bar:
+                pg.evaluate("(h) => document.body.insertAdjacentHTML('afterbegin', h)", BAR % ("#cfcabf" if dark else "#55524b"))
+            pg.add_style_tag(content=f"body{{background:{'#08090a' if dark else '#ece7dc'}!important}}.wrap{{max-width:none!important;padding:{'8px 14px' if bar else '0'}!important}}")
+            pg.wait_for_timeout(1000)
             if touch:
-                pg.locator(f"simple-status-card [data-k='{touch}']").click()
+                pg.locator(f"simple-status-card [data-k='{touch}']").first.click()
                 pg.wait_for_timeout(600)
-            pics.append((base64.b64encode(pg.locator("simple-status-card").screenshot()).decode(), words))
-        pg = b.new_page(viewport={"width": 1320, "height": 716}, device_scale_factor=1.5)
-        pg.set_content("<style>body{margin:0;display:flex;justify-content:center;gap:44px;padding:24px 0;background:transparent;font:22px -apple-system,sans-serif;color:#8a8f98;text-align:center}"
-                       "img{display:block;width:380px;border-radius:44px;border:1px solid #8886;margin-bottom:18px}</style>"
-                       + "".join(f"<div><img src='data:image/png;base64,{i}'>{w}</div>" for i, w in pics))
-        pg.wait_for_timeout(300)
-        pg.screenshot(path=str(HERE / "hero.png"), omit_background=True)
+            png = pg.screenshot() if bar else pg.locator("simple-status-card").screenshot(omit_background=True)
+            pg.close()
+            return png
+
+        fan(b, [shot("A", 390, 790, 700, "climate.home"), shot("B", 390, 790, 700), shot("D", 390, 790, 700)], HERE / "screens.png")
+
+        # The same home on a foldable: open on its side, and closed.
+        tag = lambda png, w, r: f'<img src="data:image/png;base64,{base64.b64encode(png).decode()}" style="width:{w}px;border-radius:{r}px;border:9px solid #1d1f23;box-shadow:0 0 0 1px #0004,0 26px 50px #0005;background:#121315">'
+        wide, closed = shot("B", 951, 669, 520, "lock.back_door", bar=False), shot("C", 430, 678, 520, "package", bar=False)
+        pg = b.new_page(viewport={"width": 1400, "height": 640}, device_scale_factor=1.5)
+        pg.set_content(f"<style>body{{margin:0;height:640px;display:flex;align-items:center;justify-content:center;gap:46px;background:transparent}}</style>{tag(wide, 880, 40)}{tag(closed, 400, 40)}")
+        pg.wait_for_timeout(500)
+        pg.screenshot(path=str(HERE / "foldable.png"), omit_background=True)
         b.close()
 finally:
     server.kill()
-print("made", HERE / "hero.png")
+print("made", HERE / "foldable.png")

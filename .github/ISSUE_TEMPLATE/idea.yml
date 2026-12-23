@@ -1,5 +1,5 @@
 name: An idea
-description: Something HA Simple Status could notice, say or do
+description: Something Simple Status could notice, say or do
 labels: [enhancement]
 body:
   - type: textarea

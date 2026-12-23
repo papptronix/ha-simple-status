@@ -32,7 +32,7 @@ export function offsetOf(v) {
 /** A schedule entry the card can read, or null (then said once in the console, never guessed). */
 function entry(s, list) {
   if (!s || typeof s !== "object" || Array.isArray(s)) return null;
-  const bad = (why) => { console.warn(`HA Simple Status: the schedule entry ${JSON.stringify(typeof s.say === "string" ? s.say : s).slice(0, 120)} is left out: ${why}.`); return null; };
+  const bad = (why) => { console.warn(`Simple Status: the schedule entry ${JSON.stringify(typeof s.say === "string" ? s.say : s).slice(0, 120)} is left out: ${why}.`); return null; };
   if (typeof s.say !== "string") return bad("it has no say");
   let when;
   if (s.at !== undefined) { const at = clockTime(s.at); if (at === null) return bad(`its time ${JSON.stringify(s.at)} is not a clock time such as 21:30 or 9:30 PM`); when = { at }; }

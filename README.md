@@ -1,48 +1,79 @@
-<p align="center"><img src="docs/brand/logo@2x.png" alt="HA Simple Status" width="560"></p>
+<img src="docs/brand/logo@2x.png" alt="Simple Status" width="420">
 
-<h3 align="center">Your whole home in one sentence.</h3>
+[![Release](https://img.shields.io/github/v/release/papptronix/ha-simple-status?color=c8922a&label=release)](https://github.com/papptronix/ha-simple-status/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/papptronix/ha-simple-status/total?color=c8922a)](https://github.com/papptronix/ha-simple-status/releases)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-41BDF5?logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
+[![License: MIT](https://img.shields.io/github/license/papptronix/ha-simple-status?color=c8922a)](LICENSE)
 
-<p align="center">
-  <a href="https://github.com/papptronix/ha-simple-status/releases/latest"><img src="https://img.shields.io/github/v/release/papptronix/ha-simple-status?color=c8922a&label=release" alt="Release"></a>
-  <a href="https://github.com/papptronix/ha-simple-status/releases"><img src="https://img.shields.io/github/downloads/papptronix/ha-simple-status/total?color=c8922a" alt="Downloads"></a>
-  <a href="https://www.home-assistant.io/"><img src="https://img.shields.io/badge/Home%20Assistant-2026.2%2B-41BDF5?logo=homeassistant&logoColor=white" alt="Home Assistant 2026.2 or later"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/papptronix/ha-simple-status?color=c8922a" alt="MIT license"></a>
-</p>
-<p align="center">
-  <a href="https://github.com/papptronix/ha-simple-status/actions/workflows/tests.yml"><img src="https://github.com/papptronix/ha-simple-status/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
-  <a href="https://github.com/papptronix/ha-simple-status/actions/workflows/hacs.yml"><img src="https://github.com/papptronix/ha-simple-status/actions/workflows/hacs.yml/badge.svg" alt="HACS validation"></a>
-  <a href="https://github.com/papptronix/ha-simple-status/actions/workflows/codeql.yml"><img src="https://github.com/papptronix/ha-simple-status/actions/workflows/codeql.yml/badge.svg" alt="CodeQL security scan"></a>
-</p>
+[![Tests](https://github.com/papptronix/ha-simple-status/actions/workflows/tests.yml/badge.svg)](https://github.com/papptronix/ha-simple-status/actions/workflows/tests.yml)
+[![HACS validation](https://github.com/papptronix/ha-simple-status/actions/workflows/hacs.yml/badge.svg)](https://github.com/papptronix/ha-simple-status/actions/workflows/hacs.yml)
+[![CodeQL](https://github.com/papptronix/ha-simple-status/actions/workflows/codeql.yml/badge.svg)](https://github.com/papptronix/ha-simple-status/actions/workflows/codeql.yml)
 
-<p align="center"><img src="docs/hero.png" alt="Three phone screens. “The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min.” with one button, “Lock up, lights off”. “All is well.” with the words “warming to 70°” touched and the thermostat’s minus and plus in the button’s place. “Water at the kitchen sink.” on red, with “Shut off the water”" width="880"></p>
+**Your whole home in one sentence, with one button.** It tells you what needs you, and when nothing does, it says so.
 
-Most dashboards show everything. This card shows only what matters now: one sentence, why it says so, and one button
-that puts it right. When nothing needs you, it says that and stays quiet.
+<p align="center"><img src="docs/screens.png" alt="Simple Status on three phones: a calm evening with the words “warming to 70°” touched and the thermostat's minus and plus in the button's place; bedtime, “The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min”, with one button, “Lock up, lights off”; and water at the kitchen sink on red, with “Shut off the water”" width="800"></p>
 
-- 🏠 **One sentence:** a door left unlocked and for how long, lights nobody uses, a TV playing to an empty house, a leak
-- 📊 **It knows what's normal:** it learns from your home's last ten days, so your usual evening is never news
-- 👆 **One button:** it names what it will do, asks again before it locks or closes, and then says whether it worked
-- ✍️ **Every word is a control:** touch “TV”, “5 rooms” or “70°” and the button becomes Pause, Turn all off, or − and +. A word’s underline shows
-  how far along it is: the robot’s round, the way to 70°
-- 🕘 **The day as a line:** thick while someone was home, amber where something was left too long. Drag back to see what it
-  would have said then, forward to see what comes and to start it early
-- 🚨 **Danger first:** smoke, gas, carbon monoxide and water take over the whole screen
-- 🔎 **The proof:** when all is well, tap to see everything that was checked
+## Why Simple Status
 
-One card, nothing else to install, and nothing to set up: it reads the doors, locks, lights, motion sensors, TVs and
-people you already have. It runs in your browser and talks only to your Home Assistant.
+- 🏠 **One sentence.** "The back door has been unlocked for 1 h 20 min." No rows of tiles to read through.
+- 👆 **One button.** It names what it will do, asks again before it locks or closes, then tells you whether it worked.
+- ✍️ **Every word is a control.** Touch "TV", "5 rooms" or "70°" and the button becomes Pause, Turn all off, or − and +.
+- 📊 **It knows what's normal.** It learns from your home's last ten days, so your usual evening is never news.
+- 📏 **See how far along things are.** The line under a word fills up: the robot's round, the way to 70°.
+- 🕘 **Your day as a line.** Who was home, what was left too long, what comes next. Drag back to see earlier, or forward to see later.
+- 🚨 **Danger first.** Smoke, gas, carbon monoxide and water take over the whole screen.
+- 🔎 **It shows its work.** Tap the line under the sentence to see everything that was checked, and what can't be seen.
+- 📱 **Fits every screen.** Phones, foldables (closed, open or sideways) and wall tablets.
+- ⚡ **Nothing to set up.** It reads the doors, locks, lights, sensors, TVs and people you already have.
+- 🔒 **Private.** It runs in your browser and talks only to your Home Assistant.
 
-## Install
+<p align="center"><img src="docs/foldable.png" alt="Simple Status on a foldable phone. Open on its side: the sentence on the left, and on the right “Back door unlocked since 9:30” with the buttons Lock and Fine tonight. Closed: “All is well”, the robot 62 % done, and a picture of a package at the front door" width="800"></p>
 
-[![Open HA Simple Status in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=papptronix&repository=ha-simple-status&category=plugin)
+## How it works
 
-1. Press the button and download **HA Simple Status**. Or in HACS (Settings → Marketplace in Home Assistant 2026.11 and
-   later), open **Custom repositories** and add `papptronix/ha-simple-status` as a **Dashboard**.
-2. Reload the page, then add the **HA Simple Status** card to a dashboard. It is made to have a page of its own.
+The card looks at what your doors, locks, lights, sensors, TVs and people are doing now, and at the same hour on the last
+ten days. Something that was so on at most one of those days, or that is on for much longer than it usually is, becomes
+the sentence. So do an open door in the middle of the night, anything left on in an empty house, and any danger. All
+the words are built from fixed rules, with no AI and no cloud: the same home always gives the same sentence.
 
-It works best when lights, sensors and doors are in their areas, and people have a phone or tracker in Home Assistant.
+It speaks only while it is on a screen, so it is no alarm system. Keep your smoke and leak notifications.
 
-## Teach it
+## Install (about 2 minutes)
+
+1. **Get it.** [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=papptronix&repository=ha-simple-status&category=plugin)
+   then **Download**. By hand: open HACS (Settings → Marketplace in Home Assistant 2026.11 and later), ⋮ → **Custom
+   repositories**, add `papptronix/ha-simple-status` as a **Dashboard**, then find **Simple Status** in the list.
+2. **Reload the page**, so your browser loads the card.
+3. **Add the card.** Edit a dashboard → **Add card** → **Simple Status**. It is made to have a page of its own.
+4. **Done.** It works best when lights, sensors and doors are in their areas, and people have a phone or tracker in Home
+   Assistant. What is usual in your home shows after seven days of history; if your Home Assistant has that already, right away.
+
+---
+
+## Using it
+
+### The sentence and its words
+
+Amber words need you. Underlined words are what is going on. Touch either and the button becomes that thing's own:
+
+| Touch | The button becomes |
+|---|---|
+| A door or lock | Lock or Close, and **Fine tonight** |
+| Lights | Turn off, or **Turn all off** for several rooms |
+| A TV or music | What it can do: Pause, Play, Turn off |
+| The temperature | − and + |
+| A robot vacuum | Pause, and Send home |
+| A package | Its picture, and the page you choose |
+
+Touch the word again, or wait a minute, to go back.
+
+### The day line
+
+It runs from 6 AM to 6 AM. It is **thick** while someone was home, **thin** while nobody was, and **amber** where something
+was left too long. The small circles ahead are what comes next. Drag it back to see what the card would have said then,
+and forward to see what is set to happen, or to start something you usually do later.
+
+### Teach it
 
 When it brings up something that is fine, touch its name and tell it:
 
@@ -53,9 +84,7 @@ When it brings up something that is fine, touch its name and tell it:
 
 To take it back, tap the line under the sentence, then the thing, then **Flag it again**.
 
-<details>
-<summary><b>Options</b></summary>
-<br>
+## Options
 
 None are needed. The first nine are in the card's editor.
 
@@ -108,11 +137,7 @@ moves:
   script.good_night: good night
 ```
 
-</details>
-
-<details>
-<summary><b>Good to know</b></summary>
-<br>
+## Good to know
 
 - **It says only what it can know.** A door, lock or alarm that hasn't answered for two minutes is not called closed,
   locked or quiet. Then it is "All seems well." instead of "All is well."
@@ -132,23 +157,22 @@ moves:
 - Without HACS: copy `dist/ha-simple-status.js` to `/config/www/` and add `/local/ha-simple-status.js` as a JavaScript
   module resource.
 
-</details>
+## Privacy
 
-<details>
-<summary><b>Development</b></summary>
-<br>
+Everything happens in your browser, with your own Home Assistant. Nothing is sent anywhere else. What you teach the card
+is kept in that browser, or in two text helpers of your own if you name them under `store`.
+
+## Development
 
 `npm ci`, then `npm test` for what it says, `npm run demo` for the card on a made-up home at four moments, and
-`npm run build && pytest test_browser` for the browser tests (`pip install pytest playwright`, then
+`npm run build && pytest test_browser` for the browser tests (`pip install pytest playwright pillow`, then
 `playwright install chromium webkit`). Commit `dist` with your change.
-
-</details>
 
 ## Help
 
 [Open an issue](https://github.com/papptronix/ha-simple-status/issues). A picture of the card shows names in your home,
-so only attach one if you're comfortable with everyone seeing it.
+so only attach one if you're comfortable with everyone seeing it. Found a security problem? See [SECURITY.md](SECURITY.md).
 
-Found a security problem? See [SECURITY.md](SECURITY.md).
+## Licence
 
-MIT License.
+MIT

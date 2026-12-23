@@ -130,6 +130,6 @@ def test_the_card_knows_its_version_and_has_an_editor(page):
     pg = page("A")
     names = pg.evaluate("customElements.get('simple-status-card').getConfigForm().schema.map((s) => s.name)")
     assert names == ["theme", "height", "wide", "exclude", "may_be_offline", "water_valve", "low_battery", "learn_moves", "store"]
-    assert pg.evaluate("window.customCards.find((c) => c.type === 'simple-status-card').name") == "HA Simple Status"
+    assert pg.evaluate("window.customCards.find((c) => c.type === 'simple-status-card').name") == "Simple Status"
     version = json.load(open("package.json"))["version"]
-    assert open("dist/ha-simple-status.js").read(80).startswith(f"/*! HA Simple Status {version} ")
+    assert open("dist/ha-simple-status.js").read(80).startswith(f"/*! Simple Status {version} ")

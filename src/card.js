@@ -1,4 +1,4 @@
-// HA Simple Status: the state of a home as one sentence, one button and one line for the day.
+// Simple Status: the state of a home as one sentence, one button and one line for the day.
 // A word in the sentence can be touched: the button then becomes that thing's own control. The line draws who was home
 // and what was left too long, and names what comes next.
 // The card reads what Home Assistant hands every card, and the recorder's last ten days; all it says is built in
@@ -62,7 +62,7 @@ class SimpleStatusCard extends HTMLElement {
   getLayoutOptions() { return { grid_columns: "full" }; }
 
   setConfig(config) {
-    if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("HA Simple Status: the card's options must be a list of settings (or nothing at all).");
+    if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Simple Status: the card's options must be a list of settings (or nothing at all).");
     this._opts = clean(config);
     this._store = new Store(this._opts.store);
     this._world = null; this._moves = null; this._movesAt = 0; this._learning = null; this._error = ""; this._teachStamp = null; this._trail = null;
@@ -135,8 +135,8 @@ class SimpleStatusCard extends HTMLElement {
       this._world = r.world; this._found = r.found; this._past = r.past; this._watch = watched(r.found, opts); this._loadedAt = now; this._trail = null; this._error = "";
       keepUp(this._world, this._hass, hass.states, this._watch); // what changed while the history was read
       // A guard that is not there guards for good (it may only be misspelled): said once, where a person setting the card up looks.
-      for (const p of opts.protect || []) if (!this._hass.states[p.entity] && !(this._warned ||= new Set()).has(p.entity)) { this._warned.add(p.entity); console.warn(`HA Simple Status: the protect entity ${p.entity} is not in this home, so nothing is switched in ${(p.areas || []).join(", ") || "its rooms"}.`); }
-      for (const a of missing) if (!(this._warned ||= new Set()).has(a)) { this._warned.add(a); console.warn(`HA Simple Status: there is no area ${JSON.stringify(a)} in this home (protect, motion).`); }
+      for (const p of opts.protect || []) if (!this._hass.states[p.entity] && !(this._warned ||= new Set()).has(p.entity)) { this._warned.add(p.entity); console.warn(`Simple Status: the protect entity ${p.entity} is not in this home, so nothing is switched in ${(p.areas || []).join(", ") || "its rooms"}.`); }
+      for (const a of missing) if (!(this._warned ||= new Set()).has(a)) { this._warned.add(a); console.warn(`Simple Status: there is no area ${JSON.stringify(a)} in this home (protect, motion).`); }
       if ((!this._moves || now - this._movesAt > 6 * 3600) && !this._learning) this._learn(opts, r, now); // a wall tablet learns again with each reload
     } catch (e) {
       if (!this._world) this._error = String(e?.message || e);
@@ -163,7 +163,7 @@ class SimpleStatusCard extends HTMLElement {
   }
   _refresh() {
     if (this._raf || !this.isConnected) return;
-    this._raf = requestAnimationFrame(() => { this._raf = 0; try { this._render(); } catch (e) { console.error("HA Simple Status", e); } });
+    this._raf = requestAnimationFrame(() => { this._raf = 0; try { this._render(); } catch (e) { console.error("Simple Status", e); } });
   }
 
   // ---- the page ---------------------------------------------------------------------------------------------------
@@ -244,7 +244,7 @@ class SimpleStatusCard extends HTMLElement {
     if (!w) {
       card.className = dark ? "night" : "";
       line.style.visibility = "hidden";
-      this._set(top, this._error ? `<div class="when"><span class="lamp off"></span>HA Simple Status</div><p class="why">This home could not be read: ${esc(this._error)}</p>` : `<div class="when"><span class="lamp"></span>Reading the house</div>`);
+      this._set(top, this._error ? `<div class="when"><span class="lamp off"></span>Simple Status</div><p class="why">This home could not be read: ${esc(this._error)}</p>` : `<div class="when"><span class="lamp"></span>Reading the house</div>`);
       return;
     }
     line.style.visibility = "";
@@ -550,5 +550,5 @@ class SimpleStatusCard extends HTMLElement {
 
 if (!customElements.get(TAG)) customElements.define(TAG, SimpleStatusCard);
 window.customCards = window.customCards || [];
-if (!window.customCards.some((c) => c.type === TAG)) window.customCards.push({ type: TAG, name: "HA Simple Status", description: "The state of the home as one sentence, one button and one line for the day.", preview: false, documentationURL: "https://github.com/papptronix/ha-simple-status" });
-console.info(`%c HA SIMPLE STATUS %c ${VERSION} `, "background:#1D1B18;color:#F2C14E;font-weight:700", "background:#F2C14E;color:#1D1B18");
+if (!window.customCards.some((c) => c.type === TAG)) window.customCards.push({ type: TAG, name: "Simple Status", description: "The state of the home as one sentence, one button and one line for the day.", preview: false, documentationURL: "https://github.com/papptronix/ha-simple-status" });
+console.info(`%c SIMPLE STATUS %c ${VERSION} `, "background:#1D1B18;color:#F2C14E;font-weight:700", "background:#F2C14E;color:#1D1B18");
