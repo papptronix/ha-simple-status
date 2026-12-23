@@ -25,8 +25,9 @@ const isEntity = (k) => typeof k === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(k)
 const SETTLE = 400, CONFIRM = 550, SNAP = 900; // ms: a tap does not count right after the screen changed, nor a second tap right after the first
 const ours = (p) => typeof p === "string" && /^\/(?![\/\\])/.test(p); // a path of this Home Assistant: not "//host" nor "/\host", which browsers read as another site
 
+const CAP = "--ha-view-sections-column-max-width";
 const LABEL = { theme: "Look", height: "Height", wide: "Use the whole width of the page", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what is started by hand every evening", hush: "Helper for “Fine tonight”", normal: "Helper for “Always fine”" };
-const HELP = { height: "A CSS length, such as 600px", wide: "For a page of its own on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels, and for the strip beside the clock of a folded one", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as “Shut off the water” when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
+const HELP = { height: "A CSS length, such as 600px", wide: "For a page of its own on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as “Shut off the water” when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
 
 class SimpleStatusCard extends HTMLElement {
   constructor() {
@@ -90,38 +91,22 @@ class SimpleStatusCard extends HTMLElement {
   get hass() { return this._hass; }
 
   /**
-   * With `wide`, the page this card is on lets it have what there is: Home Assistant keeps a section to 500 px, and
-   * keeps everything out of the strip beside a clock that sits at the side of the screen (a folded iPhone Duo). The
-   * strip is only taken there: a phone held sideways has such a margin on both sides, for its camera.
+   * With `wide`, the page this card is on lets it have its whole width: Home Assistant keeps a section to 500 px.
+   * What is kept free at the edges of a screen (a clock at the side of a folded phone, a camera) stays free.
    */
   _widen() {
     this._narrow();
     if (!this._opts?.wide) return;
-    const inset = (side) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--safe-area-inset-${side}`)) || 0, right = inset("right");
-    this._strip = right >= 40 && inset("left") < 1 ? right : 0;
-    const take = (n, name, value) => { n.style.setProperty(name, value); (this._taken ||= []).push([n, name]); };
-    for (let n = this; n; n = n.parentNode || n.host) {
-      if (n.localName === "hui-sections-view") take(n, "--ha-view-sections-column-max-width", "1200px");
-      else if (n.localName === "hui-view-container") { if (this._strip) take(n, "--view-container-inset-right", "0px"); break; }
-    }
+    for (let n = this; n; n = n.parentNode || n.host) if (n.localName === "hui-sections-view") { n.style.setProperty(CAP, "1200px"); this._capped = n; break; }
   }
-  _narrow() { for (const [n, name] of this._taken || []) n.style.removeProperty(name); this._taken = []; this._strip = 0; }
-  /** The clock beside which the card now stands: the first lines go around it. It ends about 160 px down the screen. */
-  _corner() {
-    const top = this.shadowRoot.querySelector(".top");
-    if (!top?.style) return;
-    if (!this._strip) { top.style.removeProperty("--corner-w"); top.style.removeProperty("--corner-h"); return; }
-    const r = top.getBoundingClientRect(), y = r.top + (document.scrollingElement?.scrollTop || 0);
-    top.style.setProperty("--corner-w", `${Math.max(0, Math.round(r.right - (innerWidth - this._strip) + 6))}px`);
-    top.style.setProperty("--corner-h", `${Math.max(0, Math.round(168 - y))}px`);
-  }
+  _narrow() { this._capped?.style.removeProperty(CAP); this._capped = null; }
   connectedCallback() {
     this._widen();
     clearInterval(this._timer);
     this._timer = setInterval(() => this._tick(), 30000);
     document.addEventListener("visibilitychange", this._vis);
     // A phone unfolds, a tablet turns: the names on the line are placed anew.
-    if (typeof ResizeObserver === "function") { this._ro = new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== this._wide) { this._wide = w; this._widen(); this._refresh(); } }); this._ro.observe(this); }
+    if (typeof ResizeObserver === "function") { this._ro = new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== this._wide) { this._wide = w; this._refresh(); } }); this._ro.observe(this); }
     this._goAt = performance.now(); this._sig = null; // back on the view: the screen is new under the finger
     if (this._world) this._tick();
   }
@@ -292,7 +277,6 @@ class SimpleStatusCard extends HTMLElement {
     this._set(slot, this._slot(s, off));
     slot.className = `slot${s ? "" : " none"}`;
     if (live) this._set(root.querySelector(".aloud"), esc(text(said.hero))); // read aloud when the sentence changes, not every minute
-    this._corner();
     this._line(said, nx, now, T, live, o);
   }
 

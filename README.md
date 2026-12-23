@@ -95,7 +95,7 @@ None are needed. The first nine are in the card's editor.
 |---|---|
 | `theme` | `auto` follows Home Assistant, `paper` is light, `night` is dark |
 | `height` | The card's height, such as `600px` |
-| `wide` | `true` uses the whole width on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels, and the strip beside the clock on a folded one. For a page where this card is alone |
+| `wide` | `true` uses the whole width on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels. For a page where this card is alone |
 | `exclude` | Entities to leave out. `*` stands for anything: `camera.*_snapshot` |
 | `may_be_offline` | Labels (their ids) of things that are never news when they don't answer |
 | `water_valve` | Your main water valve, offered when there is a leak |
