@@ -1,4 +1,4 @@
-// Simple Status 0.7.1 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.7.2 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -2786,7 +2786,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.7.1" : "dev";
+var VERSION = true ? "0.7.2" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -4526,6 +4526,7 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 var ICON = { calm: "mdi:check-circle-outline", note: "mdi:alert-circle-outline", alarm: "mdi:alert" };
+var NAME = "Simple Status now";
 var AGAIN3 = [5, 10, 20, 40, 60];
 var SETTLE4 = 2e3;
 var short = (s, n = 255) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
@@ -4568,7 +4569,7 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
   }), refused = new Promise((ok) => {
     gaveUp = ok;
   });
-  const bodyOf = (r) => JSON.stringify({ state: short(r.state), attributes: { friendly_name: "Simple Status", icon: ICON[r.tone] || ICON.calm, tone: r.tone, people: r.people, detail: r.detail, next: r.next } });
+  const bodyOf = (r) => JSON.stringify({ state: short(r.state), attributes: { friendly_name: NAME, icon: ICON[r.tone] || ICON.calm, tone: r.tone, people: r.people, detail: r.detail, next: r.next } });
   const post = (body, wait = 15e3) => fetch(`${api}/states/${sensor}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(wait) }).then((r) => {
     if (!r.ok) throw new Error(`Home Assistant answered ${r.status}`);
   });
@@ -4719,7 +4720,7 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
       if (flight) await flight.catch(() => {
       });
       if (gone2 && !dry && sent && link?.open) try {
-        await post(JSON.stringify({ state: "unavailable", attributes: { friendly_name: "Simple Status", icon: ICON.calm } }), 3e3);
+        await post(JSON.stringify({ state: "unavailable", attributes: { friendly_name: NAME, icon: ICON.calm } }), 3e3);
       } catch (_) {
       }
       house?.stop();

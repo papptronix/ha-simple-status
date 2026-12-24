@@ -167,19 +167,25 @@ It needs Home Assistant OS or a Supervised install: that is where apps (called a
 
 ### On an iPhone
 
+In lists the sensor is called **Simple Status now**. The plain "Simple Status" beside it is the update entry that HACS
+makes for the card: it only ever says Off or On.
+
 In the Home Assistant app's widgets (touch and hold the Home Screen or the Lock Screen, then add a widget, **Home Assistant**):
 
-- **Lock Screen:** the **Details** widget, source **Entity**, `sensor.simple_status`. For three lines of your own,
-  choose source **Template** (administrators only) and give it these:
+- **Home Screen:** the **Sensors** widget in its **medium** size, with **Simple Status now** as its only entry. A tile
+  keeps each line on one line: alone in a medium widget the sentence has the whole width, in a small one it is cut
+  after about 16 letters. A tap opens the sensor in the app. A tile in a **Custom** widget can open the card's page instead.
+- **Lock Screen:** the **Details** widget, source **Template** (administrators only), with these three lines. The
+  `or '?'` matters: when one of the three comes back empty the app shows a sample reading instead of yours, and `?`
+  is its word for "no line".
 
   ```jinja
   {{ states('sensor.simple_status') }}
-  {{ state_attr('sensor.simple_status', 'people') }}
-  {{ state_attr('sensor.simple_status', 'detail') }}
+  {{ state_attr('sensor.simple_status', 'people') or '?' }}
+  {{ state_attr('sensor.simple_status', 'detail') or '?' }}
   ```
 
-- **Home Screen:** the **Sensors** widget with `sensor.simple_status`, or a tile in a **Custom** widget whose tap
-  opens the card's page.
+  With source **Entity** it shows the name and the sentence.
 
 On Android, the Home Assistant app's **Entity state** and **Template** widgets take the same sensor.
 

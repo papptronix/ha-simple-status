@@ -26,7 +26,11 @@ dashboard has a Simple Status card. Left empty, the first card found is followed
 
 The sentence carries no "for 20 min": it changes when your home does, not with every minute.
 
+In lists it is called **Simple Status now**. The plain "Simple Status" beside it is the update entry that HACS makes
+for the card, and only says Off or On.
+
 When the app stops, the sensor becomes `unavailable`: a sentence nobody keeps true does not stay.
 
-How to put it on an iPhone's Lock Screen and Home Screen, and how to keep the widget fresh, is in the
+Which widget of the iPhone app holds a whole sentence, the lines for the Lock Screen, and how to keep a widget
+fresh, is in the
 [README](https://github.com/papptronix/ha-simple-status#the-sentence-as-a-sensor).

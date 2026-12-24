@@ -11,6 +11,10 @@ import { fileURLToPath } from "node:url";
 
 export { VERSION };
 const ICON = { calm: "mdi:check-circle-outline", note: "mdi:alert-circle-outline", alarm: "mdi:alert" };
+/** What the sensor is called in lists. Not the bare "Simple Status": the update entry that HACS makes for the card is
+ * called so, and in a phone's widget list the two could not be told apart (one says the sentence, the other "Off"). */
+const NAME = "Simple Status now";
+
 const AGAIN = [5, 10, 20, 40, 60]; // seconds before the line is tried again
 const SETTLE = 2000; // ms: a sentence is written once it has stood this long (while the house is being read, one may stand for a moment only). Danger is written at once.
 const short = (s, n = 255) => (s.length > n ? `${s.slice(0, n - 1)}…` : s); // a state holds 255 characters
@@ -34,7 +38,7 @@ export function run({ url, api, token, sensor = "sensor.simple_status", dashboar
   let stopped = false, link = null, house = null, last = null, sent = "", sending = false, owed = false, flight = null, retry = null, calm = null, opts = null, first, gaveUp, timer = null, looking = null;
   const ready = new Promise((ok) => { first = ok; }), refused = new Promise((ok) => { gaveUp = ok; });
 
-  const bodyOf = (r) => JSON.stringify({ state: short(r.state), attributes: { friendly_name: "Simple Status", icon: ICON[r.tone] || ICON.calm, tone: r.tone, people: r.people, detail: r.detail, next: r.next } });
+  const bodyOf = (r) => JSON.stringify({ state: short(r.state), attributes: { friendly_name: NAME, icon: ICON[r.tone] || ICON.calm, tone: r.tone, people: r.people, detail: r.detail, next: r.next } });
   const post = (body, wait = 15000) => fetch(`${api}/states/${sensor}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(wait) }).then((r) => { if (!r.ok) throw new Error(`Home Assistant answered ${r.status}`); });
   /** Write the sensor: the newest report, one request at a time, tried again while the line is open. force: also when it is what was written last. */
   async function write(force = false) {
@@ -119,7 +123,7 @@ export function run({ url, api, token, sensor = "sensor.simple_status", dashboar
       stopped = true; clearTimeout(timer); clearTimeout(looking); clearTimeout(retry); clearTimeout(calm);
       if (card.isConnected) { card.isConnected = false; card.disconnectedCallback(); }
       if (flight) await flight.catch(() => {}); // (a writing that is on its way must not come after this one)
-      if (gone && !dry && sent && link?.open) try { await post(JSON.stringify({ state: "unavailable", attributes: { friendly_name: "Simple Status", icon: ICON.calm } }), 3000); } catch (_) { /* it is going down with us */ }
+      if (gone && !dry && sent && link?.open) try { await post(JSON.stringify({ state: "unavailable", attributes: { friendly_name: NAME, icon: ICON.calm } }), 3000); } catch (_) { /* it is going down with us */ }
       house?.stop(); link?.close(); link = null;
       keep();
     },

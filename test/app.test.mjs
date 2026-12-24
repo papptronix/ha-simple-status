@@ -68,7 +68,7 @@ test("the app writes one sensor that says what the card says: the sentence, who 
   assert.deepEqual([ha.posts[0].method, ha.posts[0].auth], ["POST", `Bearer ${TOKEN}`]);
   assert.equal(ha.sensor.state, "All is well.");
   assert.deepEqual(Object.keys(ha.sensor.attributes), ["friendly_name", "icon", "tone", "people", "detail", "next"]);
-  assert.deepEqual([ha.sensor.attributes.friendly_name, ha.sensor.attributes.icon, ha.sensor.attributes.tone, ha.sensor.attributes.people], ["Simple Status", "mdi:check-circle-outline", "calm", "Everyone home"]);
+  assert.deepEqual([ha.sensor.attributes.friendly_name, ha.sensor.attributes.icon, ha.sensor.attributes.tone, ha.sensor.attributes.people], ["Simple Status now", "mdi:check-circle-outline", "calm", "Everyone home"]);
   assert.match(ha.sensor.attributes.detail, /^Locked · Closed/);
   assert.equal(ha.sensor.attributes.next, "The lights dim at 9:30", "from the card's own options on the dashboard");
   assert.equal(r.state, "All is well.");
@@ -170,7 +170,7 @@ test("stopping says that the sensor no longer speaks; a token that is refused is
   await until(() => ha.sensor?.state === "All is well.", "the sensor");
   await app.stop();
   assert.equal(ha.sensor.state, "unavailable");
-  assert.equal(ha.sensor.attributes.friendly_name, "Simple Status");
+  assert.equal(ha.sensor.attributes.friendly_name, "Simple Status now", "the name it had while it spoke: not the bare one of the card's update entry");
   // Stopped in the very moment a sentence is on its way: that sentence does not arrive after the goodbye and stand for good.
   const slow = fake("A"), quick = slow.fetch;
   slow.fetch = (u, i) => new Promise((ok) => setTimeout(ok, 120)).then(() => quick(u, i));
