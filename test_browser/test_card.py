@@ -292,6 +292,48 @@ def test_closing_while_you_were_out_leaves_what_it_told_as_dots_on_the_day_line(
         "Close is kept in the home's helper for every device, and nothing else was sent"
 
 
+LIGHTS_ON = """() => { const h = hassNow(), st = { ...h.states }, iso = new Date(Date.now()).toISOString();
+  for (const e of Object.keys(st)) if (e.startsWith('light.')) st[e] = { ...st[e], state: 'on', last_changed: iso, last_updated: iso };
+  setHass({ ...h, states: st }); }"""
+AWAY_LINE = """() => { const c = card.shadowRoot, r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+  const pill = c.querySelector('.tokens .shut'), li = c.querySelector('.list li');
+  return { pill: pill && r(pill), list: li && r(li), clip: r(c.querySelector('.toks')),
+           words: [...c.querySelectorAll('.tk')].map((t) => ({ text: t.textContent.trim(), dot: r(t.querySelector('i')), word: r(t.querySelector('button, span')) })) }; }"""
+
+
+def dots_only_between_words(m):
+    """No row of words begins with a dot: a dot that shows has the word before it on its own row."""
+    rows = m["words"]
+    for k, w in enumerate(rows):
+        shows = (w["dot"][0] + w["dot"][2]) / 2 > m["clip"][0]
+        first = k == 0 or abs(rows[k - 1]["word"][1] - w["word"][1]) > 4
+        assert shows != first, f"{w['text']}: dot shows {shows}, first of its row {first}"
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("width", [320, 382, 390, 466])
+def test_close_stands_beside_the_words_of_an_empty_house_and_never_on_them(page, engine, width):
+    # (On a folded phone "· 9 rooms lit" filled the row: the pill went under it, onto the word and the list's first line.)
+    pg = page("F", engine=engine, width=width, height=678)
+    pg.evaluate(LIGHTS_ON)
+    pg.wait_for_timeout(500)
+    line = pg.locator("simple-status-card .tokens")
+    assert "ROOMS LIT" in line.inner_text().upper() and line.locator(".more").count() == 1
+    dots_only_between_words(pg.evaluate(AWAY_LINE))
+    pg.locator("simple-status-card [data-act=proof]").first.click()
+    pg.wait_for_timeout(500)
+    m = pg.evaluate(AWAY_LINE)
+    pill = m["pill"]
+    assert pill and m["list"], "what was checked is open, with its Close"
+    for w in m["words"]:
+        b = w["word"]
+        assert not (b[2] > pill[0] and b[0] < pill[2] and b[3] > pill[1] and b[1] < pill[3]), f"Close lies on “{w['text']}”"
+        assert b[2] <= pill[0], f"“{w['text']}” ends before Close begins"
+    assert pill[3] <= m["list"][1] + 1, "and it stays above the list"
+    dots_only_between_words(m)
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and calls(pg) == [] and pg.problems == []
+
+
 def on_line(pg, i):
     """Tap the i-th picture on the line."""
     b = pg.locator("simple-status-card .ev").nth(i).bounding_box()

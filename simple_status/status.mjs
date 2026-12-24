@@ -1,4 +1,4 @@
-// Simple Status 0.7.0 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.7.1 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -2578,7 +2578,8 @@ h1 .w.sel { background: var(--mark); } .night h1 .w.sel { background: color-mix(
 .shut { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px 7px 13px; margin-block: -7px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1; letter-spacing: 0; text-transform: none; } .shut b { font-size: 18px; line-height: 12px; font-weight: 400; }
 .why { font-weight: 500; font-size: 13.5px; line-height: 1.4; color: var(--soft); margin: 12px 0 0; padding: 2px 0; text-wrap: balance; }
 .proof { margin: 15px 0 0; font-weight: 600; font-size: 11.5px; line-height: 1.6; letter-spacing: .11em; text-transform: uppercase; color: var(--soft); padding: 4px 0; }
-div.tokens { width: 100%; flex-wrap: wrap; gap: 2px 7px; } .tokens button { letter-spacing: inherit; text-transform: inherit; padding: 4px 0; margin: -4px 0; } .tokens > i { font-style: normal; } .tokens .u { color: var(--ink); border-bottom: 1.5px dotted var(--faint); border-radius: 0; padding-bottom: 1px; margin-bottom: -1px; } .tokens .u.sel { border-bottom-style: solid; border-color: var(--ink); } .tokens .more { padding: 4px 14px 4px 4px; } .tokens button:has(.shut) { margin-left: auto; }
+div.tokens { width: 100%; } .toks { min-width: 0; overflow: hidden; padding: 6px 3px; margin: -6px -3px; } .tks { display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px; margin-left: -1.6em; } .tk { display: flex; align-items: center; min-width: 0; } .tk > i { flex: none; width: 1.6em; text-align: center; font-style: normal; }
+.tokens button { letter-spacing: inherit; text-transform: inherit; padding: 4px 0; margin: -4px 0; } .tokens .u { color: var(--ink); border-bottom: 1.5px dotted var(--faint); border-radius: 0; padding-bottom: 1px; margin-bottom: -1px; } .tokens .u.sel { border-bottom-style: solid; border-color: var(--ink); } .tokens .more { padding: 4px 14px 4px 4px; margin-left: 7px; } .tokens > button:has(.shut) { margin-left: auto; flex: none; }
 .proof u { text-decoration: none; color: var(--ink); }
 p.body { font-size: clamp(17px, 6cqi, 22px); line-height: 1.6; color: var(--soft); margin: 12px 0 0; text-wrap: pretty; }
 /* A word that can be touched. Its underline is a bar: --p says how far along the thing is. */
@@ -2785,7 +2786,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.7.0" : "dev";
+var VERSION = true ? "0.7.1" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -3667,7 +3668,9 @@ var SimpleStatusCard = class extends HTMLElement {
       const bits = [fine.length && `<button ${open}>${fine.join(" \xB7 ")}</button>`, heat && word(heat.key, stands.heat), lit && word("lit", stands.lit)].filter(Boolean);
       const off = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
       if (off) bits.push(`<button ${open}><u>${esc(off)}</u></button>`);
-      h += `<div class="proof tokens">${bits.join("<i>\xB7</i>") || `<button ${open}>What was checked</button>`}<button class="${v.open ? "" : "more"}" ${open} aria-label="${v.open ? "Close" : "What was checked"}">${v.open ? `<i class="shut">Close<b aria-hidden="true">\xD7</b></i>` : `<i class="see" aria-hidden="true">\u203A</i>`}</button></div>`;
+      const list2 = bits.length ? bits : [`<button ${open}>What was checked</button>`];
+      const tk = (b, last2) => `<span class="tk"><i aria-hidden="true">\xB7</i>${b}${last2 && !v.open ? `<button class="more" ${open} aria-label="What was checked"><i class="see" aria-hidden="true">\u203A</i></button>` : ""}</span>`;
+      h += `<div class="proof tokens"><span class="toks"><span class="tks">${list2.map((b, i2) => tk(b, i2 === list2.length - 1)).join("")}</span></span>${v.open ? `<button ${open} aria-label="Close"><i class="shut">Close<b aria-hidden="true">\xD7</b></i></button>` : ""}</div>`;
       if (v.open === "checked") return [h + this._checked(said), one ? { say: `${this._name(one)} ${this._words(one)}`, keys: one.keys, step: one.step } : null];
       if (said.busy.length) h += `<p class="body">${this._parts(said.busy, "body")}</p>`;
     }

@@ -597,7 +597,12 @@ class SimpleStatusCard extends HTMLElement {
       const bits = [fine.length && `<button ${open}>${fine.join(" · ")}</button>`, heat && word(heat.key, stands.heat), lit && word("lit", stands.lit)].filter(Boolean);
       const off = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
       if (off) bits.push(`<button ${open}><u>${esc(off)}</u></button>`);
-      h += `<div class="proof tokens">${bits.join("<i>·</i>") || `<button ${open}>What was checked</button>`}<button class="${v.open ? "" : "more"}" ${open} aria-label="${v.open ? "Close" : "What was checked"}">${v.open ? `<i class="shut">Close<b aria-hidden="true">×</b></i>` : `<i class="see" aria-hidden="true">›</i>`}</button></div>`;
+      // The words wrap among themselves (.toks); "Close" stands beside them, at the right, and never under them (on a
+      // phone a fourth word filled the row, and the pill landed on it). Each word carries the dot before it, and the row
+      // is drawn that much to the left of what is shown: a line of words neither begins nor ends with a dot.
+      const list = bits.length ? bits : [`<button ${open}>What was checked</button>`];
+      const tk = (b, last) => `<span class="tk"><i aria-hidden="true">·</i>${b}${last && !v.open ? `<button class="more" ${open} aria-label="What was checked"><i class="see" aria-hidden="true">›</i></button>` : ""}</span>`;
+      h += `<div class="proof tokens"><span class="toks"><span class="tks">${list.map((b, i) => tk(b, i === list.length - 1)).join("")}</span></span>${v.open ? `<button ${open} aria-label="Close"><i class="shut">Close<b aria-hidden="true">×</b></i></button>` : ""}</div>`;
       if (v.open === "checked") return [h + this._checked(said), one ? { say: `${this._name(one)} ${this._words(one)}`, keys: one.keys, step: one.step } : null];
       if (said.busy.length) h += `<p class="body">${this._parts(said.busy, "body")}</p>`;
     }
