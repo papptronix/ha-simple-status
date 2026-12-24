@@ -22,6 +22,7 @@
 - 📊 **It knows what's normal.** It learns from your home's last ten days, so your usual evening is never news.
 - 📏 **See how far along things are.** The line under a word fills up: the robot's round, the way to 70°.
 - 🕘 **Your day as a line.** Who was home, what was left too long, what comes next. Drag back to see earlier, or forward to see later.
+- 🚪 **Nobody home? It becomes your trip.** "All quiet", or "2 visits, a package" with their pictures, from when you left until now.
 - 🚨 **Danger first.** Smoke, gas, carbon monoxide and water take over the whole screen.
 - 🔎 **It shows its work.** Tap the line under the sentence to see everything that was checked, and what can't be seen.
 - 📱 **Fits every screen.** Phones, foldables (closed, open or sideways) and wall tablets.
@@ -30,7 +31,9 @@
 
 <p align="center"><img src="docs/screens.png" alt="Simple Status on three phones: a calm evening with the words “warming to 70°” touched and the thermostat's minus and plus in the button's place; bedtime, “The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min”, with one button, “Lock up, lights off”; and water at the kitchen sink on red, with “Shut off the water”" width="800"></p>
 
-<p align="center"><img src="docs/foldable.png" alt="Simple Status on a foldable phone. Open on its side: the sentence on the left, and on the right “Back door unlocked since 9:30” with the buttons Lock and Fine tonight. Closed: “All is well”, the robot 62 % done, and a picture of a package at the front door" width="800"></p>
+<p align="center"><img src="docs/away.png" alt="Simple Status while nobody is home, on three phones: “All quiet.” on a quiet morning; “2 visits, a package.” with a picture of the gardener and three small pictures on a line from 9:06 to now; and back home in the evening, “While you were out” with the same pictures and a Close button" width="800"></p>
+
+<p align="center"><img src="docs/foldable.png" alt="Simple Status on a foldable phone. Open on its side: the sentence on the left, and on the right “Back door unlocked since 9:30” with the buttons Lock and Fine tonight. Closed: nobody home, “2 visits, a package.”, and the picture of a driver leaving a box" width="800"></p>
 
 ## How it works
 
@@ -76,6 +79,28 @@ It runs from 6 AM to 6 AM. It is **thick** while someone was home, **thin** whil
 was left too long. The small circles ahead are what comes next. Drag it back to see what the card would have said then,
 and forward to see what is set to happen, or to start something you usually do later.
 
+### While nobody is home
+
+Five minutes after the last one leaves, the card tells the trip: how long you have been out, what happened, and whether the
+home is secure and safe. The line runs from when you left until now, with a small picture for everyone who came by or
+rang, a package, and any door that opened. Touch one to see it large, and touch the large one to open its recording. A door
+left unlocked or a danger still comes first. Back home, **While you were out** stays for an hour, or until you close it.
+
+It takes this from your cameras and doorbells that can tell a person: event entities (Nest, Ring and others) or person sensors
+(UniFi Protect, Frigate, Reolink and others). Pictures and captions come with
+[Best Nest Camera](https://github.com/papptronix/ha-best-nest-camera), found by itself, or with a sensor of your own under
+`timeline`. Its attribute `entries` is a list like this:
+
+```yaml
+entries:
+  - t: 1770835260          # when, in seconds
+    k: [person]            # person or ring
+    n: Front door          # which camera
+    c: Driver leaving a box
+    picture: /local/front-door-1241.jpg
+    path: /dashboard-home/cameras
+```
+
 ### Teach it
 
 When it brings up something that is fine, touch its name and tell it:
@@ -107,6 +132,7 @@ None are needed. The first nine are in the card's editor.
 | `motion` | More motion sensors for an area, by its name or id |
 | `protect` | While an entity is on, nothing in these areas (names or ids) is switched: a sleeping baby |
 | `package` | A sensor for a parcel at the door, with a camera and a page to open |
+| `timeline` | A sensor that lists what your cameras saw, with pictures. Best Nest Camera's is found by itself |
 | `schedule` | What your home does by the clock or the sun, in your words |
 | `moves` | Your words for scripts and scenes it suggests |
 | `h24` | `true` for 21:30, `false` for 9:30 PM. Without it: as in Home Assistant |
@@ -167,7 +193,7 @@ is kept in that browser, or in two text helpers of your own if you name them und
 
 ## Development
 
-`npm ci`, then `npm test` for what it says, `npm run demo` for the card on a made-up home at four moments, and
+`npm ci`, then `npm test` for what it says, `npm run demo` for the card on a made-up home at eight moments, and
 `npm run build && pytest test_browser` for the browser tests (`pip install pytest playwright pillow`, then
 `playwright install chromium webkit`). Commit `dist` with your change.
 

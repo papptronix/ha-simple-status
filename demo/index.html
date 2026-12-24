@@ -15,7 +15,7 @@
 <nav id="nav"></nav>
 <div class="wrap" id="slot"></div>
 <script type="module">
-  // The made-up home of demo/home.js at one of its four moments. The page's clock is set to that moment and runs on.
+  // The made-up home of demo/home.js at one of its moments. The page's clock is set to that moment and runs on.
   import { makeHome, act, OPTIONS, MOMENTS } from "./home.js";
   const q = new URLSearchParams(location.search), key = MOMENTS[(q.get("s") || "A").toUpperCase()] ? (q.get("s") || "A").toUpperCase() : "A";
   const { hass, now } = makeHome(key);

@@ -52,6 +52,7 @@ export function clean(c) {
     motion: Object.fromEntries(Object.entries(map(c.motion)).map(([a, v]) => [a, list(v)])),
     protect: (Array.isArray(c.protect) ? c.protect : []).filter((x) => x && typeof x.entity === "string").map((x) => ({ entity: x.entity, areas: list(x.areas) })),
     package: typeof p.entity === "string" ? { entity: p.entity, camera: typeof p.camera === "string" ? p.camera : "", path: typeof p.path === "string" ? p.path : "", where: typeof p.where === "string" ? p.where : "" } : null,
+    timeline: typeof c.timeline === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(c.timeline) ? c.timeline : "",
     schedule: (Array.isArray(c.schedule) ? c.schedule : []).map((s) => entry(s, list)).filter(Boolean),
     moves: Object.fromEntries(Object.entries(map(c.moves)).filter(([, v]) => typeof v === "string" || (v && typeof v.say === "string"))), learn_moves: c.learn_moves !== false,
     store: typeof map(c.store).hush === "string" && typeof map(c.store).normal === "string" ? { hush: c.store.hush, normal: c.store.normal } : null,

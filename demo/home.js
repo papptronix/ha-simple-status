@@ -1,16 +1,20 @@
-// A made-up home for the demo page and the tests: Sam and Alex, six rooms, ten ordinary days, and four moments.
+// A made-up home for the demo page and the tests: Sam and Alex, six rooms, ten ordinary days, and eight moments.
 // Nothing in here comes from a real house. It runs in a browser and in node.
 import { midnight } from "../src/clock.js";
 
 export const TZ = "America/Chicago";
 const H = 3600, DAY = 86400;
 const at = (iso) => Date.parse(iso) / 1000;
-/** The four moments of the design. */
+/** The moments: four of the day, and four of a house left alone. */
 export const MOMENTS = {
   A: { now: at("2026-02-11T01:40:00Z"), title: "A calm evening", dark: true },            // Tuesday 7:40 PM
   B: { now: at("2026-02-11T04:50:00Z"), title: "Two loose ends at bedtime", dark: true }, // Tuesday 10:50 PM
   C: { now: at("2026-02-11T20:10:00Z"), title: "A package, nobody home", dark: false },   // Wednesday 2:10 PM
   D: { now: at("2026-02-11T09:12:00Z"), title: "Water at night", dark: true },            // Wednesday 3:12 AM
+  E: { now: at("2026-02-11T20:50:00Z"), title: "Out: what happened", dark: false },       // Wednesday 2:50 PM
+  F: { now: at("2026-02-11T17:20:00Z"), title: "Out: a quiet morning", dark: false },     // Wednesday 11:20 AM
+  G: { now: at("2026-02-11T23:58:00Z"), title: "Back home", dark: true },                 // Wednesday 5:58 PM
+  H: { now: at("2026-02-11T20:50:00Z"), title: "Out: a door left unlocked", dark: false }, // Wednesday 2:50 PM
 };
 
 const AREAS = { kitchen: "Kitchen", living_room: "Living room", hall: "Hall", garage: "Garage", bedroom: "Bedroom", office: "Office" };
@@ -37,6 +41,7 @@ const THINGS = {
   "binary_sensor.package": ["Package at the door", null, {}, "off"],
   "camera.front_door": ["Front door", "hall", { entity_picture: "/demo/porch.svg" }, "idle"],
   "camera.side": ["Side", null, {}, "idle"],
+  "sensor.camera_timeline": ["Camera timeline", null, { entries: [] }, "0"],
   "sensor.back_door_battery": ["Back door battery", "kitchen", { device_class: "battery", unit_of_measurement: "%" }, "64"],
   "script.good_night": ["Good night", null, { last_triggered: null }, "off"],
   "input_text.simple_status_hush": ["Simple Status: left as it is", null, { max: 255 }, ""],
@@ -49,6 +54,7 @@ export const OPTIONS = {
   exclude: ["binary_sensor.package", "camera.front_door"],
   water_valve: "valve.main_water",
   package: { entity: "binary_sensor.package", camera: "camera.front_door", path: "/demo/?clip=1", where: "at the front door" },
+  timeline: "sensor.camera_timeline",
   schedule: [{ at: "21:30", say: "the lights dim" }, { at: "00:00", say: "lights out" }],
   moves: { "script.good_night": { say: "good night", does: "everything off except the bedroom, and the doors lock" } },
   store: { hush: "input_text.simple_status_hush", normal: "input_text.simple_status_normal" },
@@ -92,6 +98,7 @@ export function history(now) {
   return { ev, log, start };
 }
 
+const t0 = (now) => midnight(now, TZ);
 /** What makes each moment what it is: the changes of its last hours. */
 function moment(key, now, ev, log) {
   const put = (e, t, s, a) => { ev[e] = (ev[e] || []).filter((r) => r[0] < t); ev[e].push([t, s, a]); };
@@ -106,6 +113,17 @@ function moment(key, now, ev, log) {
     while (log.length && log[log.length - 1].when > now - 6 * H) log.pop(); // nobody has said good night yet
   }
   if (key === "C") { put("binary_sensor.package", now - 20 * 60, "on"); put("sensor.robot_progress", now - 60, "62"); }
+  if (key === "E" || key === "G" || key === "H") {
+    const t = (h) => midnight(now, TZ) + h * H;
+    put("binary_sensor.package", t(12.7), "on");
+    ev["sensor.camera_timeline"] = [[t(14.2), "4", { entries: [
+      { t: t(14.2), k: ["person"], n: "Garden", c: "Gardener raking by the fence", picture: "/demo/garden.svg", path: "/demo/?clip=4" },
+      { t: t(12.69), k: ["ring", "person"], n: "Front door", c: "Driver leaving a box", picture: "/demo/driver.svg", path: "/demo/?clip=3" },
+      { t: t(10.4), k: ["person"], n: "Driveway", c: "Someone walking a dog past", picture: "/demo/drive.svg", path: "/demo/?clip=2" },
+      { t: t(10.1), k: ["person"], n: "Garden", c: "No one visible", picture: "/demo/garden.svg" },
+    ] }]];
+  }
+  if (key === "H") put("lock.back_door", t0(now) + 8.9 * H, "unlocked");
   if (key === "D") put("binary_sensor.kitchen_sink_leak", now - 40, "on");
 }
 

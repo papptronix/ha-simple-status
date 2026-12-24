@@ -239,7 +239,7 @@ function whereabouts(w, T, x, h12) {
  * what a screen reader is told); title: the sentence with how long, as it is shown.
  * A part is a string, or { t, k, m, p }: words a finger can reach (k: the thing, m: amber, p: how far along, 0 to 1).
  */
-export function say(w, T, { live = false, teach, upkeep = [] } = {}) {
+export function say(w, T, { live = false, teach, upkeep = [], alone = false } = {}) { // alone: the screen says already that nobody is home
   const x = facts(w, T, { live, teach }), tier = (t) => x.facts.filter((f) => f.tier === t);
   const alarm = tier("alarm").sort(worst), loose = tier("loose"), going = tier("going"), small = tier("small");
   const l = local(T, w.tz), h12 = w.opts.h24 !== true;
@@ -267,7 +267,7 @@ export function say(w, T, { live = false, teach, upkeep = [] } = {}) {
   } else if (loose.length) {
     tone = "note";
     const cl = clauses(w, loose, true), shown = cl.slice(0, 2), more = cl.slice(2).reduce((s, c) => s + c.facts.length, 0);
-    const end = [...(more ? [", and ", { t: `${more} more`, k: "group:more", m: true }] : []), x.away ? ", and nobody’s home." : "."];
+    const end = [...(more ? [", and ", { t: `${more} more`, k: "group:more", m: true }] : []), x.away && !alone ? ", and nobody’s home." : "."];
     hero = capParts([...and(shown.map((c) => c.parts), ", and "), ...end]);
     const timed = [];
     let short = false; // "has been" is said once
@@ -280,7 +280,8 @@ export function say(w, T, { live = false, teach, upkeep = [] } = {}) {
   }
 
   // What is running, as one paragraph.
-  const body = [];
+  const body = [], on = clauses(w, going.filter((f) => f.group !== "heating" && f.group !== "cooling"), false).slice(0, 3);
+  const busy = on.length ? [...capParts(and(on.map((c) => c.parts), ", and ")), "."] : []; // (for a screen that tells the warmth by itself)
   if (alarm.length) {
     const a = alarm[0];
     body.push(`Detected ${a.open ? "some time ago" : a.atLeast ? `more than ${span(a.lasted)} ago` : ago(a.lasted)}.`); // (before the history begins: no time at all)
@@ -289,9 +290,10 @@ export function say(w, T, { live = false, teach, upkeep = [] } = {}) {
     if (x.unsure.length && who) body.push(who); // (who can be told of is in the corner)
     if (quieted.length && loose.length) body.push(body.length ? " " : "", "Also, ", ...and(clauses(w, loose, false).slice(0, 2).map((c) => c.parts), ", and "), ".");
     const run = clauses(w, going, false).slice(0, 3);
-    if (run.length) body.push(body.length ? " " : "", ...capParts(and(run.map((c) => c.parts), ", and ")), ".");
-    if (pack) body.push(body.length ? " " : "", "A ", { t: "package", k: "package" }, ` has been ${pack.where || "at the door"} since ${since(pack.since, T, w.tz, { h12, ampm: false })}.`); // news, never amber: it asks for nothing
-    if (tone === "calm" && !look.none) { // a quiet home still has something to say: which lights are on, and how warm it is
+    if (alone) body.push(...busy); // (the trip shows its package, and there is no room for how warm it is)
+    else if (run.length) body.push(body.length ? " " : "", ...capParts(and(run.map((c) => c.parts), ", and ")), ".");
+    if (pack && !alone) body.push(body.length ? " " : "", "A ", { t: "package", k: "package" }, ` has been ${pack.where || "at the door"} since ${since(pack.since, T, w.tz, { h12, ampm: false })}.`); // news, never amber: it asks for nothing
+    if (tone === "calm" && !look.none && !alone) { // a quiet home still has something to say: which lights are on, and how warm it is
       const bits = [], n = x.lit.length, at = [...new Set(x.lit.map((u) => u.place).filter(Boolean))];
       if (n) bits.push(n < 3 && at.length === n ? ["lights are on in ", { t: words(at), k: "lit" }] : ["lights are on in ", { t: x.lit.every((u) => u.kind === "lights") ? `${n} ${n === 1 ? "room" : "rooms"}` : `${n} ${n === 1 ? "place" : "places"}`, k: "lit" }]);
       if (look.heat && !going.some((f) => f.group === "heating" || f.group === "cooling")) bits.push([bits.length ? "it’s " : "It’s ", { t: `${Math.round(look.heat.current)}°`, k: look.heat.key }, " inside"]);
@@ -311,9 +313,9 @@ export function say(w, T, { live = false, teach, upkeep = [] } = {}) {
 
   const later = [...small.filter((f) => f.group === "look").map((f) => `${f.u.name.toLowerCase()} needs a look`), ...upkeep.map((i) => i.text + (i.since ? ` since ${since(i.since, T, w.tz, { h12 })}` : ""))];
   return {
-    t: T, tone, blind: look.blind.length > 0, hero, title: title || hero, why, body, go, does, package: pack, who: whereabouts(w, T, x, h12), people: who,
+    t: T, tone, blind: look.blind.length > 0, hero, title: title || hero, why, body, busy, go, does, package: pack, who: whereabouts(w, T, x, h12), people: who,
     stamp: tone === "alarm" ? `Right now · ${clock(T, w.tz, { h12, ampm: false })}` : `${l.weekday} · ${clock(T, w.tz, { h12, ampm: false })}`,
-    proof: tone === "calm" ? look.proof : [], unseen: tone === "calm" ? upkeep.filter((i) => i.kind === "camera").map((i) => i.text) : [], checked: look.rows, facts: x.facts, lit: x.lit, guarded: x.guarded, usual: look.usual,
+    look, proof: tone === "calm" ? look.proof : [], unseen: tone === "calm" ? upkeep.filter((i) => i.kind === "camera").map((i) => i.text) : [], checked: look.rows, facts: x.facts, lit: x.lit, guarded: x.guarded, usual: look.usual,
     later: later.slice(0, 3).join(" · ") + (later.length > 3 ? ` · ${later.length - 3} more` : ""),
     loose: loose.map((f) => ({ key: f.u.key, name: f.u.label || f.u.name, group: f.group, why: f.why, since: f.since, lasted: f.lasted, atLeast: !!f.atLeast, fix: f.fix, reason: reason(w, T, f, false), usual: f.usual || daysLike(w, f.u, T) })),
     alarm: alarm.map((f) => ({ key: f.u.key, name: f.u.label || f.u.name, group: f.group, since: f.since })),

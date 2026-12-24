@@ -13,7 +13,7 @@ def calls(pg):
 
 
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
-@pytest.mark.parametrize("moment, words", [("A", "All is well"), ("B", "unlocked"), ("C", "All is well"), ("D", "Water")])
+@pytest.mark.parametrize("moment, words", [("A", "All is well"), ("B", "unlocked"), ("C", "A package came"), ("D", "Water"), ("E", "2 visits, a package"), ("F", "All quiet"), ("G", "2 visits, a package"), ("H", "unlocked")])
 def test_each_moment_is_one_sentence_and_nothing_sticks_out(page, engine, moment, words):
     pg = page(moment, engine=engine)
     assert words.lower() in said(pg).lower()
@@ -25,12 +25,12 @@ SCREENS = {"phone": (390, 844), "folded": (466, 678), "unfolded": (669, 951), "u
 
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
 @pytest.mark.parametrize("screen", SCREENS)
-@pytest.mark.parametrize("moment", "ABCD")
+@pytest.mark.parametrize("moment", "ABCDEFGH")
 def test_nothing_is_cut_off_or_overlaps_on_any_screen(page, engine, screen, moment):
     w, h = SCREENS[screen]
     pg = page(moment, engine=engine, width=w, height=h)
     boxes = pg.evaluate("""() => { const r = card.shadowRoot, b = (s) => { const e = r.querySelector(s); if (!e) return null; const x = e.getBoundingClientRect(); return x.width ? [x.left, x.top, x.right, x.bottom] : null; };
-      const names = [...r.querySelectorAll('.name')].map((e) => { const x = e.getBoundingClientRect(); return [x.left, x.right]; }).sort((a, c) => a[0] - c[0]);
+      const names = [...r.querySelectorAll('.name, .ev')].map((e) => { const x = e.getBoundingClientRect(); return [x.left, x.right]; }).sort((a, c) => a[0] - c[0]);
       return { card: b('ha-card'), h1: b('h1'), last: b('.top > :last-child'), slot: b('.slot'), line: b('.line'), names, wide: document.documentElement.scrollWidth <= innerWidth }; }""")
     left, _, right, bottom = boxes["card"]
     assert boxes["wide"] and boxes["line"][3] <= bottom and boxes["h1"][0] >= left and boxes["h1"][2] <= right
@@ -43,6 +43,10 @@ def test_nothing_is_cut_off_or_overlaps_on_any_screen(page, engine, screen, mome
 
 def test_unfolding_places_the_names_anew(page):
     pg = page("C", width=466, height=678)
+    pg.evaluate("""() => { const h = hassNow(), p = h.states['person.sam']; setHass({ ...h, states: { ...h.states, 'person.sam': { ...p, state: 'home', last_changed: new Date(Date.now()).toISOString() } } }); }""")
+    pg.wait_for_timeout(700)
+    pg.locator("simple-status-card [data-act=seen]").click()  # back home: the day again
+    pg.wait_for_timeout(300)
     assert pg.locator("simple-status-card .name").count() == 1
     pg.set_viewport_size({"width": 951, "height": 669})
     pg.add_style_tag(content=".wrap { max-width: none !important }")
@@ -106,6 +110,105 @@ def test_the_line_is_dragged_to_what_comes_and_back(page, engine):
     pg.locator("simple-status-card [data-act=now]").click()
     pg.wait_for_timeout(300)
     assert said(pg) == "All is well." and calls(pg) == []
+
+
+def shown(pg):
+    return pg.locator("simple-status-card .shot span").inner_text()
+
+
+def on_line(pg, i):
+    """Tap the i-th picture on the line."""
+    b = pg.locator("simple-status-card .ev").nth(i).bounding_box()
+    pg.mouse.click(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+    pg.wait_for_timeout(500)
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_nobody_home_shows_the_trip_and_a_touched_picture_grows(page, engine):
+    pg = page("E", engine=engine)
+    top = pg.locator("simple-status-card .when").inner_text().upper()
+    assert "AWAY · 5 H 45 MIN" in top and "BACK ~5:30" in top
+    assert pg.locator("simple-status-card .ev img").count() == 3 and pg.locator("simple-status-card p.body").count() == 0
+    assert shown(pg) == "2:12 Gardener raking by the fence"
+    on_line(pg, 0)
+    assert shown(pg) == "10:24 Someone walking a dog past" and said(pg) == "2 visits, a package."
+    pg.locator("simple-status-card .line").focus()
+    pg.keyboard.press("ArrowRight")
+    pg.wait_for_timeout(500)
+    assert shown(pg) == "12:41 Driver leaving a box"
+    pg.locator("simple-status-card .shot").click()
+    pg.wait_for_timeout(200)
+    assert pg.url.endswith("/demo/?clip=3") and calls(pg) == []
+
+
+def test_the_words_under_the_trip_s_headline_are_controls_too(page):
+    pg = page("E")
+    pg.evaluate("""() => { const h = hassNow(), on = (e) => ({ ...h.states[e], state: 'on', last_changed: new Date(Date.now()).toISOString() }); setHass({ ...h, states: { ...h.states, 'light.hall': on('light.hall'), 'light.office': on('light.office') } }); }""")
+    pg.wait_for_timeout(700)
+    assert "2 ROOMS LIT" in pg.locator("simple-status-card .proof").inner_text().upper()
+    pg.locator("simple-status-card .proof [data-k=lit]").click()
+    pg.wait_for_timeout(700)
+    go = pg.locator("simple-status-card button.go")
+    assert go.inner_text() == "Turn all off" and pg.locator("simple-status-card .shot").count() == 0
+    pg.locator("simple-status-card .proof [data-k='climate.home']").click()
+    pg.wait_for_timeout(700)
+    assert pg.locator("simple-status-card [data-act=more]").count() == 1
+    pg.locator("simple-status-card .proof [data-k='climate.home']").click()
+    pg.wait_for_timeout(700)
+    assert pg.locator("simple-status-card .shot").count() == 1 and calls(pg) == []
+
+
+def test_the_trip_between_its_pictures_says_how_the_home_was_then(page):
+    pg = page("H")
+    b = pg.locator("simple-status-card .line").bounding_box()
+    pg.mouse.click(b["x"] + b["width"] * 0.45, b["y"] + 36)
+    pg.wait_for_timeout(300)
+    assert "EARLIER" in pg.locator("simple-status-card .when").inner_text().upper() and "back door" in said(pg)
+    pg.locator("simple-status-card [data-act=now]").click()
+    pg.wait_for_timeout(300)
+    assert "AWAY" in pg.locator("simple-status-card .when").inner_text().upper()
+
+
+def test_a_loose_end_comes_before_the_pictures(page):
+    pg = page("H")
+    assert pg.locator("simple-status-card button.go").inner_text() == "Lock the back door" and pg.locator("simple-status-card .shot").count() == 0
+    assert "nobody" not in said(pg) and pg.locator("simple-status-card p.body").count() == 0
+    on_line(pg, 0)
+    assert shown(pg).startswith("10:24") and pg.locator("simple-status-card button.go").count() == 0
+    b = pg.locator("simple-status-card .line").bounding_box()
+    pg.mouse.click(b["x"] + b["width"] - 1, b["y"] + 36)
+    pg.wait_for_timeout(500)
+    assert pg.locator("simple-status-card button.go").count() == 1
+
+
+@pytest.mark.parametrize("size", [(390, 844), (951, 669)])
+def test_back_home_the_trip_is_told_until_it_is_closed(page, size):
+    pg = page("G", width=size[0], height=size[1])
+    pg.add_style_tag(content=".wrap { max-width: none !important }")
+    pg.wait_for_timeout(500)
+    assert "WHILE YOU WERE OUT" in pg.locator("simple-status-card .when").inner_text().upper()
+    pg.locator("simple-status-card [data-act=seen]").click()
+    pg.wait_for_timeout(500)
+    assert "WHILE" not in pg.locator("simple-status-card .when").inner_text().upper() and pg.locator("simple-status-card .ev").count() == 0
+    pg.reload()
+    pg.wait_for_selector("simple-status-card h1")
+    pg.wait_for_timeout(600)
+    assert "WHILE" not in pg.locator("simple-status-card .when").inner_text().upper()
+
+
+def test_a_picture_that_is_gone_gives_way_to_the_next_or_to_words(page):
+    pg = page("E")
+    entries = """(l) => { const h = hassNow(), s = h.states['sensor.camera_timeline'], t = s.attributes.entries[0].t; setHass({ ...h, states: { ...h.states, 'sensor.camera_timeline': { ...s, attributes: { entries: l.map((x) => ({ t, k: ['person'], n: 'Garden', ...x })) } } } }); }"""
+    pg.evaluate(entries, [{"c": "A cat", "picture": "/demo/gone.jpg"}])
+    pg.wait_for_timeout(900)
+    assert {i.get_attribute("src") for i in pg.locator("simple-status-card img").all()} == {"/demo/porch.svg"}, "only the package's own camera is left"
+    pg.evaluate("setHass({ ...hassNow(), callWS: async (m) => { (window.asked ||= []).push(m); return { path: m.path.includes('.looks') ? '/demo/gone.webp' : '/demo/drive.svg?authSig=x' }; } })")
+    pg.evaluate(entries, [{"c": "A cat", "s": "garden", "look": "abc", "d": "2026-02-11", "b": "141200.garden.person"}])
+    pg.wait_for_timeout(1500)
+    assert pg.locator("simple-status-card .shot img").get_attribute("src") == "/demo/drive.svg?authSig=x"
+    assert [a["path"] for a in pg.evaluate("asked")] == ["/media/local/bestnest/.looks/abc.webp", "/media/local/bestnest/2026-02-11/141200.garden.person.jpg"]
+    pg.locator("simple-status-card .shot").click()
+    assert "/best-nest?camera=garden&day=2026-02-11&event=141200.garden.person" in pg.evaluate("location.href")
 
 
 def test_what_was_checked_opens_and_closes(page):

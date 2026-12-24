@@ -236,17 +236,16 @@ test("the day line: what was left too long is drawn from when it began", async (
 test("S10: only a picture or a page of this Home Assistant: not “/\\host”", async () => {
   const away = { ...OPTIONS, package: { ...OPTIONS.package, path: "/\\evil.example/x" } };
   const c = await open("C", { options: away, change: (m) => { m.hass.states["camera.front_door"].attributes.entity_picture = "/\\evil.example/p.jpg"; } });
-  advance(5000); tap(c.el, "word", "package"); frame(); advance(500);
+  advance(5000);
   assert.doesNotMatch(slot(c.el), /<img/);
-  tap(c.el, "package");
+  tap(c.el, "event"); tap(c.el, "package");
   assert.equal(pushed.length, 0);
   c.done();
   const d = await open("C");
   advance(5000);
-  assert.deepEqual(buttons(d.el), ["See the package"]);
-  tap(d.el, "word", "package"); frame(); advance(500);
+  assert.deepEqual(buttons(d.el), []);
   assert.match(slot(d.el), /<img src="\/demo\/porch.svg"/);
-  press(d.el, "See the package");
+  tap(d.el, "event");
   assert.deepEqual(pushed.pop()?.[2], "/demo/?clip=1");
   d.done();
 });

@@ -23,6 +23,7 @@ button:focus-visible, .line:focus-visible { outline: 2px solid var(--ink); outli
 
 h1 { font-weight: 500; letter-spacing: -.02em; margin: 22px 0 0; font-size: clamp(27px, 10.6cqi, 44px); line-height: 1.1; text-wrap: balance; overflow-wrap: break-word; }
 h1.big { font-size: clamp(46px, 17.5cqi, 78px); line-height: 1; letter-spacing: -.035em; }
+h1.mid { font-size: clamp(30px, 10cqi, 50px); }
 h1.long { font-size: clamp(24px, 8.6cqi, 36px); line-height: 1.14; }
 h1 .w { display: inline; border-radius: 3px; padding: 0 .06em; margin: 0 -.06em; background: linear-gradient(transparent 58%, var(--mark) 58%, var(--mark) 94%, transparent 94%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .night h1 .w { background: none; color: var(--mark); padding: 0; margin: 0; }
@@ -35,6 +36,7 @@ h1 .w.sel { background: var(--mark); } .night h1 .w.sel { background: color-mix(
 .shut { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px 7px 13px; margin-block: -7px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1; letter-spacing: 0; text-transform: none; } .shut b { font-size: 18px; line-height: 12px; font-weight: 400; }
 .why { font-weight: 500; font-size: 13.5px; line-height: 1.4; color: var(--soft); margin: 12px 0 0; padding: 2px 0; text-wrap: balance; }
 .proof { margin: 15px 0 0; font-weight: 600; font-size: 11.5px; line-height: 1.6; letter-spacing: .11em; text-transform: uppercase; color: var(--soft); padding: 4px 0; }
+div.tokens { width: 100%; flex-wrap: wrap; gap: 2px 7px; } .tokens button { letter-spacing: inherit; text-transform: inherit; padding: 4px 0; margin: -4px 0; } .tokens > i { font-style: normal; } .tokens .u { color: var(--ink); border-bottom: 1.5px dotted var(--faint); border-radius: 0; padding-bottom: 1px; margin-bottom: -1px; } .tokens .u.sel { border-bottom-style: solid; border-color: var(--ink); } .tokens .more { padding: 4px 14px 4px 4px; } .tokens button:has(.shut) { margin-left: auto; }
 .proof u { text-decoration: none; color: var(--ink); }
 p.body { font-size: clamp(17px, 6cqi, 22px); line-height: 1.6; color: var(--soft); margin: 12px 0 0; text-wrap: pretty; }
 /* A word that can be touched. Its underline is a bar: --p says how far along the thing is. */
@@ -63,6 +65,15 @@ button.go:active { transform: scale(.985); }
 .clip { display: block; width: 100%; height: 140px; margin: 0 0 12px; border-radius: 18px; background: var(--rule); overflow: hidden; }
 .clip img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
+/* What happened while nobody was home: the picture takes the room there is. */
+.slot.fill { flex: 100 1 128px; min-height: 128px; max-height: 480px; display: flex; flex-direction: column; margin-top: 14px; }
+.shot { position: relative; flex: 1; min-height: 0; width: 100%; border-radius: 20px; overflow: hidden; background: var(--rule); } .shot[disabled] { cursor: default; }
+.shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
+.shot span { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px 11px; background: linear-gradient(transparent, rgba(0,0,0,.62)); color: #fff; font-size: 14px; font-weight: 500; line-height: 1.3; text-wrap: pretty; } .shot b { font-weight: 700; margin-right: 3px; }
+.line .ev { top: 19px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: var(--rule); box-shadow: 0 0 0 2.5px var(--bg); } .ev img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: 50% 35%; display: block; }
+.line .ev.bare { top: 29px; width: 14px; height: 14px; margin-left: -7px; background: var(--ink); } .ev.sel { z-index: 1; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--ink); }
+.ev i { position: absolute; right: -5px; top: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--bg); font: 700 10.5px/16px -apple-system, system-ui, sans-serif; text-align: center; } .ev.bare i { right: -11px; top: -11px; }
+
 .line { position: relative; height: 72px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; border-radius: 6px; }
 .line div { position: absolute; pointer-events: none; } .marks, .hours { inset: 0; }
 .track { left: 0; right: 0; top: 35px; height: 2px; background: var(--rule); border-radius: 2px; }
@@ -75,7 +86,8 @@ button.go:active { transform: scale(.985); }
 .knob:after { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--ink); } .knob.late:after { background: var(--late); }
 .knob.away { box-shadow: 0 0 0 2px var(--soft), 0 4px 14px rgba(0,0,0,.25); } .knob.away:after { background: var(--soft); }
 .hours { font-weight: 500; font-size: 10.5px; line-height: 1; letter-spacing: .06em; color: var(--faint); text-transform: uppercase; }
-.hours span { position: absolute; top: 58px; transform: translateX(-50%); white-space: nowrap; } .hours span.first { transform: none; }
+.hours span { position: absolute; top: 58px; transform: translateX(-50%); white-space: nowrap; } .hours span.first, .hours span.last { transform: none; }
+.knob.gone { display: none; } .when em .shut { letter-spacing: 0; }
 
 .list { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
 .list li { display: grid; grid-template-columns: 20px 84px 1fr; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14.5px; line-height: 1.35; color: var(--soft); }
@@ -88,6 +100,7 @@ button.go:active { transform: scale(.985); }
 
 /* A low screen (a folded phone, a phone on its side): the same, closer together. */
 @media (max-height: 720px) {
+  .slot.fill { margin-top: 6px; } h1.mid { font-size: clamp(28px, 9.4cqi, 44px) !important; }
   .screen { padding: 20px 22px 12px; }
   h1 { margin-top: 15px; font-size: clamp(25px, 9cqi, 38px); } h1.big { font-size: clamp(42px, 15cqi, 64px); } h1.long { font-size: clamp(22px, 7.4cqi, 32px); }
   .why { margin-top: 8px; } .proof { margin-top: 9px; } p.body { margin-top: 6px; line-height: 1.52; font-size: clamp(16px, 5.6cqi, 20px); }
@@ -96,8 +109,8 @@ button.go:active { transform: scale(.985); }
 }
 /* A wide card (an unfolded phone, a tablet): larger, and the button at the side a thumb is on. */
 @container (min-width: 560px) {
-  .slot { align-self: flex-end; width: min(400px, 100%); } .slot.none { width: 0; }
-  h1 { font-size: clamp(38px, 7.6cqi, 60px); } h1.big { font-size: clamp(64px, 14cqi, 116px); } h1.long { font-size: clamp(32px, 6.2cqi, 48px); }
+  .slot { align-self: flex-end; width: min(400px, 100%); } .slot.fill { align-self: stretch; width: 100%; max-height: 640px; } .slot.none { width: 0; }
+  h1.mid { font-size: clamp(44px, 8.6cqi, 76px); } h1 { font-size: clamp(38px, 7.6cqi, 60px); } h1.big { font-size: clamp(64px, 14cqi, 116px); } h1.long { font-size: clamp(32px, 6.2cqi, 48px); }
   p.body { font-size: clamp(20px, 4cqi, 28px); } .clip { height: 190px; }
   .when em { position: absolute; right: 26px; }
   /* what was checked, in two columns: it fits without scrolling */
@@ -106,9 +119,10 @@ button.go:active { transform: scale(.985); }
 /* Wide enough for two: the sentence on one side, its button on the other, the day across both. */
 @container (min-width: 760px) {
   .wide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 34%); grid-template-rows: 1fr; column-gap: 40px; margin-bottom: 6px; }
-  .wide .grow { display: none; } .wide .slot { align-self: end; width: auto; }
+  .wide .grow { display: none; } .wide .slot { align-self: end; width: auto; } .wide .slot.fill { align-self: stretch; margin-top: 0; }
+  .wide:has(.slot.fill) { grid-template-columns: minmax(0, 1fr) minmax(320px, 46%); } .wide:has(.slot.fill) .when em { position: static; }
   .wide:has(.slot.none) { grid-template-columns: 1fr; }
-  h1 { font-size: clamp(36px, 6cqi, 60px); } h1.big { font-size: clamp(64px, 12cqi, 116px); } h1.long { font-size: clamp(30px, 5cqi, 48px); }
+  h1 { font-size: clamp(36px, 6cqi, 60px); } h1.mid { font-size: clamp(38px, 5.6cqi, 66px) !important; } h1.big { font-size: clamp(64px, 12cqi, 116px); } h1.long { font-size: clamp(30px, 5cqi, 48px); }
   p.body { font-size: clamp(20px, 3.4cqi, 28px); }
 }
 @media (prefers-reduced-motion: reduce) { .lamp.alarm { animation: none; } ha-card, .go { transition: none; } }

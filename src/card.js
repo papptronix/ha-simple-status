@@ -12,6 +12,7 @@ import { cap, say, text } from "./say.js";
 import { clean, inRooms } from "./options.js";
 import { code, Store } from "./store.js";
 import { STYLES } from "./styles.js";
+import { ends, gather, gone, happened, label, told, trip } from "./trip.js";
 import { did, isNight, outcome, patience, touch } from "./touch.js";
 import { isOn } from "./world.js";
 
@@ -25,6 +26,8 @@ const isEntity = (k) => typeof k === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(k)
 const SETTLE = 400, CONFIRM = 550, SNAP = 900; // ms: a tap does not count right after the screen changed, nor a second tap right after the first
 const ours = (p) => typeof p === "string" && /^\/(?![\/\\])/.test(p); // a path of this Home Assistant: not "//host" nor "/\host", which browsers read as another site
 
+const PIC = 34; // px: a picture on the line
+const SEEN = "simple-status-seen"; // the last "while you were out" that was closed, on this device
 const CAP = "--ha-view-sections-column-max-width";
 const LABEL = { theme: "Look", height: "Height", wide: "Use the whole width of the page", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what is started by hand every evening", hush: "Helper for “Fine tonight”", normal: "Helper for “Always fine”" };
 const HELP = { height: "A CSS length, such as 600px", wide: "For a page of its own on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as “Shut off the water” when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
@@ -35,7 +38,7 @@ class SimpleStatusCard extends HTMLElement {
     this.attachShadow({ mode: "open" });
     // open: "checked" | "list" | null. sel: the word touched. armed: the button that was asked about.
     this._view = { open: null, sel: null, armed: null, busy: false, note: "", more: null, temp: null, wait: null };
-    this._keys = []; this._scrub = null; this._sig = null; this._goAt = 0; this._armedAt = 0;
+    this._keys = []; this._scrub = null; this._pick = null; this._pics = new Map(); this._trip = null; this._events = []; this._sig = null; this._goAt = 0; this._armedAt = 0;
     this._vis = () => { if (!document.hidden) this._tick(); };
   }
 
@@ -118,7 +121,7 @@ class SimpleStatusCard extends HTMLElement {
     if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
     // What those timers would have put back: on return the card shows now, live, with nothing armed or offered.
     const v = this._view;
-    this._scrub = null; this._drag = null; v.armed = null; v.sel = null; v.note = ""; v.more = null; v.wait = null;
+    this._scrub = null; this._pick = null; clearTimeout(this._pickT); this._drag = null; v.armed = null; v.sel = null; v.note = ""; v.more = null; v.wait = null;
   }
 
   // ---- reading the home -------------------------------------------------------------------------------------------
@@ -177,6 +180,7 @@ class SimpleStatusCard extends HTMLElement {
       root.innerHTML = `<style>${STYLES}</style><ha-card><div class="screen"><div class="wide"><div class="top"></div><div class="grow"></div><div class="slot"></div></div>
         <div class="line" role="slider" tabindex="0" aria-label="The day. Drag back to see what happened, forward to see what comes next."><div class="marks"></div><div class="knob"></div><div class="hours"></div></div><div class="aloud" aria-live="polite"></div></div></ha-card>`;
       root.addEventListener("click", (e) => this._click(e));
+      root.addEventListener("error", (e) => { const p = e.target?.dataset?.pic; if (p) { this._pics.set(p, { url: "", at: Date.now() }); this._refresh(); } }, true); // a picture that is gone: the next one, or none
       const line = root.querySelector(".line");
       line.addEventListener("pointerdown", (e) => { if (!this._world || (e.button !== undefined && e.button > 0)) return; try { line.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } this._drag = e.pointerId; this._scrubTo(e.clientX); });
       line.addEventListener("pointermove", (e) => { if (this._drag === e.pointerId) this._scrubTo(e.clientX); });
@@ -184,23 +188,48 @@ class SimpleStatusCard extends HTMLElement {
       line.addEventListener("pointerup", end); line.addEventListener("pointercancel", end);
       line.addEventListener("keydown", (e) => {
         if (!this._world) return;
-        const now = Date.now() / 1000, start = this._dayStart(now), at = this._scrub ?? Math.round((now - start) / 300) * 300 + start;
-        const to = e.key === "ArrowLeft" ? at - 900 : e.key === "ArrowRight" ? at + 900 : e.key === "Home" ? start : e.key === "End" ? start + 86400 : null;
+        const now = Date.now() / 1000, { start, end } = this._range(now), at = this._scrub ?? Math.round((now - start) / 300) * 300 + start;
+        if (this._events.length && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { // on a trip: from one thing that happened to the next
+          const l = this._events, i = this._chosen(), to = l[Math.min(l.length - 1, Math.max(0, i + (e.key === "ArrowLeft" ? -1 : 1)))];
+          e.preventDefault(); this._choose(to.key); return;
+        }
+        const to = e.key === "ArrowLeft" ? at - 900 : e.key === "ArrowRight" ? at + 900 : e.key === "Home" ? start : e.key === "End" ? end : null;
         if (e.key === "Escape") { this._letGo(0); return; }
         if (to === null) return;
         e.preventDefault();
-        this._scrub = Math.min(start + 86400, Math.max(start, to)); this._letGo(8000); this._refresh();
+        this._scrub = Math.min(end, Math.max(start, to)); this._letGo(8000); this._refresh();
       });
     }
     const card = root.querySelector("ha-card");
     if (this._opts.height) card.style.setProperty("--simple-status-height", this._opts.height); else card.style.removeProperty("--simple-status-height");
   }
   _dayStart(now) { const tz = this._world.tz, day = midnight(now, tz), six = wall(day, 6 * 3600, tz); return six <= now ? six : wall(midnight(day - 7200, tz), 6 * 3600, tz); } // the line runs from 6 AM, for 24 hours
+  /** What the line covers: the day, or the trip while nobody is home (and for a while after). */
+  _range(now) { const tr = this._trip; if (tr) return { start: tr.from, end: tr.out ? Math.max(now, tr.to) : tr.to }; const start = this._dayStart(now); return { start, end: start + 86400 }; }
+  /** The event the picture shows: the one touched, else the newest that has a picture, else the newest. */
+  _chosen() { const l = this._events, i = this._pick === null ? -1 : l.findIndex((e) => e.key === this._pick); if (i >= 0) return i; for (let j = l.length - 1; j >= 0; j--) if (this._picOf(l[j])) return j; return l.length - 1; }
+  _choose(key) {
+    const v = this._view;
+    this._pick = key; this._scrub = null; v.sel = null; v.open = null; v.note = ""; v.more = null;
+    clearTimeout(this._pickT);
+    this._pickT = setTimeout(() => { this._pick = null; this._refresh(); }, this._said?.tone === "calm" ? 60000 : 15000); // (what needs a hand comes back sooner)
+    this._refresh();
+  }
   _scrubTo(x) {
-    const r = this.shadowRoot.querySelector(".line").getBoundingClientRect(), now = Date.now() / 1000, start = this._dayStart(now);
+    const r = this.shadowRoot.querySelector(".line").getBoundingClientRect(), now = Date.now() / 1000, { start, end } = this._range(now);
     if (!r.width) return;
-    const T = start + Math.round(Math.min(1, Math.max(0, (x - r.left) / r.width)) * 288) * 300;
     clearTimeout(this._back);
+    if (this._trip) {
+      // Something that happened, near the finger: its picture. Between them: what the home was like then.
+      const at = (this._spots || []).slice().sort((a, b) => Math.abs(a.x - (x - r.left)) - Math.abs(b.x - (x - r.left)))[0];
+      if (at && Math.abs(at.x - (x - r.left)) <= PIC * 0.75) return this._choose(at.key);
+      this._pick = null;
+      const T = start + Math.min(1, Math.max(0, (x - r.left) / r.width)) * (end - start);
+      this._scrub = this._trip.out && end - T < Math.max(60, (end - start) * 0.03) ? null : T;
+      this._view.sel = null; this._view.open = null; this._view.note = ""; this._view.more = null;
+      return this._refresh();
+    }
+    const T = start + Math.round(Math.min(1, Math.max(0, (x - r.left) / r.width)) * 288) * 300;
     // A mark near the finger draws it in, so what is set for 9:30 is found without aiming.
     const marks = [...(this._next?.soon || []).map((s) => s.t), ...(this._said?.package ? [this._said.package.since] : [])].filter((t) => t >= start && t <= start + 86400 && Math.abs(t - T) <= SNAP).sort((a, b) => Math.abs(a - T) - Math.abs(b - T));
     this._scrub = Math.abs(T - now) < 300 ? null : marks[0] ?? T;
@@ -211,16 +240,16 @@ class SimpleStatusCard extends HTMLElement {
 
   /** The stretches behind now in which something was left too long, or a danger was on: [[from, to]]. */
   _late(now) {
-    const w = this._world, start = this._dayStart(now);
+    const w = this._world, { start, end: stop } = this._range(now), step = Math.max(300, Math.round((stop - start) / 288)), until = Math.min(now, stop);
     if (!this._trail || this._trail.start !== start) this._trail = { start, upto: Math.max(start, w.start + 300), late: [], open: false };
     const tr = this._trail;
-    for (let T = tr.upto, n = 0; T <= now && n < 300; T += 300, n++) {
+    for (let T = tr.upto, n = 0; T <= until && n < 300; T += step, n++) {
       const s = say(w, T, { teach: this._teach }), l = [...s.loose, ...s.alarm];
       if (l.length) {
         const from = Math.max(start, Math.min(...l.map((x) => x.since ?? T))), last = tr.late[tr.late.length - 1];
         if (last && (tr.open || from <= last[1])) { last[1] = T; last[0] = Math.min(last[0], from); } else tr.late.push([from, T]);
       }
-      tr.open = l.length > 0; tr.upto = T + 300;
+      tr.open = l.length > 0; tr.upto = T + step;
     }
     return tr.late;
   }
@@ -254,30 +283,82 @@ class SimpleStatusCard extends HTMLElement {
     line.style.visibility = "";
     const now = Date.now() / 1000, v = this._view, h12 = w.opts.h24 !== true, o = { h12 };
     if (now - w.now > 1) w.tick(now);
+    this._outing(now);
     const stamp = this._store.stamp(hass);
     if (stamp !== this._teachStamp) { this._teachStamp = stamp; this._teach = this._store.read(hass, [...w.units.map((u) => u.key), ...(this._moves || []).map((m) => m.entity)]); this._trail = null; }
     const live = this._scrub === null, T = live ? now : this._scrub, off = hass.connected === false;
     this._checkWait();
-    const said = say(w, Math.min(T, now), { live, teach: this._teach, upkeep: live ? upkeep(homeOf(hass), this._found, w.opts) : [] });
+    const said = say(w, Math.min(T, now), { live, alone: !!this._trip?.out, teach: this._teach, upkeep: live ? upkeep(homeOf(hass), this._found, w.opts) : [] });
     const nx = next(w, now, { schedule: w.opts.schedule, found: this._moves || [], skip: this._teach.skip, h12 });
     if (live) this._said = said;
+    const away = this._trip, seen = away && live && !off && said.tone === "calm"; // a loose end or a danger comes first
     this._next = nx;
 
     let html, s; // s: what stands in the one place for buttons { say, link, keys, step, picture }
     if (!live && T > now) [html, s] = this._later(nx, T, o);
     else if (!live) [html, s] = this._earlier(said, T, now, o);
+    else if (seen) [html, s] = this._gone(said, nx, now, o);
     else [html, s] = this._now(said, nx, now, off, o);
     // A tap counts only once the screen under it has settled: what is said, what is touched or opened, and what the
     // buttons would do. (Not how long a thing has lasted: that changes every minute and is no new screen.)
     this._keys = s?.keys || [];
-    const sig = JSON.stringify([live ? said.key : "", live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity]);
+    const sig = JSON.stringify([live ? said.key : "", away ? [away.from, away.out, this._pick] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity]);
     if (sig !== this._sig) { this._sig = sig; this._goAt = performance.now(); v.armed = null; }
     card.className = [dark ? "night" : "", live && said.tone === "alarm" ? "alarm" : "", live ? "" : "then"].filter(Boolean).join(" ");
     this._set(top, html);
     this._set(slot, this._slot(s, off));
-    slot.className = `slot${s ? "" : " none"}`;
-    if (live) this._set(root.querySelector(".aloud"), esc(text(said.hero))); // read aloud when the sentence changes, not every minute
-    this._line(said, nx, now, T, live, o);
+    slot.className = `slot${!s ? " none" : s.shot?.url ? " fill" : ""}`;
+    if (live) this._set(root.querySelector(".aloud"), esc(seen ? told(this._events, !said.blind) : text(said.hero))); // read aloud when the sentence changes, not every minute
+    if (away) this._tripLine(said, now, T, live, o); else this._line(said, nx, now, T, live, o);
+  }
+
+  /** The trip, if nobody is home (or somebody has just come back to something worth telling), and what happened in it. */
+  _outing(now) {
+    const w = this._world;
+    let tr = trip(w, now), events = tr ? happened(w, tr) : [];
+    if (tr && !tr.out) { let shut = 0; try { shut = +localStorage.getItem(SEEN); } catch (_) { /* told again */ } if (!events.length || Math.abs(Math.max(shut, this._shut || 0) - tr.from) < 60) { tr = null; events = []; } }
+    if (tr?.from !== this._trip?.from || tr?.out !== this._trip?.out) { this._scrub = null; this._pick = null; this._trail = null; }
+    this._trip = tr; this._events = events;
+  }
+  /** The address of a picture of this Home Assistant, signed when it needs to be. "": not yet, or there is none. */
+  _pic(p) {
+    if (isEntity(p)) p = this._hass.states[p]?.attributes?.entity_picture; // a camera: what it shows now
+    if (!ours(p)) return "";
+    if (!/^\/(?:media|api)\//.test(p) || /[?&](?:authSig|token)=/.test(p)) return this._pics.get(p)?.url === "" ? "" : p;
+    const had = this._pics.get(p), old = had && Date.now() - had.at > (had.url ? 50 : 5) * 60000;
+    if (had && !old) return had.url || "";
+    this._pics.set(p, { url: had?.url, at: Date.now() });
+    this._hass.callWS({ type: "auth/sign_path", path: p, expires: 3600 }).then((r) => { this._pics.set(p, { url: r?.path || "", at: Date.now() }); this._refresh(); }, () => { this._pics.set(p, { url: "", at: Date.now() }); this._refresh(); });
+    return had?.url || "";
+  }
+  _picOf(e) { for (const p of e.pics) { const url = this._pic(p); if (url) return { url, id: isEntity(p) ? this._hass.states[p]?.attributes?.entity_picture : p }; if (this._pics.get(p)?.url === undefined && ours(p)) return null; } return null; }
+
+  /** Nobody home, and nothing left to put right: what happened since, in one line, one picture and the trip. */
+  _gone(said, nx, now, o) {
+    const w = this._world, v = this._view, tr = this._trip, l = this._events, i = this._chosen(), e = l[i], tz = w.tz;
+    const back = tr.out && nx.soon.find((s) => s.entity?.startsWith("person.") && s.t > now + 120), title = told(l, !said.blind), one = v.sel ? touch(w, said, v.sel, now, this._hass) : null;
+    if (!one) v.sel = null;
+    let h = `<div class="when"><span class="lamp"></span>${tr.out ? esc(gone(tr)) : "While you were out"}${!tr.out ? `<em><button class="shut" data-act="seen">Close<b aria-hidden="true">×</b></button></em>` : back ? `<em>Back ~${esc(clock(about(back.t), tz, { ...o, ampm: false }))}</em>` : ""}</div>`;
+    h += `<h1 class="${l.length && title.length > 10 ? (title.length <= 24 ? "mid" : title.length > 34 ? "long" : "") : "big"}">${esc(title)}</h1>`;
+    if (tr.out) {
+      const row = (n) => said.look.rows.find((r) => r.name === n), heat = said.look.heat, going = said.facts.find((f) => f.group === "heating" || f.group === "cooling"), lit = said.lit.length;
+      // A word that can be touched is a button of its own; the rest of the row opens what was checked.
+      const word = (k, t) => (this._touches(k) ? `<button class="u${v.sel === k ? " sel" : ""}" data-act="word" data-k="${esc(k)}" aria-pressed="${v.sel === k}">${esc(t)}</button>` : `<span>${esc(t)}</span>`);
+      const open = `data-act="proof" aria-expanded="${v.open === "checked"}"`, fine = ["Secure", "Safe"].filter((n) => { const r = row(n); return r?.ok && !r.blind; });
+      const bits = [fine.length && `<button ${open}>${fine.join(" · ")}</button>`, heat && word(heat.key, `${Math.round(heat.current)}°${going ? ` → ${going.target}°` : ""}`), lit && word("lit", `${lit} ${said.lit.every((u) => u.kind === "lights") ? (lit === 1 ? "room" : "rooms") : lit === 1 ? "light" : "lights"} lit`)].filter(Boolean);
+      const off = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
+      if (off) bits.push(`<button ${open}><u>${esc(off)}</u></button>`);
+      h += `<div class="proof tokens">${bits.join("<i>·</i>") || `<button ${open}>What was checked</button>`}<button class="${v.open ? "" : "more"}" ${open} aria-label="${v.open ? "Close" : "What was checked"}">${v.open ? `<i class="shut">Close<b aria-hidden="true">×</b></i>` : `<i class="see" aria-hidden="true">›</i>`}</button></div>`;
+      if (v.open === "checked") return [h + this._checked(said), one ? { say: `<b>${esc(one.title)}</b> ${esc(one.text)}`, keys: one.keys, step: one.step } : null];
+      if (said.busy.length) h += `<p class="body">${this._parts(said.busy, "body")}</p>`;
+    }
+    if (one) return [h, { say: `<b>${esc(one.title)}</b> ${esc(one.text)}`, keys: one.keys, step: one.step }];
+    if (v.note) return [h, { say: "", keys: [] }];
+    return [h, e ? this._shot(e, l.length === 1, tz, o) : null];
+  }
+  _shot(e, alone, tz, o) {
+    const [at, what] = label(e, alone, tz, o), pic = this._picOf(e);
+    return pic ? { say: "", keys: [], shot: { ...pic, at, what, open: ours(e.path) } } : { say: `<b>${esc(at)}</b> ${esc(what)}`, keys: [] };
   }
 
   /** What the home will do, or what the people here usually do, at about the time under the finger. */
@@ -310,7 +391,7 @@ class SimpleStatusCard extends HTMLElement {
     let one = v.sel ? touch(w, said, v.sel, now, this._hass) : null;
     if (!one) v.sel = null; // a door that is locked now is no longer there to touch
     const hero = text(said.title), big = (said.tone === "calm" || alarm) && hero.length <= 24;
-    let h = `<div class="when"><span class="lamp ${off ? "off" : said.tone === "calm" ? "" : said.tone}"></span>${off ? `Not connected · as of ${esc(clock(this._lostAt || now, w.tz, o))}` : `${esc(said.stamp)}${said.who ? `<em>${esc(said.who)}</em>` : ""}`}</div>`;
+    let h = `<div class="when"><span class="lamp ${off ? "off" : said.tone === "calm" ? "" : said.tone}"></span>${off ? `Not connected · as of ${esc(clock(this._lostAt || now, w.tz, o))}` : `${esc(this._trip?.out && !alarm ? gone(this._trip) : said.stamp)}${this._trip?.out && !alarm ? "" : said.who ? `<em>${esc(said.who)}</em>` : ""}`}</div>`;
     h += `<h1 class="${big ? "big" : hero.length > 96 ? "long" : ""}">${this._parts(said.title, "hero")}</h1>`;
     const more = v.open ? `<i class="shut">Close<b aria-hidden="true">×</b></i>` : `<i class="see" aria-hidden="true">›</i>`;
     if (off) h += `<p class="why">This screen has lost its connection to the house. What it shows is from ${esc(clock(this._lostAt || now, w.tz, o))}.</p>`;
@@ -327,11 +408,12 @@ class SimpleStatusCard extends HTMLElement {
   }
   /** What stands in the one place for buttons: the danger's, the touched word's, the fix, or what is usually done about now. */
   _offerNow(said, nx, one, now, o) {
+    if (this._pick !== null && said.tone !== "alarm") { const e = this._events.find((x) => x.key === this._pick); if (e) return this._shot(e, false, this._world.tz, o); } // on a trip with a loose end: the picture that was touched
     const v = this._view, go = said.go && said.go.calls.length ? { label: said.go.label, calls: said.go.calls, ask: said.go.calls.some((c) => c.ask) } : null;
     if (said.tone === "alarm") return { say: "", after: `${esc(said.does || "The house has nothing it can shut off for this.")} <button class="u" data-act="silence">Silence for 10 minutes</button> · <button class="u" data-act="handled">It’s handled</button>`, keys: go ? [go] : [] };
     if (one) return { say: `${one.open && this._hass.states[one.open] ? `<button class="u" data-act="open" data-k="${esc(one.open)}">${esc(one.title)}</button>` : `<b>${esc(one.title)}</b>`} ${esc(one.text)}`, keys: one.keys, step: one.step, picture: one.picture };
     if (v.open) return v.note ? { say: "", keys: [] } : null;
-    const m = nx.offer, offer = m ? { label: cap(m.name), move: m.entity, ask: true, quiet: true, does: m.does } : null, unusual = m && `<b>Around ${esc(clock(about(m.t), this._world.tz, { ...o, ampm: false }))}</b> on ${m.days} of the last ${m.of} ${isNight(now, this._world.tz) ? "nights" : "days"}`;
+    const m = this._trip?.out ? null : nx.offer, offer = m ? { label: cap(m.name), move: m.entity, ask: true, quiet: true, does: m.does } : null, unusual = m && `<b>Around ${esc(clock(about(m.t), this._world.tz, { ...o, ampm: false }))}</b> on ${m.days} of the last ${m.of} ${isNight(now, this._world.tz) ? "nights" : "days"}`;
     if (go) return { say: esc(said.does), keys: [go] };
     if (offer) return { say: said.does ? esc(said.does) : unusual, link: ["offer-skip", isNight(now, this._world.tz) ? "Not tonight" : "Not today", m.entity], keys: [offer] };
     if (said.does) return { say: esc(said.does), keys: [] };
@@ -344,6 +426,7 @@ class SimpleStatusCard extends HTMLElement {
     const armed = s.keys.find((k) => v.armed === this._id(k));
     let say = v.note ? esc(v.note) : armed?.does ? esc(cap(armed.does)) : s.say, link = v.note ? v.more : s.link;
     let h = s.picture ? this._picture(s.picture) : "";
+    if (s.shot) h = `<button class="shot" data-act="event"${s.shot.open ? "" : " disabled"}><img src="${esc(s.shot.url)}" data-pic="${esc(s.shot.id)}" alt=""><span><b>${esc(s.shot.at)}</b> ${esc(s.shot.what)}</span></button>`;
     if (say || link) h += `<div class="cap"><span>${tied(say || "")}</span>${link ? `<button data-act="${esc(link[0])}" data-k="${esc(link[2] || "")}">${esc(link[1])}</button>` : ""}</div>`;
     if (s.step) { const t = this._temp(s.step); h += `<div class="row"><button class="go quiet s" data-act="less" aria-label="Cooler">−</button><span class="go quiet t" aria-live="polite">${t}°</span><button class="go quiet s" data-act="more" aria-label="Warmer">+</button></div>`; }
     if (s.keys.length) h += `<div class="row">${s.keys.map((k, i) => { const a = k === armed; return `<button class="go${k.quiet ? " quiet" : ""}${a ? " armed" : ""}" data-act="do" data-k="${i}"${v.busy || off ? " disabled" : ""}>${esc(a ? (k.move ? "Tap again to start" : `Tap again to ${lower(k.label)}`) : k.label)}</button>`; }).join("")}</div>`;
@@ -388,6 +471,29 @@ class SimpleStatusCard extends HTMLElement {
     line.setAttribute("aria-valuetext", live ? `Now, ${clock(now, tz, o)}` : clock(T, tz, o));
   }
 
+  /** The trip: from when the last one left until now, and what happened on the way, as pictures in their place. */
+  _tripLine(said, now, T, live, o) {
+    const root = this.shadowRoot, w = this._world, line = root.querySelector(".line"), tr = this._trip, l = this._events, { start, end } = this._range(now);
+    const width = line.getBoundingClientRect().width || 338, share = (t) => Math.min(1, Math.max(0, (t - start) / Math.max(1, end - start))), X = (t) => `${(share(t) * 100).toFixed(2)}%`;
+    let m = `<div class="track"></div><div class="seg out" style="left:0;width:100%"></div>`;
+    const late = this._late(now).map((x) => x.slice()), open = live ? [...said.loose, ...said.alarm].filter((x) => x.since !== null) : [];
+    if (open.length) late.push([Math.max(start, Math.min(...open.map((x) => x.since))), end]);
+    for (const [a, b] of late) if (b > a) m += `<div class="seg late" style="left:${X(a)};width:${((share(b) - share(a)) * 100).toFixed(2)}%"></div>`;
+    const room = width - (tr.out ? 24 : 0), chosen = l.length ? this._chosen() : -1, ring = chosen >= 0 && l.length > 1 && live && (this._pick !== null || said.tone === "calm"), groups = gather(l.map((e) => share(e.t) * width), room, PIC);
+    this._spots = [];
+    for (const g of groups) {
+      const top = g.of.includes(chosen) ? chosen : g.of[g.of.length - 1], e = l[top], pic = this._picOf(e), n = g.of.length;
+      g.of.forEach((i, k) => this._spots.push({ key: l[i].key, x: g.x + (n > 1 ? (k / (n - 1) - 0.5) * PIC : 0) }));
+      m += `<div class="ev${pic ? "" : " bare"}${ring && top === chosen ? " sel" : ""}" style="left:${g.x.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}${n > 1 ? `<i>${n}</i>` : ""}</div>`;
+    }
+    this._set(root.querySelector(".marks"), m);
+    const knob = root.querySelector(".knob");
+    knob.style.left = X(T); knob.className = `knob${live ? (tr.out ? (open.length ? " late" : "") : " gone") : " away"}`;
+    this._set(root.querySelector(".hours"), ends(tr, w.tz, o).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${(t.at * 100).toFixed(1)}%`}">${esc(t.text)}</span>`).join(""));
+    const e = l[chosen];
+    line.setAttribute("aria-valuetext", !live ? clock(T, w.tz, o) : e ? label(e, false, w.tz, o).join(", ") : `Now, ${clock(now, w.tz, o)}`);
+  }
+
   /** "All is well." unfolded: what was looked at, and what it showed. */
   _checked(said) {
     let h = `<ul class="list">`;
@@ -420,11 +526,13 @@ class SimpleStatusCard extends HTMLElement {
     const b = e.composedPath().find((n) => n.dataset && n.dataset.act);
     if (!b || !this._world) return;
     const act = b.dataset.act, k = b.dataset.k || "", v = this._view, hass = this._hass, w = this._world, now = Date.now() / 1000, said = this._said;
-    if (this._scrub !== null && !["now", "do"].includes(act)) return; // the past and the future have only their own button
+    if (this._scrub !== null && !["now", "do", "seen"].includes(act)) return; // the past and the future have only their own button
     if (act === "now") { this._letGo(0); return; }
     // What acts or hides a thing waits for the screen to settle.
     if (!this._settled(performance.now()) && !["word", "proof", "open", "less", "more"].includes(act)) return;
-    if (act === "proof") { v.open = v.open ? null : "checked"; v.sel = null; this._backSoon(); }
+    if (act === "seen") { this._shut = this._trip?.from || 0; try { localStorage.setItem(SEEN, String(this._shut)); } catch (_) { /* for this screen only */ } }
+    else if (act === "event") { const e = this._events[this._chosen()]; if (e) this._go(e.path); return; }
+    else if (act === "proof") { v.open = v.open ? null : "checked"; v.sel = null; this._backSoon(); }
     else if (act === "word") {
       if (k.startsWith("group:") && said?.loose.some((l) => `group:${l.group}` === k || k === "group:more")) { v.open = v.open === "list" ? null : "list"; v.sel = null; } // more than one can be put right: pick
       else { v.sel = v.sel === k ? null : k; if (v.open === "list" && !v.sel) v.open = null; }
@@ -455,9 +563,10 @@ class SimpleStatusCard extends HTMLElement {
   _fire(type, detail) { this.dispatchEvent(new CustomEvent(type, { bubbles: true, composed: true, detail })); }
   _open(k) {
     const path = k === "package" ? this._world.opts.package?.path : null;
-    if (k === "package") { if (ours(path)) { history.pushState(null, "", path); window.dispatchEvent(new CustomEvent("location-changed", { bubbles: true, composed: true, detail: { replace: false } })); } return; }
+    if (k === "package") return this._go(path);
     if (isEntity(k) && this._hass.states[k]) this._fire("hass-more-info", { entityId: k });
   }
+  _go(path) { if (ours(path)) { history.pushState(null, "", path); window.dispatchEvent(new CustomEvent("location-changed", { bubbles: true, composed: true, detail: { replace: false } })); } }
   _note(text, more = null) { const v = this._view; v.note = text; v.more = more; clearTimeout(this._noteT); this._noteT = setTimeout(() => { v.note = ""; v.more = null; this._refresh(); }, 8000); this._refresh(); }
   /** One call of a fix, as a service of Home Assistant. */
   _call(c) {

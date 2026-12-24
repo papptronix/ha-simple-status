@@ -14,11 +14,11 @@ try:
     with sync_playwright() as p:
         b = p.webkit.launch()
 
-        def shot(moment, w, h, card, touch=None, bar=True, top=0):
+        def shot(moment, w, h, card, touch=None, bar=True, pick=None):
             pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
             pg.goto(f"http://127.0.0.1:8097/demo/?s={moment}&bare=1&height={card}px")
             pg.wait_for_selector("simple-status-card h1")
-            dark = moment != "C"
+            dark = moment in "ABDG"
             if bar:
                 pg.evaluate("(h) => document.body.insertAdjacentHTML('afterbegin', h)", BAR % ("#cfcabf" if dark else "#55524b"))
             pg.add_style_tag(content=f"body{{background:{'#08090a' if dark else '#ece7dc'}!important}}.wrap{{max-width:none!important;padding:{'8px 14px' if bar else '0'}!important}}")
@@ -26,15 +26,21 @@ try:
             if touch:
                 pg.locator(f"simple-status-card [data-k='{touch}']").first.click()
                 pg.wait_for_timeout(600)
+            if pick is not None:
+                e = pg.locator("simple-status-card .ev").nth(pick).bounding_box()
+                pg.mouse.click(e["x"] + 17, e["y"] + 17)
+                pg.wait_for_timeout(600)
             png = pg.screenshot() if bar else pg.locator("simple-status-card").screenshot(omit_background=True)
             pg.close()
             return png
 
         fan(b, [shot("A", 390, 790, 700, "climate.home"), shot("B", 390, 790, 700), shot("D", 390, 790, 700)], HERE / "screens.png")
 
+        fan(b, [shot("F", 390, 790, 700), shot("E", 390, 790, 700), shot("G", 390, 790, 700)], HERE / "away.png")
+
         # The same home on a foldable: open on its side, and closed.
         tag = lambda png, w, r: f'<img src="data:image/png;base64,{base64.b64encode(png).decode()}" style="width:{w}px;border-radius:{r}px;border:9px solid #1d1f23;box-shadow:0 0 0 1px #0004,0 26px 50px #0005;background:#121315">'
-        wide, closed = shot("B", 951, 669, 520, "lock.back_door", bar=False), shot("C", 430, 678, 520, "package", bar=False)
+        wide, closed = shot("B", 951, 669, 520, "lock.back_door", bar=False), shot("E", 430, 678, 520, bar=False, pick=1)
         pg = b.new_page(viewport={"width": 1400, "height": 640}, device_scale_factor=1.5)
         pg.set_content(f"<style>body{{margin:0;height:640px;display:flex;align-items:center;justify-content:center;gap:46px;background:transparent}}</style>{tag(wide, 880, 40)}{tag(closed, 400, 40)}")
         pg.wait_for_timeout(500)
