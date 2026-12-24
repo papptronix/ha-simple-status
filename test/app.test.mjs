@@ -15,7 +15,7 @@ const until = async (ok, what = "it", ms = 8000) => { for (const t0 = real(); re
 const page = (card = { ...OPTIONS, grid_options: { columns: "full" } }) => ({ views: [{ title: "Now", sections: [{ cards: [{ type: "vertical-stack", cards: [{ type: "markdown", content: "x" }, card] }] }] }] });
 
 /** A made-up Home Assistant at one of the demo's moments. Its clock is the moment's (and runs on from there). */
-function fake(key, { dashboards = { home: page() }, token = TOKEN } = {}) {
+function fake(key, { dashboards = { home: page() }, token = TOKEN, slow = 0 } = {}) {
   const made = makeHome(key), t0 = real();
   Date.now = () => made.now * 1000 + (real() - t0);
   const ha = { made, sockets: [], posts: [], asked: [], other: [], down: false, sensor: null };
@@ -37,7 +37,7 @@ function fake(key, { dashboards = { home: page() }, token = TOKEN } = {}) {
       if (m.type === "get_config") return ok({ ...made.hass.config, state: ha.state || "RUNNING", language: "en", unit_system: { temperature: "°F" } });
       if (m.type === "lovelace/dashboards/list") return ok(Object.keys(dashboards).map((url_path) => ({ url_path, mode: "storage" })));
       if (m.type === "lovelace/config") return ha.unread ? no("unknown_error", "It could not be read") : dashboards[m.url_path] ? ok(dashboards[m.url_path]) : no("config_not_found");
-      if (["history/history_during_period", "logbook/get_events", "media_source/browse_media"].includes(m.type)) return made.hass.callWS(m).then(ok, (e) => no("unknown_error", String(e?.message || e)));
+      if (["history/history_during_period", "logbook/get_events", "media_source/browse_media"].includes(m.type)) return new Promise((r) => setTimeout(r, slow)).then(() => made.hass.callWS(m)).then(ok, (e) => no("unknown_error", String(e?.message || e))); // (slow: a recorder that takes its time)
       ha.other.push(m); return no("unknown_command");
     }
   };
@@ -185,6 +185,15 @@ test("stopping says that the sensor no longer speaks; a token that is refused is
   assert.equal(bad.sockets.length, 1, "asked once");
   assert.equal(bad.posts.length, 0);
   await b.stop();
+});
+
+test("stopped in the middle of a reading, it leaves nothing running", async () => {
+  // (A reading that fails is asked again later: not by a card that has been taken down, or the app would never end.)
+  const ha = fake("A", { slow: 300 }), app = ha.run();
+  await until(() => ha.asked.includes("history/history_during_period"), "the reading under way");
+  await app.stop(false);
+  await new Promise((ok) => setTimeout(ok, 600)); // the answers come to a line that is closed
+  assert.equal(process.getActiveResourcesInfo().filter((r) => r === "Timeout").length, 0, "no timer is left to keep it alive");
 });
 
 test("what the card keeps on a device is kept in a file, and found again", async () => {

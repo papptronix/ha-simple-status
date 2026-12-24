@@ -224,7 +224,7 @@ class SimpleStatusCard extends HTMLElement {
       else {
         this._failed = !read;
         if (read) { this._fails = 0; this._owed = false; }
-        else if (on) this._retry = setTimeout(() => this._read(), RETRY[Math.min(this._fails++, RETRY.length - 1)] * 1000);
+        else if (on && this.isConnected) this._retry = setTimeout(() => this._read(), RETRY[Math.min(this._fails++, RETRY.length - 1)] * 1000); // (off the page nothing is asked: it is read when the card is back, see connectedCallback)
         if (on) this._thaw(); // read, or not to be had just now: the present is spoken from either way
         this._refresh();
       }

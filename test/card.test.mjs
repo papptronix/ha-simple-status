@@ -533,6 +533,34 @@ test("on a trip, a leak whose sensor dies wet stays red with “Shut off the wat
   c.done();
 });
 
+test("a card taken off the page while its reading fails asks nothing more, and reads when it is back", async () => {
+  // (Else a card that is gone keeps asking a home for its days for as long as the page is open.)
+  const asked = [];
+  let down = false;
+  const breaks = (h) => { const ws = h.hass.callWS; h.hass.callWS = (m) => { if (m.type !== "history/history_during_period") return ws(m); asked.push(m); return down ? Promise.reject(new Error("The connection closed")) : ws(m); }; };
+  const c = await open("A", { change: breaks });
+  advance(1000);
+  assert.equal(heading(c.el), "All is well.");
+  // On the page a reading that fails is asked again, later and later.
+  down = true;
+  c.el._read(); await flush();
+  const first = asked.length;
+  advance(31000); await flush();
+  assert.ok(asked.length > first, "asked again after half a minute");
+  // Off the page while one more fails: nothing is asked for an hour.
+  c.el._read();
+  disconnect(c.el); await flush();
+  const gone = asked.length;
+  advance(3600 * 1000); await flush();
+  assert.equal(asked.length, gone, "a card that is off the page keeps no timer running");
+  // Back: the reading that is owed is made.
+  down = false;
+  connect(c.el); await flush();
+  assert.ok(asked.length > gone);
+  assert.equal(heading(c.el), "All is well.");
+  c.done();
+});
+
 // ---- A trip told truly ---------------------------------------------------------------------------------------------
 
 /** Every question to the recorder is noted, and one that `hold` picks is never answered. */

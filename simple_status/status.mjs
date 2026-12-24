@@ -3125,7 +3125,7 @@ var SimpleStatusCard = class extends HTMLElement {
         if (read) {
           this._fails = 0;
           this._owed = false;
-        } else if (on) this._retry = setTimeout(() => this._read(), RETRY[Math.min(this._fails++, RETRY.length - 1)] * 1e3);
+        } else if (on && this.isConnected) this._retry = setTimeout(() => this._read(), RETRY[Math.min(this._fails++, RETRY.length - 1)] * 1e3);
         if (on) this._thaw();
         this._refresh();
       }
