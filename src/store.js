@@ -6,6 +6,9 @@ const KEY = "simple-status-teach";
 const B = 36;
 const HELD = 60; // seconds: what this card wrote stands in for the helper at most this long, if it never shows it
 const seen = (s) => `${s?.last_updated ?? ""}|${s?.state}`; // which state of the helper this is
+// What was put away on a screen ("Clear" while out, "Close" back home), for every device: written like a "leave it",
+// under a name no thing's code can have. Kept a month: a longer trip tells it all again.
+const MARK = { cleared: "~c", shut: "~s" }, KEPT = 30 * 86400;
 
 /** A short, stable code for a thing's key. */
 export function code(key) {
@@ -108,6 +111,14 @@ export class Store {
       try { localStorage.setItem(KEY, JSON.stringify(this._local)); } catch (_) { /* a private window: it lasts as long as the page */ }
     }
   }
+  /** Until when things were put away on any device: { cleared, shut } (seconds; 0: never). Only helpers are shared: without them each device keeps its own. */
+  marks(hass) {
+    if (!this._shared(hass)) return { cleared: 0, shut: 0 };
+    const raw = parse(...this._texts(hass));
+    return { cleared: raw.hush[MARK.cleared]?.at || 0, shut: raw.hush[MARK.shut]?.at || 0 };
+  }
+  /** Put away up to t, for every device (which: "cleared" | "shut"). Without helpers there is nothing to write. */
+  mark(hass, which, t, now) { return this._shared(hass) ? this.write(hass, (r) => { r.hush[MARK[which]] = { at: Math.ceil(t), until: Math.round(now + KEPT) }; }, now) : Promise.resolve(); } // ceil: what happened in that very second was seen too
   hush(hass, key, now, until) { return this.write(hass, (r) => { r.hush[code(key)] = { at: Math.floor(now), until: until ? Math.round(until) : 0 }; }, now); } // floor: it holds from this very second
   flag(hass, key, now) { return this.write(hass, (r) => { delete r.hush[code(key)]; delete r.normal[code(key)]; }, now); }
   normal(hass, key, band, now) { return this.write(hass, (r) => { const c = code(key), b = r.normal[c] || ""; if (!b.includes(band)) r.normal[c] = b + band; delete r.hush[c]; }, now); }

@@ -10,6 +10,7 @@ import { band, upkeep } from "./facts.js";
 import { about, next, today } from "./next.js";
 import { cap, say, text, whenAt } from "./say.js";
 import { clean, inRooms } from "./options.js";
+import { report, standing } from "./report.js";
 import { code, Store } from "./store.js";
 import { STYLES } from "./styles.js";
 import { ends, gather, gone, happened, label, movement, switched, switches, told, trip, usualDay } from "./trip.js";
@@ -85,7 +86,7 @@ class SimpleStatusCard extends HTMLElement {
     this._opts = clean(config);
     this._store = new Store(this._opts.store);
     this._world = null; this._moves = null; this._movesAt = 0; this._learning = null; this._error = ""; this._teachStamp = null; this._trail = null;
-    this._stale = null; this._owed = false; this._failed = false; this._fails = 0; this._past = false; this._none = false; this._doubt = ""; this._kept = null;
+    this._stale = null; this._owed = false; this._failed = false; this._fails = 0; this._past = false; this._none = false; this._doubt = ""; this._kept = null; this._told = null;
     clearTimeout(this._rl); clearTimeout(this._retry); clearTimeout(this._slowT); clearTimeout(this._staleT);
     this._build();
     if (this.isConnected) this._widen();
@@ -519,9 +520,20 @@ class SimpleStatusCard extends HTMLElement {
     // Read aloud when the sentence changes, not every minute; and that the house is not heard, once it is said on the screen.
     if (st) { if (this._dead()) this._set(root.querySelector(".aloud"), esc(`Not connected.${st.T ? ` Last heard from the house ${whenAt(st.T, Date.now() / 1000, w.tz, o)}.` : ""}`)); }
     else if (live) this._set(root.querySelector(".aloud"), esc(seen ? told(this._news, !said.blind, w.tz, { ...o, now }) : text(said.hero)));
+    if (live && !st) this._tell(report(said, w, { trip: away, news: this._news, events: this._events, next: nx.first, starting: this._doubt === "starting", o, now }));
     if (away) this._tripLine(said, now, T, live, o); else this._line(said, nx, now, T, live, o);
   }
 
+  /**
+   * What the screen says, for whoever listens where there is no screen (the Simple Status app makes a sensor of it):
+   * the event "simple-status-report", once each time it changes. Its detail: see report.
+   */
+  _tell(r) {
+    const s = JSON.stringify(r);
+    if (s === this._told) return;
+    this._told = s; this.report = r;
+    this.dispatchEvent(new CustomEvent("simple-status-report", { detail: r, bubbles: true, composed: true }));
+  }
   /** The trip, if nobody is home (or somebody has just come back to something worth telling), and what happened in it. */
   _outing(now) {
     const w = this._world, seen = new Map();
@@ -529,11 +541,12 @@ class SimpleStatusCard extends HTMLElement {
     // Back home: the newest time out that has something to tell and was not closed. (Closed is kept by when they came
     // back: where a long trip begins moves with every reading. Closing one closes those before it too.)
     let shut = 0; try { shut = +localStorage.getItem(SEEN) || 0; } catch (_) { /* told again */ }
-    shut = Math.max(shut, this._shut || 0);
+    const far = this._store.marks(this._hass); // (with helpers that every device shares: put away on one is put away on all)
+    shut = Math.max(shut, this._shut || 0, far.shut);
     // Away, what was seen can be put away ("Clear"): the sentence then tells what is new, and the line keeps the rest as small dots.
     // (Someone who is inside now is never put away.)
     let cleared = 0; try { cleared = +localStorage.getItem(CLEARED) || 0; } catch (_) { /* told again */ }
-    cleared = Math.max(cleared, this._cleared || 0);
+    cleared = Math.max(cleared, this._cleared || 0, far.cleared);
     const fresh = (e) => e.going || e.t > cleared;
     const tr = trip(w, now, (t) => t.to > shut + 60 && of(t).events.some(fresh)), { moved = null, own = null } = tr ? of(tr) : {}, events = tr ? of(tr).events.map((e) => (fresh(e) ? e : { ...e, cleared: true })) : [];
     // Something switched in the empty house and nobody was asked yet whose doing it was: asked (once: see data.causes).
@@ -577,11 +590,11 @@ class SimpleStatusCard extends HTMLElement {
     let h = this._stale ? this._stood(false, o) : `<div class="when"><span class="lamp"></span>${tr.out ? esc(gone(tr)) : "While you were out"}${!tr.out || clear || back ? `<em>${back ? `<span class="back">Back ~${esc(clock(about(back.t), tz, { ...o, ampm: false }))}</span>` : ""}${!tr.out || clear ? `<button class="shut" data-act="seen">${tr.out ? "Clear" : "Close"}<b aria-hidden="true">×</b></button>` : ""}</em>` : ""}</div>`; // (on a narrow screen "Clear" takes the place of when they are back, until it is tapped)
     h += `<h1 class="${news.length && title.length > 10 ? (title.length <= 24 ? "mid" : title.length > 34 ? "long" : "") : "big"}">${esc(title)}</h1>`;
     if (tr.out) {
-      const row = (n) => said.look.rows.find((r) => r.name === n), heat = said.look.heat, lit = said.lit.length;
+      const heat = said.look.heat, lit = said.lit.length, stands = standing(said, w, { inside: l.some((x) => x.going), starting: this._doubt === "starting" }); // (what a starting Home Assistant holds may be from before; and a house somebody is in is not called secure, however its doors stand)
       // A word that can be touched is a button of its own; the rest of the row opens what was checked.
       const word = (k, t) => (this._touches(k) && !this._stale ? `<button class="u${v.sel === k ? " sel" : ""}" data-act="word" data-k="${esc(k)}" aria-pressed="${v.sel === k}">${esc(t)}</button>` : `<span>${esc(t)}</span>`);
-      const open = `data-act="proof" aria-expanded="${v.open === "checked"}"`, fine = this._doubt === "starting" ? [] : ["Secure", "Safe"].filter((n) => { const r = row(n); return r?.ok && !r.blind && !(n === "Secure" && l.some((x) => x.going)); }); // (what a starting Home Assistant holds may be from before; and a house somebody is in is not called secure, however its doors stand)
-      const bits = [fine.length && `<button ${open}>${fine.join(" · ")}</button>`, heat && word(heat.key, `${w.deg(heat.current)}°${heat.to !== undefined ? ` → ${heat.to}°` : ""}`), lit && word("lit", `${lit} ${said.lit.every((u) => u.kind === "lights") ? (lit === 1 ? "room" : "rooms") : lit === 1 ? "light" : "lights"} lit`)].filter(Boolean);
+      const open = `data-act="proof" aria-expanded="${v.open === "checked"}"`, fine = stands.fine;
+      const bits = [fine.length && `<button ${open}>${fine.join(" · ")}</button>`, heat && word(heat.key, stands.heat), lit && word("lit", stands.lit)].filter(Boolean);
       const off = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
       if (off) bits.push(`<button ${open}><u>${esc(off)}</u></button>`);
       h += `<div class="proof tokens">${bits.join("<i>·</i>") || `<button ${open}>What was checked</button>`}<button class="${v.open ? "" : "more"}" ${open} aria-label="${v.open ? "Close" : "What was checked"}">${v.open ? `<i class="shut">Close<b aria-hidden="true">×</b></i>` : `<i class="see" aria-hidden="true">›</i>`}</button></div>`;
@@ -805,8 +818,8 @@ class SimpleStatusCard extends HTMLElement {
     if (act === "again") { this._fails = 0; this._read(); return this._refresh(); }
     // What acts or hides a thing waits for the screen to settle.
     if (!this._settled(performance.now()) && !["word", "proof", "open", "less", "more"].includes(act)) return;
-    if (act === "seen" && this._trip?.out) { this._cleared = now; this._pick = null; try { localStorage.setItem(CLEARED, String(now)); } catch (_) { /* for this screen only */ } } // away: what was seen is put away, the trip goes on
-    else if (act === "seen") { this._shut = this._trip?.to || 0; try { localStorage.setItem(SEEN, String(this._shut)); } catch (_) { /* for this screen only */ } }
+    if (act === "seen" && this._trip?.out) { this._cleared = now; this._pick = null; try { localStorage.setItem(CLEARED, String(now)); } catch (_) { /* for this screen only */ } this._store.mark(hass, "cleared", now, now).catch(() => { /* on this device it holds */ }); } // away: what was seen is put away, the trip goes on
+    else if (act === "seen") { this._shut = this._trip?.to || 0; try { localStorage.setItem(SEEN, String(this._shut)); } catch (_) { /* for this screen only */ } if (this._shut) this._store.mark(hass, "shut", this._shut, now).catch(() => { /* on this device it holds */ }); }
     else if (act === "event") { const e = this._scrub !== null ? this._marks.find((m) => m.key === this._held) : this._events[this._chosen()]; if (e) this._go(e.path); return; }
     else if (act === "proof") { v.open = v.open ? null : "checked"; v.sel = null; this._backSoon(); }
     else if (act === "word") {

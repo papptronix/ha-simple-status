@@ -24,7 +24,32 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - name: The built card in dist is up to date
-        run: git diff --exit-code dist
+      - name: The built card in dist and the built app in simple_status are up to date
+        run: git diff --exit-code dist simple_status
+      - name: Card and app have the same version (the release is tagged v<that version>)
+        run: |
+          app=$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' simple_status/config.yaml)
+          card=$(node -p "require('./package.json').version")
+          echo "app $app, card $card"
+          test -n "$app" && test "$app" = "$card"
       - run: pip install pytest playwright && playwright install --with-deps chromium webkit
       - run: pytest test_browser -q
+
+  app:
+    name: The app builds and starts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t simple-status simple_status
+      - name: It says its version, the one in config.yaml
+        run: |
+          said=$(docker run --rm simple-status node /status.mjs --version)
+          want=$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' simple_status/config.yaml)
+          echo "said $said, config $want"
+          test "$said" = "$want"
+      - name: Without a Home Assistant it says what it needs and stops
+        run: |
+          set +e
+          out=$(docker run --rm simple-status 2>&1); code=$?
+          echo "$out (exit $code)"
+          test "$code" = "2" && echo "$out" | grep -q "HA_URL"

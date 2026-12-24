@@ -378,8 +378,107 @@ test("away, “Clear” puts away what was seen: the sentence tells what is new,
   c.set(back, "unlocked"); advance(20 * 1000); c.set(kit, "on"); await flush(); advance(1000);
   assert.match(heading(c.el), /^Someone is inside, since /);
   assert.doesNotMatch(when(c.el), /Clear/);
-  assert.deepEqual(c.calls, []);
+  assert.deepEqual(c.calls, [["input_text", "set_value", "input_text.simple_status_hush"]], "nothing in the house is touched: only the home's own note of what was seen");
   c.done();
+});
+
+test("“Clear” and “Close” hold on every device when the home has the two helpers, and on this one alone when it has not", async () => {
+  // With helpers: another phone (nothing of its own kept) has it put away too, and so has a card that is opened later.
+  const c = await open("E");
+  advance(5000);
+  const other = card(OPTIONS); other.hass = c.made.hass; frame(); await flush(); advance(1000);
+  assert.equal(heading(other), "2 visits, a package.");
+  tap(c.el, "seen"); frame(); await flush(); advance(1000);
+  assert.match(c.made.hass.states["input_text.simple_status_hush"].state, /(?:^|,)~c\.[0-9a-z]+\.[0-9a-z]+(?:,|$)/, "written like a “leave it”, under a name no thing can have");
+  localStorage.clear(); // (the other phone never had this one's own note)
+  other.hass = c.made.hass; frame(); advance(1000);
+  assert.equal(heading(other), "All quiet.");
+  assert.equal(other.shadowRoot.parts[".aloud"].innerHTML, "All quiet.");
+  const late = card(OPTIONS); late.hass = c.made.hass; frame(); await flush(); advance(1000);
+  assert.equal(heading(late), "All quiet.");
+  // What comes after is news on all of them.
+  const each = () => { other.hass = c.made.hass; late.hass = c.made.hass; frame(); }; // (every screen hears every change, as in a home)
+  c.set("lock.back_door", "unlocked"); each(); advance(20 * 1000); c.set("lock.back_door", "locked"); each(); advance(1000);
+  assert.deepEqual([heading(c.el), heading(other), heading(late)], ["Back door unlocked.", "Back door unlocked.", "Back door unlocked."]);
+  // Back home: closed on one, closed on all.
+  advance(10 * 60 * 1000); c.set("person.sam", "home"); each(); advance(2 * 60 * 1000);
+  assert.match(when(other), /^While you were out/);
+  advance(1000); // (a tap counts once the screen has settled)
+  tap(c.el, "seen"); frame(); await flush(); advance(1000);
+  assert.match(c.made.hass.states["input_text.simple_status_hush"].state, /(?:^|,)~s\./);
+  localStorage.clear();
+  other.hass = c.made.hass; frame(); advance(1000);
+  assert.doesNotMatch(when(other), /While you were out/);
+  assert.ok(c.calls.every(([d, s]) => d === "input_text" && s === "set_value"), "only the helper was written");
+  disconnect(other); disconnect(late); c.done();
+  // Without helpers: this device alone, and nothing is sent.
+  const { store, ...plain } = OPTIONS;
+  const d = await open("E", { options: plain });
+  advance(5000);
+  tap(d.el, "seen"); frame(); await flush(); advance(1000);
+  assert.equal(heading(d.el), "All quiet.");
+  assert.deepEqual(d.calls, []);
+  localStorage.clear();
+  const fresh = card(plain); fresh.hass = d.made.hass; frame(); await flush(); advance(1000);
+  assert.equal(heading(fresh), "2 visits, a package.", "another device still has it to tell");
+  disconnect(fresh); d.done();
+});
+
+test("what the screen says is also told as an event, once each time it changes: for a sensor, a widget, a voice", async () => {
+  const told = (c) => c.el.events.filter((e) => e.type === "simple-status-report").map((e) => e.detail);
+  // A calm evening: the sentence, who is home, the proof, and what comes next.
+  const a = await open("A");
+  advance(5000);
+  assert.equal(told(a).length, 1, "said once");
+  assert.deepEqual(Object.keys(told(a)[0]), ["state", "tone", "people", "detail", "next"]);
+  assert.deepEqual([told(a)[0].state, told(a)[0].tone, told(a)[0].people], ["All is well.", "calm", "Everyone home"]);
+  assert.equal(told(a)[0].state, said(a), "the sentence that is read aloud");
+  assert.match(told(a)[0].detail, /^Locked · Closed/);
+  assert.ok(told(a)[0].next.length > 0 && /^[A-Z]/.test(told(a)[0].next) && / (?:at|around) /.test(told(a)[0].next), told(a)[0].next);
+  advance(3 * 60 * 1000);
+  assert.equal(told(a).length, 1, "not again with every minute");
+  a.done();
+  // A loose end: without how long, with its reason; and when it is put right, the calm sentence follows.
+  const b = await open("B");
+  advance(5000);
+  const first = told(b)[0];
+  assert.equal(first.tone, "note");
+  assert.equal(first.state, said(b));
+  assert.doesNotMatch(first.state, /\d+ (?:h|min)\b/, "no minutes in it");
+  assert.ok(first.detail.length > 0, "why it is worth a word");
+  advance(10 * 60 * 1000);
+  assert.ok(told(b).every((r) => r.state === first.state), "the minutes pass, the sentence stays");
+  b.done();
+  // Danger.
+  const d = await open("D");
+  advance(5000);
+  assert.deepEqual([told(d)[0].tone, told(d)[0].state], ["alarm", said(d)]);
+  assert.match(told(d)[0].state, /^Water /);
+  d.done();
+  // Nobody home: what happened, who is out, how the house stands; cleared, it is quiet.
+  const e = await open("E");
+  advance(5000);
+  const out = told(e).at(-1);
+  assert.deepEqual([out.state, out.tone], ["2 visits, a package.", "calm"]);
+  assert.match(out.people, /^Out since /);
+  assert.match(out.detail, /^Secure · Safe/);
+  assert.doesNotMatch(JSON.stringify(out), /\d+ h \d+ min/, "how long they are out is not in it: it would change every minute");
+  tap(e.el, "seen"); frame(); await flush(); advance(1000);
+  assert.equal(told(e).at(-1).state, "All quiet.");
+  // Back home: said as what it is, the past.
+  e.set("lock.back_door", "unlocked"); advance(20 * 1000); e.set("lock.back_door", "locked"); advance(10 * 60 * 1000);
+  e.set("person.sam", "home"); advance(2 * 60 * 1000);
+  assert.equal(told(e).at(-1).state, "While you were out: Back door unlocked.");
+  assert.doesNotMatch(told(e).at(-1).people, /^Out/);
+  e.done();
+  // The past under a finger is not what the house says now: nothing is told of it.
+  const s = await open("B");
+  advance(5000);
+  const n = told(s).length;
+  scrub(s.el, 12);
+  assert.match(when(s.el), /^Earlier/);
+  assert.equal(told(s).length, n);
+  s.done();
 });
 
 test("back home after “Clear”: only what came after it is told, and nothing new is no “While you were out”", async () => {

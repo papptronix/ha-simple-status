@@ -1,0 +1,4781 @@
+// Simple Status 0.7.0 | MIT License | built from app/ and src/: do not edit
+
+// app/dom.js
+var kept = /* @__PURE__ */ new Map();
+var save = () => {
+};
+var storage = {
+  getItem: (k) => kept.has(k) ? kept.get(k) : null,
+  setItem: (k, v) => {
+    if (kept.get(k) !== String(v)) {
+      kept.set(k, String(v));
+      save();
+    }
+  },
+  removeItem: (k) => {
+    if (kept.delete(k)) save();
+  },
+  clear: () => {
+    if (kept.size) {
+      kept.clear();
+      save();
+    }
+  }
+};
+function remember(data, changed = () => {
+}) {
+  kept.clear();
+  for (const [k, v] of Object.entries(data || {})) kept.set(k, String(v));
+  save = () => changed(Object.fromEntries(kept));
+}
+var Part = class {
+  constructor() {
+    this.innerHTML = "";
+    this.className = "";
+    this.dataset = {};
+    this.style = { setProperty() {
+    }, removeProperty() {
+    } };
+  }
+  addEventListener() {
+  }
+  removeEventListener() {
+  }
+  setAttribute() {
+  }
+  setPointerCapture() {
+  }
+  focus() {
+  }
+  getBoundingClientRect() {
+    return { left: 0, width: 338 };
+  }
+  contains() {
+    return false;
+  }
+  querySelectorAll() {
+    return [];
+  }
+};
+var Root = class {
+  constructor() {
+    this.parts = null;
+    this.activeElement = null;
+    this._html = "";
+  }
+  set innerHTML(v) {
+    this._html = v;
+    this.parts = /* @__PURE__ */ new Map();
+  }
+  get innerHTML() {
+    return this._html;
+  }
+  querySelector(s) {
+    if (!this.parts) return null;
+    let p = this.parts.get(s);
+    if (!p) this.parts.set(s, p = new Part());
+    return p;
+  }
+  // (nothing before the page is built, as in a browser)
+  addEventListener() {
+  }
+};
+var g = globalThis;
+var defined = /* @__PURE__ */ new Map();
+g.window = g;
+g.document = { hidden: false, addEventListener() {
+}, removeEventListener() {
+} };
+g.localStorage = storage;
+g.history = { pushState() {
+} };
+g.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+g.cancelAnimationFrame = (id) => clearTimeout(id);
+g.dispatchEvent = () => true;
+if (typeof g.CustomEvent !== "function") g.CustomEvent = class {
+  constructor(type, o = {}) {
+    this.type = type;
+    this.detail = o.detail;
+  }
+};
+var HEARD = /* @__PURE__ */ Symbol("listeners");
+g.HTMLElement = class {
+  constructor() {
+    this.isConnected = false;
+    this[HEARD] = /* @__PURE__ */ new Map();
+  }
+  attachShadow() {
+    this.shadowRoot = new Root();
+    return this.shadowRoot;
+  }
+  addEventListener(t, f) {
+    if (!this[HEARD].has(t)) this[HEARD].set(t, /* @__PURE__ */ new Set());
+    this[HEARD].get(t).add(f);
+  }
+  removeEventListener(t, f) {
+    this[HEARD].get(t)?.delete(f);
+  }
+  dispatchEvent(e) {
+    for (const f of this[HEARD].get(e.type) || []) f(e);
+    return true;
+  }
+};
+g.customElements = { define: (n, c) => defined.set(n, c), get: (n) => defined.get(n) };
+console.info = () => {
+};
+
+// src/clock.js
+var formats = /* @__PURE__ */ new Map();
+function format(tz) {
+  let f = formats.get(tz);
+  if (!f) {
+    const opt = { hourCycle: "h23", weekday: "long", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" };
+    try {
+      f = new Intl.DateTimeFormat("en-US", { ...opt, timeZone: tz || void 0 });
+    } catch (_) {
+      f = new Intl.DateTimeFormat("en-US", opt);
+    }
+    formats.set(tz, f);
+  }
+  return f;
+}
+function local(T, tz) {
+  const out = {};
+  for (const p of format(tz).formatToParts(new Date(T * 1e3))) {
+    if (p.type === "weekday") out.weekday = p.value;
+    else if (p.type === "year") out.y = +p.value;
+    else if (p.type === "month") out.mo = +p.value;
+    else if (p.type === "day") out.d = +p.value;
+    else if (p.type === "hour") out.h = +p.value % 24;
+    else if (p.type === "minute") out.mi = +p.value;
+    else if (p.type === "second") out.s = +p.value;
+  }
+  return out;
+}
+var hourOf = (T, tz) => local(T, tz).h;
+var secondOfDay = (T, tz) => {
+  const l = local(T, tz);
+  return l.h * 3600 + l.mi * 60 + l.s;
+};
+function midnight(T, tz) {
+  const m = T - secondOfDay(T, tz), s = secondOfDay(m, tz);
+  return s === 0 ? m : s > 43200 ? m + 86400 - s : m - s;
+}
+var nextDay = (day, tz) => midnight(day + 26 * 3600, tz);
+var dayBefore = (day, tz) => midnight(day - 2 * 3600, tz);
+function wall(day, sec, tz) {
+  const t = day + sec;
+  let off = (sec - secondOfDay(t, tz)) % 86400;
+  if (off > 43200) off -= 86400;
+  else if (off < -43200) off += 86400;
+  return Math.abs(off) <= 7200 ? t + off : t;
+}
+function clock(T, tz, { h12 = true, ampm = true } = {}) {
+  const l = local(T, tz), mm = String(l.mi).padStart(2, "0");
+  if (!h12) return `${String(l.h).padStart(2, "0")}:${mm}`;
+  return `${l.h % 12 || 12}:${mm}${ampm ? l.h < 12 ? " AM" : " PM" : ""}`;
+}
+function clockWord(T, tz, o) {
+  const l = local(T, tz);
+  if (l.mi === 0 && l.h === 0) return "midnight";
+  if (l.mi === 0 && l.h === 12) return "noon";
+  return clock(T, tz, o);
+}
+function span(sec) {
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 60) return `${sec} sec`;
+  const min = Math.round(sec / 60);
+  if (min < 60) return `${min} min`;
+  if (min < 24 * 60) {
+    const h = Math.floor(min / 60), m = Math.round(min % 60 / 5) * 5;
+    return m === 60 ? `${h + 1} h` : m ? `${h} h ${m} min` : `${h} h`;
+  }
+  const d = Math.round(min / 1440);
+  return d === 1 ? "1 day" : `${d} days`;
+}
+var ago = (sec) => sec < 45 ? sec < 10 ? "just now" : `${Math.round(sec / 5) * 5} seconds ago` : `${span(sec)} ago`;
+var silentFor = (T, now, tz, o) => {
+  const s = since(T, now, tz, o);
+  return / ago$/.test(s) ? `for ${s.slice(0, -4)}` : `since ${s}`;
+};
+function since(T, now, tz, o) {
+  const days = Math.round((midnight(now, tz) - midnight(T, tz)) / 86400);
+  if (days <= 0) return clock(T, tz, o);
+  if (days === 1) return `yesterday ${clock(T, tz, o)}`;
+  return days < 7 ? local(T, tz).weekday : `${days} days ago`;
+}
+
+// src/day.js
+var dayStart = (now, tz) => {
+  const day = midnight(now, tz), six = wall(day, 6 * 3600, tz);
+  return six <= now ? six : wall(midnight(day - 7200, tz), 6 * 3600, tz);
+};
+function homeBand(w, from, to) {
+  const people2 = w.units.filter((u) => u.kind === "person");
+  if (!(to > from)) return [];
+  if (!people2.length) return [{ from, to, out: false }];
+  const lines = people2.map((u) => w.line(u)), at2 = /* @__PURE__ */ new Set([from]);
+  for (const l of lines) for (const [t] of l) if (t > from && t < to) at2.add(t);
+  const out = [];
+  for (const t of [...at2].sort((a, b) => a - b)) {
+    const empty = people2.every((u) => w.through(u, t) === false), last2 = out[out.length - 1];
+    if (last2 && last2.out === empty) continue;
+    if (last2) last2.to = t;
+    out.push({ from: t, to, out: empty });
+  }
+  return out.filter((s) => !(s.out && s.to - s.from < 300 && s.to < to)).reduce((l, s) => {
+    const p = l[l.length - 1];
+    if (p && p.out === s.out) p.to = s.to;
+    else l.push({ ...s });
+    return l;
+  }, []);
+}
+function fit(items, from, to, gap = 14) {
+  const out = [];
+  let edge = from;
+  items.forEach((m, i) => {
+    const left = Math.min(Math.max(m.x - m.width / 2, i ? 0 : edge), to - m.width);
+    if (i && left < edge) return;
+    out.push({ i, left: Math.max(0, left) });
+    edge = left + m.width + gap;
+  });
+  return out;
+}
+
+// src/next.js
+var DAY = 86400;
+var EARLY = 4 * 3600;
+var NEAR = 75 * 60;
+var dayNo = (T, tz) => Math.round(midnight(T - EARLY, tz) / DAY);
+var timeOfDay = (T, tz) => (secondOfDay(T, tz) - EARLY + DAY) % DAY + EARLY;
+var apart = (a, b) => {
+  const d = Math.abs(a - b) % DAY;
+  return Math.min(d, DAY - d);
+};
+var median = (l) => {
+  const s = l.slice().sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+var inSentence = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
+function planned(schedule, states, T, tz, within = 24 * 3600) {
+  const out = [], sun = states["sun.sun"]?.attributes || {}, day = midnight(T, tz);
+  const onDay = (s, t) => !Array.isArray(s.days) || !s.days.length || s.days.includes(local(t, tz).weekday.slice(0, 3).toLowerCase());
+  for (const s of Array.isArray(schedule) ? schedule : []) {
+    if (!s || !s.say) continue;
+    if (s.entity && states[s.entity]?.state !== "on") continue;
+    if (s.when && states[s.when]?.state !== "on") continue;
+    const times = [];
+    if (s.at) {
+      const [h, m, sec] = String(s.at).split(":").map(Number);
+      if (Number.isFinite(h)) for (const d of [day, nextDay(day, tz)]) times.push(wall(d, h * 3600 + (m || 0) * 60 + (sec || 0), tz));
+    } else if (s.sun) {
+      const iso2 = sun[s.sun === "sunrise" ? "next_rising" : "next_setting"], t = Date.parse(iso2) / 1e3;
+      if (t) for (const k of [-1, 0, 1]) times.push(t + k * DAY + (+s.offset || 0));
+    }
+    for (const t of times) if (t > T && t <= T + within && onDay(s, t)) out.push({ t, say: String(s.say), entity: s.entity || null, kind: "set" });
+  }
+  out.sort((a, b) => a.t - b.t);
+  return out.filter((x, i) => !i || out[i - 1].say !== x.say || x.t - out[i - 1].t > 3600);
+}
+var byHand = (r) => r.context_event_type === "automation_triggered" ? /^state of event\./.test(r.context_source || "") : !!r.context_user_id;
+function moves(rows, tz, names = {}, skip = () => false, span2 = null, nameOf = () => null) {
+  const hand = /* @__PURE__ */ new Map(), runs = /* @__PURE__ */ new Map(), first = /* @__PURE__ */ new Map();
+  const list2 = (rows || []).filter((r) => r && r.entity_id && Number.isFinite(r.when)).sort((a, b) => a.when - b.when);
+  if (!list2.length) return [];
+  const from = Number.isFinite(span2?.from) ? span2.from : list2[0].when, to = Number.isFinite(span2?.to) ? span2.to : midnight(list2[list2.length - 1].when - EARLY, tz) + EARLY + DAY + 7200;
+  const today2 = dayNo(to, tz);
+  for (const r of list2) if (r.message === "started" && r.context_id && !first.has(r.context_id)) first.set(r.context_id, r);
+  const add = (m, e, t) => {
+    if (!m.has(e)) m.set(e, []);
+    m.get(e).push(t);
+  };
+  for (const r of list2) {
+    const e = r.entity_id, d = e.split(".")[0];
+    let started2, direct;
+    if (d === "script") {
+      started2 = r.message === "started";
+      direct = started2 && (!r.context_id || first.get(r.context_id) === r);
+    } else if (d === "scene") {
+      started2 = r.state !== void 0 && r.state !== "unavailable" && r.state !== "unknown";
+      direct = started2 && !!r.context_user_id && r.context_domain === "scene";
+    } else {
+      started2 = d === "button" || d === "input_button" ? r.state !== void 0 && r.state !== "unavailable" && r.state !== "unknown" : r.state === "on";
+      direct = started2 && !!r.context_user_id && (r.context_domain === d || r.context_domain === "homeassistant");
+    }
+    if (!started2 || skip(e)) continue;
+    add(runs, e, r.when);
+    if (direct && byHand(r)) add(hand, e, r.when);
+  }
+  const out = [];
+  for (const [entity, every] of hand) {
+    const tod = every.filter((t) => dayNo(t, tz) < today2).map((t) => [timeOfDay(t, tz), dayNo(t, tz)]);
+    const near = (s, c) => s + DAY * Math.round((c - s) / DAY), occasion = (s, day, c) => day - Math.round((c - s) / DAY);
+    let best = null;
+    for (const [c] of tod) {
+      const by = /* @__PURE__ */ new Map();
+      for (const [s, day] of tod) {
+        const n = near(s, c), o = occasion(s, day, c);
+        if (apart(s, c) <= NEAR && (!by.has(o) || Math.abs(n - c) < Math.abs(by.get(o) - c))) by.set(o, n);
+      }
+      const inside2 = tod.filter(([s]) => apart(s, c) <= NEAR).length;
+      if (!best || by.size > best.days || by.size === best.days && inside2 > best.inside) best = { days: by.size, inside: inside2, at: median([...by.values()]), c };
+    }
+    if (!best) continue;
+    best.at = ((best.at - EARLY) % DAY + DAY) % DAY + EARLY;
+    const could = /* @__PURE__ */ new Set();
+    for (let base = midnight(from - EARLY, tz), i = 0; i < 400 && Math.round(base / DAY) < today2; base = nextDay(base, tz), i++) if (wall(base, best.at, tz) >= from) could.add(Math.round(base / DAY));
+    const days = new Set(tod.filter(([s]) => apart(s, best.c) <= NEAR).map(([s, day]) => occasion(s, day, best.at)).filter((o) => could.has(o))).size, of = could.size;
+    if (days < 3 || days < 0.3 * of || best.inside < 0.6 * tod.length) continue;
+    const given = names[entity], name = (typeof given === "string" ? given : given?.say) || nameOf(entity) || rowName(list2, entity);
+    out.push({ entity, name: String(name), does: typeof given === "object" && given?.does || "", at: best.at, days, of, runs: runs.get(entity) || [] });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+var rowName = (rows, entity) => rows.find((r) => r.entity_id === entity && r.name)?.name || entity.split(".")[1].replace(/_/g, " ");
+function usual(found, T, tz, { before = 3 * 3600, after = NEAR, skip = {} } = {}) {
+  const base = midnight(T - EARLY, tz), out = [];
+  for (const m of found || []) {
+    const t = wall(base, m.at, tz);
+    if (m.runs.some((r) => r >= wall(base, EARLY, tz) && r <= T)) continue;
+    if (skip[m.entity] === dayNo(T, tz)) continue;
+    if (t - T <= before && T - t <= after) out.push({ ...m, t, kind: "usual" });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+var today = (T, tz) => dayNo(T, tz);
+function usualReturn(w, person, T) {
+  const l = w.line(person), day = midnight(T, w.tz), times = [];
+  for (let i = 1; i < l.length; i++) {
+    if (l[i][1] !== true || l[i - 1][1] !== false || l[i][0] >= day) continue;
+    const s = secondOfDay(l[i][0], w.tz);
+    if (s >= 14 * 3600 && s <= 22 * 3600) times.push(s);
+  }
+  if (times.length < 3) return null;
+  const mid = median(times), close = times.filter((s) => Math.abs(s - mid) <= 3600);
+  return close.length >= 3 && close.length >= 0.6 * times.length ? { t: wall(day, median(close), w.tz), days: close.length } : null;
+}
+var about = (t) => Math.round(t / 300) * 300;
+function when(t, T, tz, h12) {
+  const far = t - T > 11 * 3600, other = local(t, tz).d !== local(T, tz).d && t - T > 6 * 3600;
+  const c = clockWord(t, tz, { h12, ampm: far || other });
+  return other && !/midnight|noon/.test(c) ? `${c} tomorrow` : c;
+}
+function next(w, T, { schedule, found, skip, h12 = true } = {}) {
+  const set = planned(schedule, w.states, T, w.tz), hab = usual(found, T, w.tz, { skip });
+  const soon = [...set, ...hab.filter((m) => m.t > T).map((m) => ({ t: m.t, kind: "usual", say: inSentence(m.name), entity: m.entity, days: m.days, of: m.of }))];
+  for (const p of w.units.filter((u) => u.kind === "person" && w.active(u, T).on === false)) {
+    const r = usualReturn(w, p, T);
+    if (r && r.t > T - 1800 && r.t <= T + 8 * 3600) soon.push({ t: Math.max(r.t, T + 60), kind: "usual", say: `${p.name} is usually back`, entity: p.key, days: r.days });
+  }
+  soon.sort((a, b) => a.t - b.t);
+  const offer = hab.filter((m) => T >= m.t - 2400).sort((a, b) => Math.abs(a.t - T) - Math.abs(b.t - T))[0] || null;
+  const s = soon.find((x) => !offer || x.entity !== offer.entity);
+  return { soon, offer, first: s ? { say: s.say, at: s.kind === "set" ? when(s.t, T, w.tz, h12) : `around ${when(about(s.t), T, w.tz, h12)}`, entity: s.entity } : null };
+}
+
+// src/usual.js
+var DAY2 = 86400;
+function daysLike(w, u, T, n = 10, over = (a, b) => w.overlap(u, a, b)) {
+  let days = 0, on = 0;
+  const marks2 = [];
+  const sec = secondOfDay(T, w.tz), local2 = [];
+  const moved = (sec - secondOfDay(T - n * DAY2, w.tz)) % DAY2 !== 0;
+  if (moved) for (let k = 1, day = midnight(T, w.tz); k <= n; k++) {
+    day = dayBefore(day, w.tz);
+    local2[k] = wall(day, sec, w.tz);
+  }
+  for (let k = n; k >= 1; k--) {
+    const mid = T - k * DAY2, o = over(mid - 1800, mid + 1800);
+    let known2 = o.known, lit = o.on;
+    if (moved && Math.abs(local2[k] - mid) > 60) {
+      const o2 = over(local2[k] - 1800, local2[k] + 1800);
+      known2 = Math.max(known2, o2.known);
+      lit = Math.max(lit, o2.on);
+    }
+    if (known2 < 1800) {
+      marks2.push(null);
+      continue;
+    }
+    days++;
+    const was = lit >= 600;
+    if (was) on++;
+    marks2.push(was);
+  }
+  return { days, on, marks: marks2 };
+}
+var emptyLike = (w, u, T, before = T, n = 10) => daysLike(w, u, T, n, (a, b) => {
+  const sum = { known: 0, on: 0 };
+  for (const s of homeBand(w, a, Math.min(b, before))) if (s.out) {
+    const o = w.overlap(u, s.from, s.to);
+    sum.known += o.known;
+    sum.on += o.on;
+  }
+  return sum;
+});
+var scans = /* @__PURE__ */ new WeakMap();
+function everRare(w, u, from, T, step = 900) {
+  let m = scans.get(w);
+  if (!m) scans.set(w, m = /* @__PURE__ */ new Map());
+  const k = `${u.key}|${from}`;
+  let s = m.get(k);
+  if (!s) m.set(k, s = { hit: Infinity, next: from });
+  for (; s.hit === Infinity && s.next < T; s.next += step) if (rare(daysLike(w, u, s.next))) s.hit = s.next;
+  return s.hit < T;
+}
+var ENOUGH = 7;
+var rare = (d) => d.days >= ENOUGH && d.on <= Math.floor(d.days * 0.1 + 1e-9);
+var uncommon = (d) => d.days >= ENOUGH && d.on <= d.days * 0.3;
+var common = (d) => d.days >= 3 && d.on >= d.days * 0.5;
+var mostly = (d, least = ENOUGH) => d.on >= least && d.on * 10 >= d.days * 7;
+function usualRun(w, u) {
+  if (u._run !== void 0 && u._runAt === w.raw) return u._run;
+  const l = w.line(u), runs = [], from = Math.max(w.start, l[0]?.[0] ?? w.now);
+  for (let i = 0; i + 1 < l.length; i++) if (l[i][1] === true && l[i][0] > w.start && l[i + 1][0] < w.now - DAY2) runs.push(l[i + 1][0] - l[i][0]);
+  runs.sort((a, b) => a - b);
+  u._run = runs.length >= 5 && w.now - from >= (ENOUGH - 0.1) * DAY2 ? runs[Math.floor(runs.length * 0.9)] : null;
+  u._runAt = w.raw;
+  return u._run;
+}
+
+// src/world.js
+var NO = /* @__PURE__ */ new Set([void 0, null, "", "unavailable", "unknown"]);
+var known = (s) => !NO.has(s);
+var GRACE = 1800;
+var LETGO = 120;
+var BRIDGE = 12 * 3600;
+var DOOR = /* @__PURE__ */ new Set(["door", "garage_door", "window", "opening"]);
+var ALARM = /* @__PURE__ */ new Set(["moisture", "smoke", "gas", "carbon_monoxide"]);
+var SWITCHED = /* @__PURE__ */ new Set(["lights", "light", "tv", "speaker"]);
+var ABOUT = /* @__PURE__ */ new Set(["light", "switch", "fan", "media_player", "remote"]);
+var TROUBLE = /* @__PURE__ */ new Set(["safety", "tamper", "problem"]);
+var SEEN = /* @__PURE__ */ new Set(["motion", "occupancy", "presence"]);
+var COVERS = /* @__PURE__ */ new Set(["garage", "door", "gate", "window"]);
+var SAFE = (u) => u.kind === "lock" || u.kind === "door" || u.kind === "bad" && ALARM.has(u.cls);
+var COMFORT = /* @__PURE__ */ new Set(["lights", "light", "tv", "speaker", "vacuum"]);
+var GATES = "garage\\p{L}*|gates?|tor|hoftor|portail|port\xE3o|portao|cancello|port\xF3n|porton";
+var GATE = new RegExp(`(?:^| )(?:${GATES})(?= |$)`, "u");
+var COVER_NAME = new RegExp(`(?:^| )(${GATES}|doors?)(?= |$)`, "u");
+var NO_DOOR = "blinds?|shades?|shutters?|curtains?|awnings?|vents?";
+var DAMP = "rain|raining|rainfall|soil|plants?|flowers?|regen|regensensor|bodenfeuchte|pflanzen?|pluie|plantes?|lluvia|pioggia|chuva|regn|jord";
+var LEAK = "leak|leaks|flood|leck|fuite|fuga|perdita|lekkage|vazamento";
+var LID = "dishwashers?|washers?|washing machines?|dryers?|ovens?|microwaves?|fridges?|refrigerators?|freezers?|cabinets?|cupboards?|closets?|wardrobes?|drawers?|mail ?box|letter ?box|safe|k\xFChlschrank|gefrierschrank|sp\xFClmaschine|geschirrsp\xFCler|waschmaschine|trockner|backofen|schrank|briefkasten|tresor|frigo|r\xE9frig\xE9rateur|cong\xE9lateur|lave vaisselle|lave linge|s\xE8che linge|placard|armoire|bo\xEEte aux lettres|nevera|frigor\xEDfico|congelador|lavavajillas|lavadora|secadora|horno|armario|buz\xF3n|frigorifero|lavastoviglie|lavatrice|asciugatrice|forno|armadio|koelkast|vriezer|vaatwasser|wasmachine|droger|kast|brievenbus";
+var LID_PART = "doors?|sensor|contact|opening|left|right|upper|lower|top|bottom|\\d+|t\xFCr|tuer|porte|puerta|porta|deur";
+var BESIDE = "doors? (?:by|near|beside|behind|to|into|opposite|next to)";
+var OUTDOORS = "(?:back|front|side|court)? ?yards?|gardens?|drive ?ways?|porch|patio|terrace|balcony|deck|pool|lawn|street|side ?walk|car ?port|outside|outdoors?|exterior|garten|vorgarten|hof|einfahrt|terrasse|balkon|drau\xDFen|au\xDFen|jardin|cour|all\xE9e|dehors|ext\xE9rieur|jard\xEDn|calle|exterior|giardino|cortile|balcone|esterno|tuin|oprit|terras|buiten";
+var INDOORS = "inside|indoors?|interior|innen|drinnen|int\xE9rieur|interno|binnen";
+var norm = (s) => String(s || "").normalize("NFC").toLowerCase().replace(/['‘’ʼ`´]/g, "\u2019").replace(/[^\p{L}\p{N}\p{M}’]+/gu, " ").replace(/(^| )’+/g, "$1").replace(/\s+/g, " ").trim();
+var words = (alts) => new RegExp(`(^| )(?:${alts})(?= |$)`, "g");
+var has = (n, alts) => new RegExp(`(?:^| )(?:${alts})(?= |$)`).test(n);
+var strip = (n, alts) => n.replace(words(alts), " ").replace(/\s+/g, " ").trim();
+var LAST = new RegExp(`(?:^| )(?:${LID})$`);
+var lid = (n) => !has(n, BESIDE) && LAST.test(strip(n, LID_PART));
+var ANYONE = /^(?:children|kid|baby|toddler|boy|girl|men|women|master|guest|visitor|parent|nanny|maid|butler|dog|cat|pet|owner|landlord|tenant|neighbou?r)’s(?: |$)/;
+var the = (n) => /^[\p{L}\p{N}]+’s(?: |$)/u.test(n) && !ANYONE.test(n) ? n.slice(0, 1).toUpperCase() + n.slice(1) : "the " + n;
+var flat = (n) => n.replace(/’/g, "");
+var inside = (n) => {
+  const x = norm(n);
+  return has(x, OUTDOORS) ? false : has(x, INDOORS) ? true : null;
+};
+var KIND = "water (?:leak )?(?:sensor|detector|alarm)(?: \\d+)?|water leak|flood(?: sensor| detector| alarm)?(?: \\d+)?|(?:fire|heat) (?:sensor|detector|alarm)(?: \\d+)?|leak|leaking|moisture|smoke|carbon monoxide|co|gas|detected|(?:sensor|detector|alarm)(?: \\d+)?|status";
+var WHICH = /^(?:upstairs|downstairs|upper|lower|main|front|back|rear|left|right|north|south|east|west|top|bottom|inner|outer|(?:first|second|third|ground) floor)$/;
+var glob = (g2) => new RegExp("^" + g2.split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
+var matcher = (globs) => {
+  const rx = (globs || []).map(glob);
+  return (id) => rx.some((r) => r.test(id));
+};
+function isOn(entity, state, cls) {
+  const d = entity.split(".")[0];
+  if (d === "lock") return ["unlocked", "unlocking", "locking", "open", "opening", "jammed"].includes(state);
+  if (d === "cover" || d === "valve") return state === "open" || state === "opening" || state === "closing";
+  if (d === "person") return state === "home";
+  if (d === "vacuum") return state === "cleaning" || state === "returning";
+  if (d === "climate") return state !== "off";
+  if (d === "media_player") return cls === "tv" ? ["on", "idle", "playing", "paused", "buffering"].includes(state) : cls === "receiver" ? ["on", "playing", "paused", "buffering"].includes(state) : state === "playing";
+  return state === "on";
+}
+function units(home, opts = {}) {
+  const { states = {}, entities = {}, devices = {}, areas = {} } = home;
+  const excluded = matcher(opts.exclude), out = [], rooms = /* @__PURE__ */ new Map(), lockDevices = /* @__PURE__ */ new Set();
+  const cls = (e) => states[e]?.attributes?.device_class;
+  const name = (e) => states[e]?.attributes?.friendly_name || e;
+  const areaNames = Object.values(areas).map((a) => [a.area_id, flat(norm(a.name))]).filter(([, n]) => n).sort((a, b) => b[1].length - a[1].length);
+  const areaOf = (e) => {
+    const r = entities[e] || {}, a = r.area_id || devices[r.device_id]?.area_id;
+    if (a && areas[a]) return a;
+    const n = ` ${flat(norm(name(e)))} `;
+    for (const [id, nm] of areaNames) if (n.includes(` ${nm} `)) return id;
+    return null;
+  };
+  const ok = (e) => {
+    const r = entities[e];
+    return !!states[e] && !(r && (r.hidden || r.entity_category)) && !excluded(e);
+  };
+  const labelsOf = (e) => {
+    const r = entities[e] || {};
+    return [...r.labels || [], ...devices[r.device_id]?.labels || []];
+  };
+  const quiet2 = (e) => labelsOf(e).some((l) => (opts.may_be_offline || []).includes(l));
+  const ids = Object.keys(states).sort();
+  const progress = (e) => {
+    const d = entities[e]?.device_id;
+    return d && ids.find((x) => x.startsWith("sensor.") && entities[x]?.device_id === d && states[x].attributes?.unit_of_measurement === "%" && (entities[x].translation_key === "clean_percent" || /(?:^|_)progress$/.test(x))) || null;
+  };
+  const byDevice = /* @__PURE__ */ new Map();
+  for (const e of ids) if (e.startsWith("light.") && ok(e)) {
+    const k = entities[e]?.device_id || e;
+    if (!byDevice.has(k)) byDevice.set(k, []);
+    byDevice.get(k).push(e);
+  }
+  const main = /* @__PURE__ */ new Set();
+  for (const [dev2, es] of byDevice) {
+    const d = devices[dev2], dn = norm(d?.name_by_user || d?.name);
+    const own = es.length > 1 ? es.filter((e) => norm(name(e)) === dn) : [];
+    for (const e of own.length ? own : es) main.add(e);
+  }
+  const areaOfAll = (es) => new Set(es.map(areaOf).filter(Boolean));
+  const members = (e) => {
+    const m = states[e]?.attributes?.entity_id;
+    return Array.isArray(m) ? m : null;
+  };
+  const group = (e) => {
+    const m = members(e);
+    if (!m) return false;
+    if (states[e].attributes.hue_type === "zone" || m.some((x) => x !== e && main.has(x))) return true;
+    const at2 = areaOfAll(m), a = areaOf(e);
+    return a ? [...at2].some((x) => x !== a) : at2.size > 1;
+  };
+  const stands = (e) => !(members(e) || []).some((x) => x !== e && ok(x));
+  const tvRooms = new Set(ids.filter((e) => e.startsWith("media_player.") && cls(e) === "tv" && ok(e)).map(areaOf).filter(Boolean));
+  const unit = (key2, kind, nm, area, ents, more) => out.push({ key: key2, kind, name: nm, area, ents, quiet: ents.every(quiet2), ...more });
+  for (const e of ids) {
+    if (!ok(e)) continue;
+    const d = e.split(".")[0], at2 = states[e].attributes || {}, n = norm(name(e));
+    const c = d === "cover" && !cls(e) && !has(n, NO_DOOR) ? ((x) => !x ? void 0 : x.startsWith("garage") ? "garage" : x.startsWith("door") ? "door" : "gate")(COVER_NAME.exec(n)?.[1]) : cls(e);
+    let a = areaOf(e);
+    if (d !== "light" && !stands(e)) continue;
+    if (d === "light" && !a && members(e)) a = [...areaOfAll(members(e))][0] || null;
+    if (d === "light") {
+      if (!main.has(e) || at2.hue_type === "zone" || group(e)) continue;
+      if (a) {
+        if (!rooms.has(a)) rooms.set(a, []);
+        rooms.get(a).push(e);
+      } else unit(e, "light", name(e), null, [e]);
+    } else if (d === "lock") {
+      unit(e, "lock", name(e), a, [e], { act: e });
+      lockDevices.add(entities[e]?.device_id);
+    } else if (d === "cover" && COVERS.has(c)) unit(e, "door", name(e), a, [e], { act: e, cls: c });
+    else if (d === "binary_sensor" && c === "lock") unit(e, "lock", name(e), a, [e], { act: opts.locks?.[e] });
+    else if (d === "binary_sensor" && (c === "door" || c === "opening") && !opts.covers?.[e] && lid(n)) unit(e, "lid", name(e), a, [e], { cls: c });
+    else if (d === "binary_sensor" && DOOR.has(c)) unit(e, "door", name(e), a, [e], { act: opts.covers?.[e], cls: c });
+    else if (d === "binary_sensor" && c === "moisture" && has(n, DAMP) && !has(n, LEAK)) continue;
+    else if (d === "binary_sensor" && (ALARM.has(c) || TROUBLE.has(c))) unit(e, "bad", name(e), a, [e], { cls: c });
+    else if (d === "media_player") {
+      if (entities[e]?.platform === "spotify") continue;
+      if (c === "receiver" && a && tvRooms.has(a)) unit(e, "speaker", name(e), a, [e], { cls: c, play: true });
+      else unit(e, c === "tv" || c === "receiver" ? "tv" : "speaker", name(e), a, [e], { cls: c });
+    } else if (d === "valve" && e === opts.water_valve) continue;
+    else if (d === "climate" || d === "vacuum" || d === "valve") unit(e, d, name(e), a, [e], d === "vacuum" ? { progress: progress(e) } : {});
+    else if (d === "person" && Array.isArray(at2.device_trackers) && !at2.device_trackers.length && !known(states[e].state)) continue;
+    else if (d === "person") unit(e, "person", name(e), null, [e]);
+  }
+  let list2 = out.filter((u) => !(u.kind === "lock" && u.key.startsWith("binary_sensor.") && entities[u.key]?.device_id && lockDevices.has(entities[u.key].device_id)));
+  const moved = new Set(list2.filter((u) => u.key.startsWith("binary_sensor.") && u.act).map((u) => u.act));
+  list2 = list2.filter((u) => !moved.has(u.key));
+  for (const [a, ents] of rooms) list2.push({ key: `lights:${a}`, kind: "lights", name: areas[a].name, area: a, ents, quiet: ents.every(quiet2) });
+  for (const u of list2) if (SWITCHED.has(u.kind)) {
+    const own = new Set(u.ents), devs = new Set(u.ents.map((e) => entities[e]?.device_id).filter(Boolean));
+    u.about = ids.filter((e) => ABOUT.has(e.split(".")[0]) && (own.has(e) || (members(e) || []).some((x) => own.has(x)) || u.area && areaOf(e) === u.area || devs.has(entities[e]?.device_id)));
+  }
+  const motion = /* @__PURE__ */ new Map();
+  const see = (a, e) => {
+    if (!motion.has(a)) motion.set(a, /* @__PURE__ */ new Set());
+    motion.get(a).add(e);
+  };
+  for (const e of ids) if (e.startsWith("binary_sensor.") && SEEN.has(cls(e)) && ok(e) && stands(e)) {
+    const a = areaOf(e);
+    if (a) see(a, e);
+  }
+  for (const [a, es] of Object.entries(opts.motion || {})) for (const e of es) if (states[e]) see(a, e);
+  const inside2 = /* @__PURE__ */ new Map();
+  for (const [a, es] of motion) for (const e of es) if (areas[a] && !inside2.has(e) && !has(norm(areas[a].name), OUTDOORS) && !has(norm(name(e)), OUTDOORS)) inside2.set(e, the(norm(areas[a].name)));
+  const indoors = (n) => {
+    const x = flat(strip(norm(n), "cameras?|cams?"));
+    return areaNames.some(([a, nm]) => nm === x && !has(norm(areas[a].name), OUTDOORS));
+  };
+  const areaName = (a) => areas[a] ? norm(areas[a].name) : "";
+  for (const u of list2) u.place = areaName(u.area) ? the(areaName(u.area)) : "";
+  const label2 = (u, short2) => {
+    let n = norm(u.name);
+    if (u.kind === "lock" || u.kind === "door" || u.kind === "lid") {
+      const thing = u.cls === "window" ? "window" : u.cls === "gate" ? "gate" : "door";
+      if (u.kind === "lock" && !has(n, "doors?|gates?|windows?") && has(n, "lock|deadbolt")) n = strip(n, "sensor|contact") || "lock";
+      else {
+        n = strip(n, "lock|sensor|contact|opening").replace(words("door(?: door)+"), "$1door");
+        if (!has(n, "doors?|gates?|windows?")) n = n ? `${n} ${thing}` : thing;
+      }
+      const a = areaName(u.area);
+      if (short2 && a && n.startsWith(a + " ") && !/^(door|gate|window|lock|deadbolt)s?$/.test(n.slice(a.length + 1))) n = n.slice(a.length + 1);
+      return the(n);
+    }
+    if (u.kind === "lights") return the(`${n} lights`);
+    if (u.kind === "light") return the(n + (has(n, "light|lamp|lights") ? "" : " light"));
+    if (u.kind === "bad") {
+      let r = strip(n, KIND);
+      for (let was = null; was !== r; ) {
+        was = r;
+        r = r.replace(/^(?:and|or)(?: |$)|(?:^| )(?:and|or)$|^\d+$/g, "").trim();
+      }
+      const a = areaName(u.area);
+      if (!r || r === a) return u.place || the(r || n);
+      if (!a || !ALARM.has(u.cls) || areaNames.some(([, nm]) => ` ${flat(r)} `.includes(` ${nm} `))) return the(r);
+      return the(WHICH.test(r) ? `${r} ${a}` : `${a} ${r}`);
+    }
+    return u.name;
+  };
+  const sort = (u) => u.kind === "lock" || u.kind === "door" ? "door" : u.kind;
+  const dev = (u) => entities[u.key]?.device_id;
+  const one = (a, b) => !!a.area && a.area === b.area || sort(a) === "door" && a.kind !== b.kind && (!!dev(a) && dev(a) === dev(b) || !a.area || !b.area);
+  const twins = () => {
+    const by = /* @__PURE__ */ new Map(), many = /* @__PURE__ */ new Map();
+    for (const u of list2) {
+      const k = sort(u) + "|" + u.label;
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(u);
+    }
+    for (const [k, us] of by) {
+      const root = us.map((_, i) => i), find = (i) => root[i] === i ? i : root[i] = find(root[i]);
+      for (let i = 0; i < us.length; i++) for (let j = 0; j < i; j++) if (one(us[i], us[j])) root[find(i)] = find(j);
+      many.set(k, new Set(us.map((_, i) => find(i))).size > 1);
+    }
+    return (u) => many.get(sort(u) + "|" + u.label);
+  };
+  for (const u of list2) u.label = label2(u, true);
+  for (const u of list2.slice()) {
+    if (u.kind !== "lock" && u.kind !== "door") continue;
+    const o = list2.find((x) => x !== u && x.kind === u.kind && x.label === u.label && (!!dev(x) && dev(x) === dev(u) || !!x.area && x.area === u.area));
+    if (!o || !list2.includes(u)) continue;
+    const [keep, drop] = !u.act && o.act ? [o, u] : [u, o];
+    keep.ents = [...keep.ents, ...drop.ents];
+    keep.quiet = keep.quiet && drop.quiet;
+    list2.splice(list2.indexOf(drop), 1);
+  }
+  let twin = twins();
+  for (const u of list2.filter(twin)) u.label = label2(u, false);
+  twin = twins();
+  for (const u of list2.filter(twin)) {
+    const a = areaName(u.area), n = u.label.replace(/^the /, "");
+    if (a && u.label !== u.place && u.label.startsWith("the ") && !(" " + n + " ").includes(` ${a} `)) u.label = the(`${a} ${n}`);
+  }
+  const locked = new Set(list2.filter((u) => u.kind === "lock").map((u) => u.label));
+  for (const u of list2) if (u.kind === "door") u.plain = !u.act && u.ents.every((e) => e.startsWith("binary_sensor.")) && u.cls !== "garage_door" && !GATE.test(norm(u.name)) && !locked.has(u.label);
+  return { units: list2, motion, inside: inside2, indoors, areaOf, quiet: quiet2, cls, excluded };
+}
+function followed(found) {
+  const ids = /* @__PURE__ */ new Set();
+  for (const u of found.units) for (const e of u.ents) ids.add(e);
+  const seen2 = /* @__PURE__ */ new Set();
+  for (const es of found.motion.values()) for (const e of es) seen2.add(e);
+  return { ids: [...ids], motion: [...seen2] };
+}
+var bisect = (ts, T) => {
+  let lo = 0, hi = ts.length;
+  while (lo < hi) {
+    const m = lo + hi >> 1;
+    if (ts[m][0] <= T) lo = m + 1;
+    else hi = m;
+  }
+  return lo - 1;
+};
+var reading = (a) => ({ action: a?.hvac_action, current: a?.current_temperature, target: a?.temperature ?? (a?.hvac_action === "cooling" ? a?.target_temp_high : a?.target_temp_low) });
+var World = class {
+  /**
+   * found: units(); history: { entity: [[t, state], ...] } oldest first; states: the live states; now: seconds.
+   * start: how far back the history goes (what is before it is unknown). unit: "°C" where the home counts so.
+   */
+  constructor(found, { history: history2 = {}, states = {}, now, start, tz, opts = {}, climate = {}, unit }) {
+    Object.assign(this, { ...found, states, now, start: start ?? now, tz, opts, climate, celsius: unit === "\xB0C" });
+    this.raw = /* @__PURE__ */ new Map();
+    this._clean = /* @__PURE__ */ new Map();
+    this._line = /* @__PURE__ */ new Map();
+    this._pressed = /* @__PURE__ */ new Map();
+    this._stamp = /* @__PURE__ */ new Map();
+    this.since = now;
+    for (const [e, rows] of Object.entries(history2)) {
+      this.raw.set(e, rows.map((r) => r[0] > now ? [now, r[1]] : r));
+      if (rows.length) this._stamp.set(e, rows[rows.length - 1][0]);
+      if (rows.length && rows[0][0] < this.since) this.since = rows[0][0];
+    }
+    this.byKey = new Map(this.units.map((u) => [u.key, u]));
+    this.unitOf = /* @__PURE__ */ new Map();
+    for (const u of this.units) for (const e of u.ents) this.unitOf.set(e, u);
+    for (const [e, s] of Object.entries(states)) if (this.unitOf.has(e) || this._seenBy(e)) this.push(e, s.state, Date.parse(s.last_changed) / 1e3, now);
+  }
+  _seenBy(e) {
+    if (e === this.opts.package?.entity) return true;
+    for (const es of this.motion.values()) if (es.has(e)) return true;
+    return false;
+  }
+  /**
+   * A newer state of an entity. Returns whether anything changed. arrived: when this screen received it, if known.
+   * A change that has arrived has happened: Home Assistant's clock may run ahead of this screen's, and a stamp after
+   * the arrival is taken as the arrival (see also series: nothing is ever later than now).
+   * unseen: this screen was not listening before this arrived (it slept, or was not connected). Then the same state
+   * as it last said, with a later stamp of Home Assistant's own (t: when it last changed), was something else in
+   * between. That is no one stretch: it is so since that stamp, and what it was from when this screen last looked
+   * until then is not known. (A light back on for two minutes was not "on for 13 h".) While it listens, the same state
+   * is nothing new whatever its stamp (a sensor that reports on a schedule says the same again and again), and so is
+   * one without a stamp, or with the one it had.
+   */
+  push(e, state, t, arrived, unseen = false) {
+    let rows = this.raw.get(e);
+    if (!rows) this.raw.set(e, rows = []);
+    const last2 = rows[rows.length - 1], had = this._stamp.get(e);
+    const anew = unseen && !!last2 && last2[1] === state && known(state) && Number.isFinite(t) && Number.isFinite(had) && t > had + 1;
+    if (Number.isFinite(t) && !(t <= had)) this._stamp.set(e, t);
+    if (last2 && last2[1] === state && !anew) return false;
+    if (!Number.isFinite(t) || Number.isFinite(arrived) && t > arrived) t = Number.isFinite(arrived) ? arrived : this.now;
+    if (anew) {
+      const gap = Math.max(last2[0] + 1e-3, Math.min(this.now, t - 1e-3));
+      rows.push([gap, null, true]);
+      if (t <= gap) t = gap + 1e-3;
+    } else if (last2 && t <= last2[0]) t = last2[0] + 1e-3;
+    rows.push([t, state]);
+    this._clean.delete(e);
+    const u = this.unitOf.get(e);
+    if (u) this._line.delete(u.key);
+    return true;
+  }
+  /** Older states of an entity than those known so far. */
+  before(e, rows) {
+    const had = this.raw.get(e) || [], t = had[0]?.[0] ?? Infinity;
+    this.raw.set(e, [...rows.filter((r) => r[0] < t), ...had]);
+    this._clean.delete(e);
+  }
+  /** The card's own button was just pressed for this thing (at: seconds): if it now falls silent, that is its answer. */
+  pressed(u, at2) {
+    for (const e of u.ents) {
+      this._pressed.set(e, at2);
+      this._clean.delete(e);
+    }
+    this._line.delete(u.key);
+  }
+  /** An entity's states with short silences bridged: [[since, state or null]], no two alike in a row. [, null, true]: a break (see push). */
+  series(e) {
+    let out = this._clean.get(e);
+    if (out) return out;
+    out = [];
+    const rows = this.raw.get(e) || [], comfort = COMFORT.has(this.unitOf.get(e)?.kind), pressed = this._pressed.get(e);
+    for (let i = 0; i < rows.length; i++) {
+      const t = Math.min(rows[i][0], this.now), raw = rows[i][1], s = known(raw) ? raw : null;
+      if (s === null && out.length && !rows[i][2]) {
+        let end = null;
+        for (let j = i + 1; j < rows.length; j++) if (known(rows[j][1])) {
+          end = Math.min(rows[j][0], this.now);
+          break;
+        }
+        const grace = end !== null || !comfort ? GRACE : pressed >= t - LETGO ? 0 : LETGO;
+        if ((end ?? this.now) - t < grace) continue;
+      }
+      if (!out.length || out[out.length - 1][1] !== s) out.push(rows[i][2] ? [t, s, true] : [t, s]);
+    }
+    this._clean.set(e, out);
+    return out;
+  }
+  /** [state or null, since] of an entity at T. */
+  stateAt(e, T) {
+    const l = this.series(e), i = bisect(l, T);
+    return i >= 0 ? [l[i][1], l[i][0]] : [null, null];
+  }
+  /** A unit over time: [[since, true | false | null]]: on / open / playing, not, or cannot be told. [, null, true]: a break (see push). */
+  line(u) {
+    let out = this._line.get(u.key);
+    if (out) return out;
+    out = [];
+    const on = (e, s) => s === null ? null : u.play ? s === "playing" : isOn(e, s, this.cls(e));
+    if (u.ents.length === 1) {
+      for (const [t, s, cut] of this.series(u.ents[0])) {
+        const v = on(u.ents[0], s);
+        if (!out.length || out[out.length - 1][1] !== v) out.push(cut ? [t, v, true] : [t, v]);
+      }
+    } else {
+      const events = [];
+      for (const e of u.ents) for (const [t, s, cut] of this.series(e)) events.push([t, e, on(e, s), cut]);
+      events.sort((a, b) => a[0] - b[0]);
+      const cur = /* @__PURE__ */ new Map(), cuts = /* @__PURE__ */ new Set();
+      for (let i = 0; i < events.length; i++) {
+        const [t, e, v, cut] = events[i];
+        cur.set(e, v);
+        if (cut) cuts.add(e);
+        else cuts.delete(e);
+        if (i + 1 < events.length && events[i + 1][0] === t) continue;
+        let any = false, some = false;
+        for (const x of cur.values()) {
+          if (x) any = true;
+          if (x !== null) some = true;
+        }
+        const v2 = any ? true : some ? false : null, last2 = out[out.length - 1], cut2 = v2 === null && cuts.size > 0;
+        if (!last2 || last2[1] !== v2) out.push(cut2 ? [t, v2, true] : [t, v2]);
+        else if (cut2) last2[2] = true;
+      }
+    }
+    this._line.set(u.key, out);
+    return out;
+  }
+  /**
+   * { on: true | false | null, since, open, atLeast } at T. open: it was already so when the history begins.
+   * A thing back from a silence (under 12 h) in the state it had before is the same stretch: it keeps the earlier
+   * beginning, as "at least" (it may have changed unseen). The silence itself stays unknown time for the habits.
+   * Not over a break: there Home Assistant itself says that it changed.
+   */
+  active(u, T) {
+    const l = this.line(u);
+    let i = bisect(l, T);
+    if (i < 0) return { on: null, since: null, open: true, atLeast: true };
+    const on = l[i][1];
+    let bridged = false;
+    if (on !== null) while (i >= 2 && l[i - 1][1] === null && !l[i - 1][2] && l[i - 2][1] === on && l[i][0] - l[i - 1][0] < BRIDGE) {
+      i -= 2;
+      bridged = true;
+    }
+    return { on, since: l[i][0], open: i === 0, atLeast: i === 0 || bridged };
+  }
+  /**
+   * on / not / cannot be told at T, a silence seen through when it ended as it began (under 12 h, and no break): a phone
+   * that could not be told of for an hour and is still away was away. A silence that has not ended stays unknown.
+   */
+  through(u, T) {
+    const l = this.line(u), i = bisect(l, T);
+    if (i < 0) return null;
+    const [t, on, cut] = l[i], next2 = l[i + 1];
+    return on === null && !cut && i > 0 && next2 && next2[1] === l[i - 1][1] && next2[0] - t < BRIDGE ? next2[1] : on;
+  }
+  /** A stretch that begins at t right after a silence (no break) before which the thing said the same: since when it was silent. null: it does not. */
+  resumed(u, t) {
+    const l = this.line(u), i = bisect(l, t);
+    return i >= 2 && l[i][0] === t && l[i - 1][1] === null && !l[i - 1][2] && l[i - 2][1] === l[i][1] ? l[i - 1][0] : null;
+  }
+  /**
+   * On at T; or it fell silent while on less than half an hour before T and has not answered by then: what it explains
+   * (a room's lights in use, the TV's own sound) still holds. Not when its own button was pressed: that silence is its answer.
+   */
+  still(u, T) {
+    const a = this.active(u, T);
+    if (a.on !== null) return a.on;
+    const was = this.last(u, T);
+    return !!was?.on && T - was.silent < GRACE && !u.ents.some((e) => this._pressed.get(e) >= was.silent - LETGO);
+  }
+  /**
+   * What a thing that does not answer at T last said: active() of the moment before, and `silent`: since when it has
+   * not answered. null: it answers, or it never said anything.
+   */
+  last(u, T) {
+    const l = this.line(u), i = bisect(l, T);
+    return i > 0 && l[i][1] === null ? { ...this.active(u, l[i - 1][0]), silent: l[i][0] } : null;
+  }
+  /** Since when an entity has not answered: the first of its last rows that say nothing ("unknown" after "unavailable" is the same silence). null: it answers. */
+  mute(e) {
+    const rows = this.raw.get(e) || [];
+    let i = rows.length;
+    while (i > 0 && !known(rows[i - 1][1])) i--;
+    return i < rows.length ? rows[i][0] : null;
+  }
+  /**
+   * Is it not answering now, and for how long (seconds)? 0 when it answers. The first two minutes do not count (a
+   * restart), unless `grace` says otherwise (see dark).
+   */
+  silence(u, T, grace = 120) {
+    if (T < this.now - 120) return 0;
+    const ago2 = u.ents.map((e) => {
+      const t = this.mute(e);
+      return t === null ? -1 : this.now - t;
+    });
+    const least = Math.min(...ago2);
+    return least >= 0 && (!grace || least > grace) ? Math.max(1, ...ago2) : 0;
+  }
+  /**
+   * Everything watched for safety is silent at once (two things or more; what may be offline on purpose is not waited
+   * for). One lock that blinks is a lock; all of them together is the house not being seen, and that is so at once.
+   */
+  dark() {
+    const l = this.units.filter((u) => SAFE(u) && !u.quiet);
+    return l.length > 1 && l.every((u) => u.ents.every((e) => this.mute(e) !== null));
+  }
+  /** Within [a, b): seconds it can be told of, and seconds it was on. */
+  overlap(u, a, b) {
+    const l = this.line(u);
+    let knownFor = 0, onFor = 0;
+    if (b <= a) return { known: 0, on: 0 };
+    for (let i = Math.max(0, bisect(l, a)); i < l.length && l[i][0] < b; i++) {
+      const from = Math.max(a, l[i][0], this.start), to = Math.min(b, i + 1 < l.length ? l[i + 1][0] : this.now);
+      if (to <= from || l[i][1] === null) continue;
+      knownFor += to - from;
+      if (l[i][1]) onFor += to - from;
+    }
+    return { known: knownFor, on: onFor };
+  }
+  /** How long ago a person was last seen in a room at T: 0 while seen, null when the room has no eyes or they cannot be told. */
+  sinceSeen(area, T) {
+    const es = this.motion.get(area);
+    if (!es) return null;
+    let best = null;
+    for (const e of es) {
+      const l = this.series(e), i = bisect(l, T);
+      if (i < 0 || l[i][1] === null) continue;
+      if (l[i][1] === "on") return 0;
+      let v = null;
+      for (let j = i - 1; j >= 0; j--) if (l[j][1] === "on" || l[j][2]) {
+        v = T - l[j + 1][0];
+        break;
+      }
+      if (v === null) v = T - Math.max(l[0][0], this.start);
+      best = best === null ? v : Math.min(best, v);
+    }
+    return best;
+  }
+  /** Time moves on: a thing that has been silent for longer than the grace is no longer taken as it was. */
+  tick(now) {
+    const was = this.now;
+    this.now = now;
+    for (const [e, rows] of this.raw) {
+      const last2 = rows[rows.length - 1];
+      if (last2 && (!known(last2[1]) || last2[0] > was)) {
+        this._clean.delete(e);
+        const u = this.unitOf.get(e);
+        if (u) this._line.delete(u.key);
+      }
+    }
+  }
+  /** How far along a thing is at T, 0 to 1: a robot's own percent, the way from where the heating began to its target. null: it does not say. */
+  progress(u, T) {
+    if (u.kind === "vacuum") {
+      const s = u.progress && T >= this.now - 120 ? this.states[u.progress]?.state : null, p2 = known(s) ? +s / 100 : NaN;
+      return p2 > 0 && p2 <= 1 ? p2 : null;
+    }
+    if (u.kind !== "climate") return null;
+    const rows = this.climate[u.key] || [], r = this.climateAt(u, T);
+    let i = bisect(rows, T);
+    if (!r || i < 0 || rows[i][1].action !== r.action) return null;
+    while (i > 0 && rows[i - 1][1].action === r.action) i--;
+    const from = rows[i][1].current;
+    if (![from, r.current, r.target].every((x) => known(x) && Number.isFinite(+x)) || from === r.target) return null;
+    const p = (r.current - from) / (r.target - from);
+    return p >= 0 && p < 1 ? p : null;
+  }
+  /** The thermostat's reading at T: { action, current, target } or null. */
+  climateAt(u, T) {
+    const rows = this.climate[u.key];
+    if (rows?.length) {
+      const i = bisect(rows, T);
+      if (i >= 0 && T - rows[i][0] < 6 * 3600) return rows[i][1];
+    }
+    const s = this.states[u.key];
+    if (s && T >= this.now - 120) return reading(s.attributes);
+    return null;
+  }
+  /** A reading as it is said, the same wherever it stands: whole degrees, and half ones where the home counts in °C. */
+  deg(x) {
+    return this.celsius ? Math.round(x * 2) / 2 : Math.round(x);
+  }
+};
+
+// src/facts.js
+var band = (h) => h >= 22 || h < 6 ? "n" : h < 17 ? "d" : "e";
+function facts(w, T, { live = false, teach = {} } = {}) {
+  const opts = w.opts, [n0, n1] = opts.night || [0, 6], h = hourOf(T, w.tz);
+  const night = n0 <= n1 ? h >= n0 && h < n1 : h >= n0 || h < n1;
+  const people2 = w.units.filter((u) => u.kind === "person"), where = people2.map((u) => w.active(u, T));
+  const home = people2.filter((_, i) => where[i].on === true), out_ = people2.filter((_, i) => where[i].on === false), unsure = people2.filter((_, i) => where[i].on === null);
+  const away2 = people2.length > 0 && where.every((a) => a.on === false);
+  const left = away2 ? where.reduce((b, a) => a.since > b.since ? a : b) : null, sinceAway = left ? left.since : null, awayOpen = !!left?.open;
+  const out = [], aside = [], lit = [], passing = /* @__PURE__ */ new Set();
+  const tvRooms = new Set(w.units.filter((u) => u.kind === "tv" && u.area && w.still(u, T)).map((u) => u.area));
+  const guarded = /* @__PURE__ */ new Set();
+  for (const p of opts.protect || []) if (w.states[p.entity]?.state !== "off" && T >= w.now - 120) for (const a of p.areas || []) guarded.add(a);
+  const hushed = (u, a, why) => {
+    const x = teach.hush?.[u.key];
+    return !!x && T >= x.at && a.since <= x.at && (!x.until || x.until > T) && !(why === "away" && sinceAway !== null && x.at < sinceAway);
+  };
+  const feat = (e) => +w.states[e]?.attributes?.supported_features || 0, there = (e) => !!e && known(w.states[e]?.state);
+  const can = {
+    lock: (u) => there(u.act) ? ["lock", u.act] : null,
+    door: (u) => there(u.act) && (!u.act.startsWith("cover.") || feat(u.act) & 2) ? ["close", u.act] : null,
+    tv: (u) => feat(u.key) & 256 ? ["off", u.key] : null,
+    speaker: (u) => feat(u.key) & 1 ? ["pause", u.key] : feat(u.key) & 4096 ? ["stop", u.key] : feat(u.key) & 256 ? ["off", u.key] : null,
+    vacuum: (u) => feat(u.key) & 16 ? ["dock", u.key] : null,
+    valve: (u) => feat(u.key) & 2 ? ["close", u.key] : null,
+    // The main water valve, when the options name one and it is open (a valve, or a switch that is on while water flows).
+    water: () => {
+      const e = opts.water_valve, s = w.states[e]?.state;
+      return e && (s === "open" || s === "on") ? ["shut", e] : null;
+    }
+  };
+  const normal = (u) => !away2 && (teach.normal?.[u.key] || "").includes(band(h));
+  for (const u of w.units) {
+    if (u.kind === "person") continue;
+    const k = u.kind, safe = SAFE(u), keeps = safe && (k === "bad" || !u.quiet);
+    let a = w.active(u, T), held;
+    if (keeps && a.on === null) {
+      const was = w.last(u, T);
+      if (was?.on) {
+        held = was.silent;
+        a = was;
+      }
+    } else if (keeps && a.on && w.silence(u, T)) held = Math.max(...u.ents.map((e) => w.mute(e)));
+    if (a.on === null) {
+      if (safe && !u.quiet && a.since !== null) out.push({ tier: "small", group: "silent", u, since: a.since, atLeast: a.open });
+      continue;
+    }
+    if (!a.on) continue;
+    const lasted = Math.max(0, T - a.since), d = () => fact.usual ??= daysLike(w, u, T);
+    const fact = { u, since: a.since, lasted, atLeast: a.atLeast, open: a.open, ...held === void 0 ? {} : { held } };
+    const stays = (minLast) => {
+      if (rare(d())) return lasted >= minLast;
+      return uncommon(d()) && everRare(w, u, a.since + minLast, T);
+    };
+    const begun = keeps && w.resumed(u, a.since) || a.since, gone2 = away2 && T - Math.max(begun, sinceAway ?? begun) >= 300;
+    const empty = (minLast) => gone2 && d().days < ENOUGH && T - Math.max(a.since, sinceAway ?? a.since) >= minLast;
+    const run2 = usualRun(w, u), long = run2 !== null && lasted > Math.max(2 * run2, 900);
+    const add = (tier, group, more) => {
+      Object.assign(fact, { tier, group }, more);
+      if (u.area && guarded.has(u.area)) {
+        fact.fix = null;
+        fact.guarded = true;
+      }
+      if (tier === "loose" && hushed(u, a, fact.why)) {
+        aside.push({ ...fact, aside: "hush", until: teach.hush[u.key].until });
+        fact.tier = "going";
+        fact.why = "";
+      } else if (tier === "loose" && fact.why !== "away" && normal(u)) {
+        aside.push({ ...fact, aside: "normal" });
+        fact.tier = "going";
+        fact.why = "";
+      }
+      out.push(fact);
+    };
+    if (k === "bad") {
+      if (ALARM.has(u.cls)) {
+        const water = u.cls === "moisture", more = { tier: "alarm", group: u.cls, fix: water ? can.water() : null, shut: water && ["closed", "off"].includes(w.states[opts.water_valve]?.state) };
+        if (hushed(u, a)) aside.push({ ...fact, ...more, aside: "hush", until: teach.hush[u.key].until });
+        else out.push({ ...fact, ...more });
+      } else if (live) out.push({ ...fact, tier: "small", group: "look" });
+    } else if (k === "lid") {
+      if (long) add("loose", "open", { why: "long", fix: null, run: run2 });
+    } else if (k === "lock" || k === "door") {
+      if (k === "door" && lasted < 300 && !away2) {
+        passing.add(u.key);
+        continue;
+      }
+      const wont = !!u.plain && (gone2 ? a.since <= sinceAway + 300 && mostly(emptyLike(w, u, T, sinceAway), 3) : night && mostly(d()));
+      const why = gone2 && !wont ? "away" : away2 && T - begun < 300 ? "" : night && !wont ? "night" : stays(1800) ? "rare" : long ? "long" : "";
+      const raw = k === "lock" && u.key.startsWith("lock.") ? w.stateAt(u.key, held === void 0 ? T : held - 1e-3)[0] : null;
+      const how = raw === "jammed" ? "jammed" : ["locking", "unlocking", "opening"].includes(raw) ? "not locked" : "";
+      add(why ? "loose" : "going", k === "lock" ? "unlocked" : "open", { why, fix: held !== void 0 ? null : k === "lock" ? can.lock(u) : can.door(u), run: run2, ...how ? { how } : {}, ...wont && !why ? { wont } : {} });
+    } else if (k === "lights" || k === "light") {
+      const seen2 = u.area ? w.sinceSeen(u.area, T) : null, inUse = seen2 !== null && seen2 < 1200 && lasted < 7200 || u.area && tvRooms.has(u.area);
+      const why = inUse ? "" : stays(seen2 === null ? 1800 : 900) ? "rare" : long && lasted >= 1800 ? "long" : empty(1800) ? "away" : "";
+      if (why) add("loose", "lit", { why, fix: ["off", u.key], run: run2, seen: seen2 });
+      else lit.push(u);
+    } else if (k === "tv" || k === "speaker") {
+      if (k === "speaker" && tvRooms.has(u.area)) continue;
+      const seen2 = u.area ? w.sinceSeen(u.area, T) : null;
+      const house = k === "tv" || u.area || u.cls;
+      const odd = house && ((gone2 || night && (seen2 === null || seen2 >= 1800)) && stays(900) || empty(900));
+      add(odd ? "loose" : "going", k, { why: odd ? gone2 ? "away" : "night" : "", fix: can[k](u), seen: seen2 });
+    } else if (k === "climate") {
+      const r = w.climateAt(u, T), gap = r && known(r.target) && known(r.current) ? r.target - r.current : NaN, least = w.celsius ? 0.5 : 1;
+      if (r && (r.action === "heating" && gap >= least || r.action === "cooling" && gap <= -least)) out.push({ ...fact, tier: "going", group: r.action, target: Math.round(r.target * 10) / 10, current: w.deg(r.current) });
+    } else if (k === "vacuum") {
+      const back = w.stateAt(u.key, T)[0] === "returning";
+      add("going", back ? "returning" : "cleaning", { why: "", fix: back ? null : can.vacuum(u) });
+    } else if (k === "valve") {
+      if (run2 === null && lasted > 6 * 3600) continue;
+      add(long ? "loose" : "going", "running", { why: long ? "long" : "", fix: can.valve(u), run: run2 });
+    }
+  }
+  const wide = new Set(out.filter((f) => f.group === "open").map((f) => f.u.label));
+  const kept2 = out.filter((f) => !(f.group === "unlocked" && wide.has(f.u.label)));
+  for (const f of kept2) if (f.group === "unlocked" || f.group === "open" || f.group === "tv" || f.group === "speaker") f.asUsual = f.tier === "going" && (!!f.wont || !!f.usual && common(f.usual));
+  return { facts: kept2, guarded, aside, lit, passing, home, out: out_, unsure, people: people2, away: away2, night, hour: h, sinceAway, awayOpen };
+}
+function upkeep(home, found, opts = {}) {
+  const { states = {}, entities = {} } = home, out = [], low = opts.low_battery ?? 15, skip = found.quiet;
+  const add = (kind, entity, name, what, more) => out.push({ kind, entity, name, what, text: `${name} ${what}`, ...more });
+  for (const [e, s] of Object.entries(states)) {
+    const r = entities[e];
+    if (r?.hidden || found.excluded(e)) continue;
+    const c = s.attributes?.device_class, name = s.attributes?.friendly_name || e;
+    if (e.startsWith("sensor.") && c === "battery" && s.attributes?.unit_of_measurement === "%" && known(s.state) && +s.state <= low && !skip(e))
+      add("battery", e, `${name.replace(/\s*battery( level)?$/i, "")} battery`, `${Math.round(+s.state)} %`, { order: +s.state });
+    else if (e.startsWith("camera.") && s.state === "unavailable" && !r?.entity_category && !skip(e) && !found.excluded(e))
+      add("camera", e, `${name} camera`.replace(/camera camera/i, "camera"), "offline", { since: Date.parse(s.last_changed) / 1e3 || null, order: 200 });
+  }
+  return out.sort((a, b) => a.order - b.order);
+}
+
+// src/say.js
+var ORDER = ["unlocked", "open", "running", "lit", "tv", "speaker", "heating", "cooling", "cleaning", "returning"];
+var STATE = { unlocked: ["unlocked", "locked"], open: ["open", "closed"], lit: ["on", "off"], tv: ["on", "off"], speaker: ["playing", "off"], running: ["running", "off"] };
+var VERB = { lock: "Lock", close: "Close", off: "Turn off", pause: "Pause", stop: "Stop", dock: "Send home" };
+var SHORT = { unlocked: "lock up", open: "close up", lit: "lights off", tv: "TV off", speaker: "music off", running: "water off" };
+var DANGER = { moisture: "Water", smoke: "Smoke", gas: "Gas", carbon_monoxide: "Carbon monoxide" };
+var RANK = { carbon_monoxide: 0, smoke: 1, gas: 2, moisture: 3 };
+var worst = (a, b) => (RANK[a.group] ?? 4) - (RANK[b.group] ?? 4) || (a.since || 0) - (b.since || 0);
+var heads = (list2) => list2.filter((f, i) => list2.findIndex((g2) => g2.group === f.group) === i).slice(0, 2);
+var cap = (s) => s.slice(0, 1).toUpperCase() + s.slice(1);
+var text = (parts) => parts.map((p) => typeof p === "string" ? p : p.t).join("");
+function capParts(parts) {
+  const out = parts.slice();
+  if (!out.length) return out;
+  out[0] = typeof out[0] === "string" ? cap(out[0]) : { ...out[0], t: cap(out[0].t) };
+  return out;
+}
+function and(list2, last2 = " and ") {
+  const out = [];
+  list2.forEach((p, i) => {
+    if (i) out.push(i === list2.length - 1 ? last2 : ", ");
+    out.push(...p);
+  });
+  return out;
+}
+var joined = (list2, by) => list2.flatMap((p, i) => i ? [by, ...p] : p);
+var words2 = (list2) => list2.length < 2 ? list2.join("") : list2.slice(0, -1).join(", ") + " and " + list2[list2.length - 1];
+function named(u, m, l = u.label || u.name) {
+  return /^the /.test(l) ? ["the ", { t: l.slice(4), k: u.key, m }] : [{ t: l, k: u.key, m }];
+}
+var room = (u) => named(u, false, u.place);
+var unheard = (f, when2) => [...named(f.u, false, `${f.u.label || f.u.name}${f.u.kind === "bad" ? " sensor" : ""}`), ` has not answered ${when2}.`];
+var several = (u) => u.kind === "light" && /lights$/.test(u.label || "");
+var whenAt = (t, T, tz, o) => {
+  const s = since(t, T, tz, o);
+  return / ago$/.test(s) ? s : /^yesterday /.test(s) ? s.replace(" ", " at ") : /^\d/.test(s) ? `at ${s}` : `on ${s}`;
+};
+function last(fs, m) {
+  const f = fs[0], state = f.how || f.group, lock = f.how === "jammed" && !/(?:lock|deadbolt)$/.test(f.u.label || "") ? " lock" : "";
+  if (fs.length === 1) return [...named(f.u, m), `${lock} was ${state} when it stopped answering ${f.when}`];
+  return [...and(fs.map((x) => named(x.u, m))), ` were ${state} when they stopped answering`];
+}
+function lasting(group, fs, m, short2) {
+  const f = fs[0];
+  if (fs.length !== 1 || !(f.lasted >= 60) || f.held !== void 0) return null;
+  const many = f.u.kind === "lights" || several(f.u), be = short2 ? "" : many ? " have been" : " has been", long = ` for ${f.atLeast ? "more than " : ""}${span(f.lasted)}`, X = (t) => ({ t, k: f.u.key, m });
+  if (group === "unlocked" && f.how === "jammed") return [...named(f.u, m), `${/(?:lock|deadbolt)$/.test(f.u.label || "") ? "" : " lock"}${be} jammed${long}`];
+  if (f.how === "not locked") return [...named(f.u, m), `${short2 ? "" : " has"} not${short2 ? "" : " been"} locked${long}`];
+  if (group === "unlocked" || group === "open") return [...named(f.u, m), `${be} ${group}${long}`];
+  if (group === "lit") return [...named(f.u, m), `${be} on${long}`];
+  if (group === "tv") return f.u.place ? ["the ", X("TV"), `${be} on in ${f.u.place}${long}`] : [X(f.u.name), `${be} on${long}`];
+  if (group === "speaker") return f.u.place ? [X("music"), `${be} playing in ${f.u.place}${long}`] : [X(f.u.name), `${be} playing${long}`];
+  if (group === "running") return [X(f.u.name), `${be} running${long}`];
+  return null;
+}
+function clause(w, group, fs, m) {
+  const n = fs.length, be = n === 1 ? "is" : "are", still = m && fs.some((f) => f.lasted >= 1800) ? " still" : "";
+  const X = (t, f) => ({ t, k: f ? f.u.key : `group:${group}`, m });
+  const places = [...new Set(fs.map((f) => f.u.place).filter(Boolean))];
+  if (group === "unlocked" || group === "open") {
+    if (group === "unlocked" && n === 1 && fs[0].how === "jammed") return [...named(fs[0].u, m), `${/(?:lock|deadbolt)$/.test(fs[0].u.label || "") ? "" : " lock"} is${still} jammed`];
+    const state = group === "open" ? "open" : fs.some((f) => f.how) ? "not locked" : "unlocked";
+    if (n > 3) {
+      const kind = (f) => f.u.cls === "window" ? "window" : f.u.cls === "gate" ? "gate" : "door", count = (k, one) => k === 1 ? `a ${one}` : `${k} ${one}s`;
+      const tally = ["door", "window", "gate"].map((one) => [one, fs.filter((f) => kind(f) === one).length]).filter(([, k]) => k).sort((a, b) => b[1] - a[1]);
+      return [X(tally.length === 1 ? `${n} ${tally[0][0]}s` : words2(tally.map(([one, k]) => count(k, one)))), ` are${still} ${state}`];
+    }
+    const usual2 = !m && fs.every((f) => f.asUsual) ? ", as usual at this hour" : "";
+    return [...and(fs.map((f) => named(f.u, m))), ` ${be}${still} ${state}${usual2}`];
+  }
+  if (group === "lit") {
+    if (n > 2) {
+      const where = fs.every((f) => f.u.kind === "lights") ? `${n} rooms` : `${n} places`;
+      const why = fs.every((f) => f.why === "rare") ? " where they usually are not" : fs.every((f) => f.why === "long") ? " longer than usual" : "";
+      return [X("lights"), ` are${why ? "" : still} on in ${where}${why}`];
+    }
+    return [...and(fs.map((f) => named(f.u, m))), ` ${n === 1 && fs[0].u.kind === "light" && !several(fs[0].u) ? "is" : "are"}${still} on`];
+  }
+  if (group === "tv") {
+    if (n === 1) return fs[0].u.place ? ["the ", X("TV", fs[0]), ` is${still} on in ${fs[0].u.place}`] : [X(fs[0].u.name, fs[0]), ` is${still} on`];
+    return places.length === n ? [X("TVs"), ` are on in ${words2(places)}`] : [X(`${n} TVs`), " are on"];
+  }
+  if (group === "speaker") {
+    const rooms = new Set(fs.map((f) => f.u.area || f.u.key)).size;
+    if (places.length === rooms && rooms <= 2) return [X("music", n === 1 ? fs[0] : null), ` is${still} playing in ${words2(places)}`];
+    if (n === 1) return [X(fs[0].u.name, fs[0]), ` is${still} playing`];
+    return [X("music"), ` is playing in ${rooms} rooms`];
+  }
+  if (group === "heating" || group === "cooling") {
+    const verb = group === "heating" ? "warming" : "cooling", all = w.units.filter((u) => u.kind === "climate" && !u.quiet).length;
+    if (all === 1 || !places.length) return ["the house is ", { ...X(`${verb} to ${fs[0].target}\xB0`, fs[0]), p: fs[0].progress }];
+    return [X(`the ${group}`, n === 1 ? fs[0] : null), ` is on in ${words2(places)}`];
+  }
+  if (group === "cleaning") {
+    if (n > 1) return [X(`${n} robots`), " are cleaning"];
+    const one = w.units.filter((u) => u.kind === "vacuum").length === 1, p = fs[0].progress;
+    if (p) return [...one ? ["the "] : [], { ...X(`${one ? "robot" : fs[0].u.name} is ${Math.round(p * 100)} % done`, fs[0]), p }];
+    return one ? ["the ", X("robot", fs[0]), " is cleaning"] : [X(fs[0].u.name, fs[0]), " is cleaning"];
+  }
+  if (group === "returning") {
+    if (n > 1) return [X(`${n} robots`), " are heading back"];
+    return w.units.filter((u) => u.kind === "vacuum").length === 1 ? ["the ", X("robot", fs[0]), " is heading back"] : [X(fs[0].u.name, fs[0]), " is heading back"];
+  }
+  if (group === "running") return [...and(fs.slice(0, 2).map((f) => [X(f.u.name, f)])), ` ${be}${still} running`];
+  return [];
+}
+function clauses(w, fs, m) {
+  const by = /* @__PURE__ */ new Map(), sort = (f) => f.held === void 0 ? f.group : `was ${f.how || f.group}`;
+  for (const f of fs.slice().sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group) || (a.since || 0) - (b.since || 0))) {
+    if (!by.has(sort(f))) by.set(sort(f), []);
+    by.get(sort(f)).push(f);
+  }
+  return [...by.values()].map((l) => ({ group: l[0].group, facts: l, parts: l[0].held === void 0 ? clause(w, l[0].group, l, m) : last(l, m) })).filter((c) => c.parts.length);
+}
+function reason(w, T, f, many, inside2) {
+  const st = STATE[f.group] || ["on", "off"], h = local(T, w.tz).h, nights = h >= 18 || h < 6 ? "nights" : "days", it = f.u.kind === "lights" || several(f.u) ? "they were" : "it was";
+  const first = f.held !== void 0 ? `${f.how || st[0]} when it stopped answering ${f.when}` : `${f.how || st[0]} ${f.atLeast ? "for more than" : "for"} ${span(f.lasted)}`;
+  const d = f.usual || (f.why === "night" ? daysLike(w, f.u, T) : null);
+  let ev = "";
+  if (f.why === "away") ev = inside2 ? "someone is inside" : "nobody is home";
+  else if (f.why === "night") ev = d && d.days >= 3 ? d.on * 2 <= d.days ? `at this hour ${it} ${st[1]} on ${d.days - d.on} of the last ${d.days} nights` : `as on ${d.on} of the last ${d.days} nights` : "it is night";
+  else if (f.why === "rare" && d) ev = `at this hour ${it} ${st[1]} on ${d.days - d.on} of the last ${d.days} ${nights}`;
+  else if (f.why === "long") ev = `usually ${st[0]} for under ${span(f.run)}` + (f.seen >= 1200 ? `, and nobody was seen there for ${span(f.seen)}` : "");
+  const lead = many ? `${cap((f.u.label || f.u.name).replace(/^the /, ""))}: ${first}` : cap(first);
+  return `${lead}${ev ? `; ${ev}` : ""}.`;
+}
+function because(w, T, told2) {
+  const h = local(T, w.tz).h, nights = h >= 18 || h < 6 ? "nights" : "days", ev = [];
+  for (const f of told2) {
+    const st = STATE[f.group] || ["on", "off"], d = f.usual || (f.why === "night" ? daysLike(w, f.u, T) : null);
+    if (f.why === "long") ev.push({ f, text: `usually ${st[0]} for under ${span(f.run)}${f.seen >= 1200 ? `, and nobody seen there for ${span(f.seen)}` : ""}` });
+    else if (f.why === "rare" && d || f.why === "night" && d?.days >= 3) {
+      const as = d.on * 2 <= d.days;
+      ev.push({ f, word: as ? st[1] : st[0], k: as ? d.days - d.on : d.on, n: d.days });
+    }
+  }
+  if (!ev.length) return "";
+  const [a, b] = ev, on = (e) => `${e.k} of the last ${e.n} ${nights}`;
+  if (told2.length === 2 && ev.length === 2 && a.n && a.n === b.n) {
+    if (a.k === b.k) return `${cap(a.word === b.word ? a.word : `${a.word} and ${b.word}`)} at this hour on ${on(a)}.`;
+    return `At this hour ${a.word} on ${a.k} and ${b.word} on ${on(b)}.`;
+  }
+  const line = a.n ? `${a.word} at this hour on ${on(a)}` : a.text;
+  return `${told2.length > 1 ? `${cap((a.f.u.label || a.f.u.name).replace(/^the /, ""))}: ${line}` : cap(line)}.`;
+}
+function button(fix) {
+  if (!fix.length) return null;
+  let label2;
+  const water = fix.find((f) => f.fix[0] === "shut");
+  if (water) return { label: "Shut off the water", count: 1, does: "Closes the main water valve.", calls: [{ how: "shut", key: water.u.key, entity: water.fix[1], ask: false, name: "the water" }] };
+  if (fix.length === 1) {
+    const f = fix[0];
+    label2 = `${VERB[f.fix[0]]} ${f.group === "tv" ? "the TV" : f.group === "speaker" ? "the music" : f.u.label || f.u.name}`;
+  } else label2 = cap([...new Set(fix.map((f) => SHORT[f.group] || "put right"))].join(", "));
+  const once = fix.filter((f, i) => fix.findIndex((g2) => g2.fix[1] === f.fix[1]) === i);
+  return { label: label2, count: once.length, calls: once.map((f) => ({ how: f.fix[0], key: f.u.key, entity: f.fix[1], ask: f.fix[0] === "lock" || f.fix[0] === "close", name: f.u.label || f.u.name })) };
+}
+function checked(w, T, x, going, past2) {
+  const grace = w.dark() ? 0 : void 0;
+  const at2 = (pred) => w.units.filter(pred).map((u) => {
+    const a = w.active(u, T), s = a.on !== null ? w.silence(u, T, grace) : 0;
+    return { u, a: s ? { ...a, on: null, since: T - s } : a };
+  });
+  const stuck = new Set(x.facts.filter((f) => f.how).map((f) => f.u.key));
+  const tell = (list2, fine, one2, many2) => {
+    if (!list2.length) return null;
+    const blind2 = list2.filter((i) => i.a.on === null && i.a.since !== null && !i.u.quiet), on = list2.filter((i) => i.a.on === true), seen2 = list2.filter((i) => i.a.on !== null);
+    if (!seen2.length && !blind2.length) return null;
+    const n2 = seen2.length - on.length, bits = [], bare4 = (i) => (i.u.label || i.u.name).replace(/^the /, "");
+    if (seen2.length) bits.push([on.length ? `${n2} of ${seen2.length} ${seen2.length === 1 ? one2 : many2} ${fine}` : seen2.length === 1 ? `${fine === "quiet" ? `${(DANGER[seen2[0].u.cls] || "").toLowerCase()} alarm`.trim() : bare4(seen2[0])} ${fine}` : `${seen2.length} ${many2} ${fine}`]);
+    if (on.length) bits.push([`${words2(on.slice(0, 3).map(bare4))} ${fine === "dry" ? "wet" : fine === "locked" ? on.some((i) => stuck.has(i.u.key)) ? "not locked" : "unlocked" : fine === "quiet" ? "sounding" : "open"}`]);
+    if (blind2.length) bits.push([...and(blind2.slice(0, 3).map((i) => [{ t: bare4(i), k: i.u.key }])), " not answering"]);
+    const parts = joined(bits, ", ");
+    return { ok: !on.length && !blind2.length, blind: blind2.length > 0, on: on.length, parts, text: text(parts), all: seen2.length > 0 && !on.length && !blind2.length };
+  };
+  const shut = at2((u) => u.kind === "door"), wins = shut.filter((i) => i.u.cls === "window").length;
+  const [one, many] = !wins ? ["door", "doors"] : wins === shut.length ? ["window", "windows"] : ["door or window", "doors and windows"];
+  const locks = tell(at2((u) => u.kind === "lock"), "locked", "door", "doors"), doors = tell(shut, "closed", one, many);
+  const leaks = tell(at2((u) => u.kind === "bad" && u.cls === "moisture"), "dry", "leak sensor", "leak sensors");
+  const smoke = tell(at2((u) => u.kind === "bad" && ALARM.has(u.cls) && u.cls !== "moisture"), "quiet", "alarm", "alarms");
+  const rows = [], join = (...p) => {
+    const parts = joined(p.filter(Boolean).map((r) => r.parts), " \xB7 ");
+    return { parts, text: text(parts) };
+  };
+  const loose = x.facts.filter((f) => f.tier === "loose");
+  const usualOpen = /* @__PURE__ */ new Set([...x.passing, ...x.facts.filter((f) => f.tier === "going" && (f.group === "unlocked" || f.group === "open")).map((f) => f.u.key)]);
+  if (locks || doors) rows.push({ name: "Secure", ok: [locks, doors].every((r) => !r || r.ok || !r.blind && at2((u) => u.kind === "lock" || u.kind === "door").filter((i) => i.a.on).every((i) => usualOpen.has(i.u.key))), blind: !!(locks?.blind || doors?.blind), ...join(locks, doors) });
+  if (leaks || smoke) rows.push({ name: "Safe", ok: [leaks, smoke].every((r) => !r || r.ok), blind: !!(leaks?.blind || smoke?.blind), ...join(leaks, smoke) });
+  const warm = w.units.filter((u) => u.kind === "climate").map((u) => ({ ...w.climateAt(u, T), key: u.key })).filter((r) => known(r.current) && Number.isFinite(+r.current)).sort((a, b) => a.current - b.current);
+  const work = going.find((g2) => g2.group === "heating" || g2.group === "cooling"), own = work && warm.find((r) => r.key === work.u.key), heat = own || warm[warm.length - 1 >> 1];
+  if (heat) rows.push({ name: "Inside", ok: true, key: heat.key, text: `${w.deg(heat.current)}\xB0${own ? ` and ${work.group === "heating" ? "warming" : "cooling"} to ${work.target}\xB0` : ""}` });
+  const set = x.aside.filter((f) => f.tier !== "alarm").map((f) => ({ key: f.u.key, text: `${(f.u.label || f.u.name).replace(/^the /, "")} ${f.aside === "hush" ? f.u.kind === "lights" ? "left as they are for now" : "left as it is for now" : f.u.kind === "lights" ? "are normal here at this hour" : "is normal here at this hour"}` }));
+  const days = Math.floor((w.now - w.since) / 86400 + 0.05), learning = days < ENOUGH;
+  rows.push({ name: "In order", ok: !loose.length, text: loose.length ? `${loose.length} ${loose.length === 1 ? "thing" : "things"} out of the ordinary` : !past2 ? "nothing left open or on that should not be" : learning ? `nothing left open or on that should not be; what is usual here is still being learned (${Math.max(0, days)} of ${ENOUGH} days)` : [...x.lit, ...going.filter((f) => f.group === "tv" || f.group === "speaker").map((f) => f.u)].some((u) => rare(daysLike(w, u, T))) ? "nothing that needs you" : "nothing on that is usually off", more: set });
+  const watch = at2((u) => u.kind === "lock" || u.kind === "door" || u.kind === "bad" && ALARM.has(u.cls)).filter((i) => i.a.on !== null || i.a.since !== null && !i.u.quiet), blind = watch.filter((i) => i.a.on === null);
+  const sort = (i) => i.u.kind === "bad" ? "safety" : i.u.cls === "window" ? "window" : "door", sorts = ["door", "window", "safety"].filter((k) => watch.some((i) => sort(i) === k));
+  const n = watch.length, kinds = `${words2(sorts)} ${n === 1 ? "sensor" : "sensors"}`;
+  if (n) rows.push({ name: "Seen", ok: !blind.length, blind: blind.length > 0, text: blind.length ? `${n - blind.length} of ${n} ${kinds} connected` : n === 1 ? `the one ${kinds} is connected` : `${n === 2 ? "both" : `all ${n}`} ${kinds} connected` });
+  const sum = [];
+  if (x.lit.length) sum.push(`${x.lit.length} ${x.lit.length === 1 ? "room" : "rooms"} lit`);
+  for (const c of clauses(w, going.filter((f) => ["tv", "speaker", "heating", "cooling", "cleaning", "returning"].includes(f.group)), false)) sum.push(text(c.parts).replace(/^the house is (warming|cooling) to .*$/, (m, v) => `the ${v === "warming" ? "heating" : "cooling"} on`).replace(/ is(?: still)? (on|playing)/, " $1").replace(/ are (on|playing)/, " $1"));
+  const all = [...x.lit, ...going.filter((f) => f.group === "tv" || f.group === "speaker").map((f) => f.u)].every((u) => common(daysLike(w, u, T)));
+  const usual2 = sum.length ? `${cap(sum.join(", "))}${loose.length || !all ? "." : ": as usual at this hour."}` : "";
+  const proof = [locks?.all && "Locked", doors?.all && "Closed", leaks?.all && "Dry", smoke?.all && "No smoke"].filter(Boolean);
+  return { rows, usual: usual2, proof, blind, heat: heat && { ...heat, to: own ? work.target : void 0 }, none: !w.units.some((u) => u.kind !== "person" && w.active(u, T).on !== null) };
+}
+function people(w, T, x, h12) {
+  const n = x.people.length, is = (l) => l.length === 1 ? "is" : "are";
+  const home = x.home.map((u) => u.name), out = x.out.map((u) => u.name), unsure = x.unsure.map((u) => u.name);
+  if (!n) return "";
+  if (!out.length && !unsure.length) return n > 1 ? "Everyone\u2019s home." : `${home[0]} is home.`;
+  if (x.away) {
+    const ago2 = T - x.sinceAway, days = Math.round((midnight(T, w.tz) - midnight(x.sinceAway, w.tz)) / 86400);
+    if (x.awayOpen) return ago2 >= 86400 ? `Nobody\u2019s been home for more than ${span(Math.floor(ago2 / 86400) * 86400)}.` : "Nobody\u2019s home.";
+    if (days >= 7) return `Nobody\u2019s been home for ${span(Math.floor(ago2 / 86400) * 86400)}.`;
+    return `Nobody\u2019s been home since ${days <= 0 ? clock(x.sinceAway, w.tz, { h12, ampm: false }) : since(x.sinceAway, T, w.tz, { h12 })}.`;
+  }
+  if (!home.length && !out.length) return "Who is home cannot be told.";
+  const told2 = [home.length && `${words2(home)} ${is(home)} home`, out.length && `${words2(out)} ${is(out)} out`].filter(Boolean).join(", ");
+  return `${told2}${unsure.length ? `; where ${words2(unsure)} ${is(unsure)} cannot be told` : ""}.`;
+}
+function whereabouts(w, T, x, h12) {
+  const n = x.people.length, home = x.home.map((u) => u.name), out = x.out.map((u) => u.name);
+  if (!n || x.unsure.length) return "";
+  if (!out.length) return n > 1 ? "Everyone home" : `${home[0]} home`;
+  if (x.away) {
+    const days = Math.round((midnight(T, w.tz) - midnight(x.sinceAway, w.tz)) / 86400);
+    return x.awayOpen ? "Nobody home" : days <= 0 ? `Out since ${clock(x.sinceAway, w.tz, { h12, ampm: false })}` : days === 1 ? "Out since yesterday" : days < 7 ? `Out since ${local(x.sinceAway, w.tz).weekday}` : `Out for ${days} days`;
+  }
+  return out.length === 1 ? `${out[0]} out` : home.length === 1 ? `${home[0]} home` : `${home.length} of ${n} home`;
+}
+function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone = false, inside: inside2 = false, doubt = "", past: past2 = true } = {}) {
+  const x = facts(w, T, { live, teach }), tier = (t) => x.facts.filter((f) => f.tier === t);
+  const alarm = tier("alarm").sort(worst), loose = tier("loose"), going = tier("going"), small = tier("small");
+  const l = local(T, w.tz), h12 = w.opts.h24 !== true;
+  const who = people(w, T, x, h12);
+  for (const f of going) if (f.group === "cleaning" || f.group === "heating" || f.group === "cooling") f.progress = w.progress(f.u, T);
+  for (const f of x.facts) if (f.held !== void 0) f.when = whenAt(f.held, T, w.tz, { h12 });
+  const mute = (a) => a.held === void 0 ? "" : `The sensor has not answered ${silentFor(a.held, T, w.tz, { h12 })}.`;
+  const silent = small.filter((f) => f.group === "silent");
+  const parcel = w.opts.package?.entity ? w.stateAt(w.opts.package.entity, T) : null, pack = parcel?.[0] === "on" ? { ...w.opts.package, since: parcel[1] } : null;
+  const look2 = checked(w, T, x, going, past2);
+  let tone, hero, title = null, why = "";
+  const where = (a) => a.u.place && a.u.label === a.u.place ? ` in ${a.u.place}` : ` at ${a.u.label || a.u.name}`;
+  const quieted = x.aside.filter((f) => f.tier === "alarm").sort(worst);
+  const danger = (a, i) => `${i ? (DANGER[a.group] || "danger").toLowerCase() : DANGER[a.group] || "Danger"}${where(a)}`;
+  const named2 = heads(alarm.length ? alarm : quieted);
+  if (alarm.length) {
+    tone = "alarm";
+    const rest = alarm.length - named2.length;
+    hero = [named2.map(danger).join(rest ? ", " : ", and "), rest ? `, and ${rest} more.` : "."];
+  } else if (quieted.length) {
+    tone = "note";
+    const a = quieted[0], rest = quieted.length - named2.length;
+    hero = [`${named2.map(danger).join(" and ")}, `, { t: "silenced", k: a.u.key, m: true }, rest ? `, and ${rest} more.` : "."];
+    why = a.until ? `Silenced until ${clock(a.until, w.tz, { h12 })}. ${mute(a) || "The sensor still reports it."}` : `Marked as handled. ${mute(a) || "This stays here until the sensor is clear again."}`;
+  } else if (loose.length) {
+    tone = "note";
+    const cl = clauses(w, loose, true), shown = cl.slice(0, 2), more = cl.slice(2).reduce((s, c) => s + c.facts.length, 0);
+    const end = [...more ? [", and ", { t: `${more} more`, k: "group:more", m: true }] : [], x.away && inside2 ? ", and someone is inside." : x.away && !alone ? ", and nobody\u2019s home." : "."];
+    hero = capParts([...and(shown.map((c) => c.parts), ", and "), ...end]);
+    const timed = [];
+    let short2 = false;
+    for (const c of shown) {
+      const p = lasting(c.group, c.facts, true, short2);
+      timed.push(p || c.parts);
+      short2 = !!p;
+    }
+    title = capParts([...and(timed, ", and "), ...end]);
+    why = because(w, T, shown.flatMap((c) => c.facts));
+  } else {
+    tone = "calm";
+    hero = [look2.none ? w.units.some((u) => u.kind !== "person") ? "Nothing here answers." : "Nothing to watch here yet." : look2.blind.length || doubt ? "All seems well." : "All is well."];
+  }
+  const body = [], on = clauses(w, going.filter((f) => f.group !== "heating" && f.group !== "cooling"), false).slice(0, 3);
+  const busy = on.length ? [...capParts(and(on.map((c) => c.parts), ", and ")), "."] : [];
+  if (alarm.length) {
+    const a = alarm[0];
+    body.push(`Detected ${a.open ? "some time ago" : a.atLeast ? `more than ${span(a.lasted)} ago` : ago(a.lasted)}.`);
+    if (mute(a)) body.push(` ${mute(a)}`);
+    if (loose.length) body.push(" Also, ", ...and(clauses(w, loose, false).slice(0, 2).map((c) => c.parts), ", and "), ".");
+  } else {
+    if (x.unsure.length && who) body.push(who);
+    if (quieted.length && loose.length) body.push(body.length ? " " : "", "Also, ", ...and(clauses(w, loose, false).slice(0, 2).map((c) => c.parts), ", and "), ".");
+    const run2 = clauses(w, going, false).slice(0, 3);
+    if (alone) body.push(...busy);
+    else if (run2.length) body.push(body.length ? " " : "", ...capParts(and(run2.map((c) => c.parts), ", and ")), ".");
+    if (pack && !alone) body.push(body.length ? " " : "", "A ", { t: "package", k: "package" }, ` has been ${pack.where || "at the door"} since ${since(pack.since, T, w.tz, { h12, ampm: false })}.`);
+    if (tone === "calm" && !look2.none && !alone) {
+      const bits = [], n = x.lit.length, at2 = [...new Set(x.lit.map((u) => u.place).filter(Boolean))];
+      if (n) bits.push(n < 3 && at2.length === n ? ["lights are on in ", ...and(x.lit.map(room))] : ["lights are on in ", { t: x.lit.every((u) => u.kind === "lights") ? `${n} ${n === 1 ? "room" : "rooms"}` : `${n} ${n === 1 ? "place" : "places"}`, k: "lit" }]);
+      if (look2.heat && !going.some((f) => f.group === "heating" || f.group === "cooling")) bits.push([bits.length ? "it\u2019s " : "It\u2019s ", { t: `${w.deg(look2.heat.current)}\xB0`, k: look2.heat.key }, " inside"]);
+      if (bits.length) body.push(body.length ? " " : "", ...capParts(and(bits, ", and ")), ".");
+    }
+    for (const f of silent.slice(0, 2)) body.push(body.length ? " " : "", ...capParts(unheard(f, silentFor(f.since, T, w.tz, { h12 }))));
+    if (silent.length > 2) body.push(` So have ${silent.length - 2} more.`);
+  }
+  const fix = alarm.length ? named2.filter((f) => f.fix) : [...named2.filter((f) => f.fix), ...loose.filter((f) => f.fix)];
+  const go = button(fix), does0 = go?.does || ((alarm.length ? alarm : quieted).some((f) => f.shut) ? "The main water valve is closed." : "");
+  let does = does0;
+  const unfixable = loose.filter((f) => !f.fix);
+  if (tone === "note" && unfixable.length && loose.length && !go?.does) does = unfixable.length === loose.length ? loose.length === 1 ? "This one needs a hand: the house cannot do it." : "These need a hand: the house cannot do them." : `${cap(words2(unfixable.slice(0, 2).map((f) => f.u.label || f.u.name)))} ${unfixable.length === 1 ? "needs" : "need"} a hand.`;
+  const later = [...small.filter((f) => f.group === "look").map((f) => [`${f.u.name.toLowerCase()} needs a look`]), ...upkeep2.map((i) => [{ t: i.name, k: i.entity }, ` ${i.what}${i.since ? ` since ${since(i.since, T, w.tz, { h12 })}` : ""}`])];
+  const wait = [...joined(later.slice(0, 3), " \xB7 "), ...later.length > 3 ? [` \xB7 ${later.length - 3} more`] : []];
+  return {
+    t: T,
+    tone,
+    blind: look2.blind.length > 0 || !!doubt,
+    hero,
+    title: title || hero,
+    why,
+    body,
+    busy,
+    go,
+    does,
+    package: pack,
+    who: whereabouts(w, T, x, h12),
+    people: who,
+    stamp: tone === "alarm" ? `Right now \xB7 ${clock(T, w.tz, { h12, ampm: false })}` : `${l.weekday} \xB7 ${clock(T, w.tz, { h12, ampm: false })}`,
+    look: look2,
+    proof: tone === "calm" && doubt !== "starting" ? look2.proof : [],
+    unseen: tone === "calm" ? upkeep2.filter((i) => i.kind === "camera").map((i) => i.text) : [],
+    checked: look2.rows,
+    facts: x.facts,
+    lit: x.lit,
+    guarded: x.guarded,
+    usual: look2.usual,
+    later: text(wait),
+    wait,
+    upkeep: upkeep2,
+    loose: loose.map((f) => ({ key: f.u.key, name: f.u.label || f.u.name, group: f.group, why: f.why, since: f.since, lasted: f.lasted, atLeast: !!f.atLeast, held: f.held, fix: f.fix, reason: reason(w, T, f, false, inside2), usual: f.usual || daysLike(w, f.u, T) })),
+    alarm: alarm.map((f) => ({ key: f.u.key, name: f.u.label || f.u.name, group: f.group, since: f.since, held: f.held })),
+    aside: x.aside.map((f) => ({ key: f.u.key, name: f.u.label || f.u.name, how: f.aside, alarm: f.tier === "alarm", group: f.group, until: f.until || 0, since: f.since })),
+    away: x.away,
+    night: x.night,
+    home: x.home.map((u) => u.key).join(","),
+    key: `${tone}|${text(hero)}`
+  };
+}
+
+// src/trip.js
+var LEFT = 300;
+var WORTH = 900;
+var TOLD = 3600;
+var LONGEST = 12 * 3600;
+var GOING = 120;
+var COMING = 300;
+var SAME = 300;
+var PARCEL = 600;
+var STILL = 900;
+var SETTLE = 300;
+var AGAIN = 3600;
+var ENTER = 600;
+var LAG = 60;
+var SEEN2 = 300;
+var LED = 1800;
+var BLIP = 60;
+var ECHO = 300;
+var FLAP = /(?:^| )(?:flap|(?:cat|dog|pet)s? door)(?: |$)/;
+var INNER = /(?:^| )(?:bed ?room|bath ?room|toilet|wc|shower|nursery|pantry)(?: door)?$/;
+var way = (u) => u.kind === "lock" || u.kind === "door" && u.cls !== "window" && !FLAP.test(u.label || u.name) && !(u.plain && INNER.test(norm(u.label || u.name)));
+var EMPTY = 3 * 3600;
+function away(w, now) {
+  const people2 = w.units.filter((u) => u.kind === "person");
+  if (!people2.length) return null;
+  const read = w.since < w.now;
+  const of = (b, out) => {
+    const last2 = people2.map((u) => w.active(u, b.from)).reduce((x, y) => y.since > x.since ? y : x), open = b.from <= w.start + 1 || last2.open;
+    const to = out ? now : b.to, from = open && read ? Math.min(to, Math.max(b.from, w.start, w.since)) : b.from;
+    return { from, to, out, open, least: open && read, far: open && read && from <= w.start + 1 };
+  };
+  return { people: people2, bands: homeBand(w, w.start, now), of };
+}
+function trip(w, now, tells = () => true) {
+  const all = away(w, now), bands = all?.bands || [], last2 = bands[bands.length - 1];
+  if (!last2) return null;
+  const { people: people2, of } = all;
+  if (last2.out && now - last2.from >= LEFT) return of(last2, true);
+  if (!last2.out && !people2.some((u) => w.active(u, now).on === true)) return null;
+  for (let i = bands.length - (last2.out ? 3 : 2); i >= 0 && now - bands[i].to < LONGEST; i -= 2) {
+    if (bands[i].to - bands[i].from < WORTH) continue;
+    const was = of(bands[i], false);
+    if (now - was.to < (was.far ? LONGEST : Math.min(LONGEST, Math.max(TOLD, (was.to - was.from) / 24))) && tells(was)) return was;
+  }
+  return null;
+}
+function tales(w, now) {
+  const out = [];
+  trip(w, now, (t) => {
+    out.push(t);
+    return false;
+  });
+  return out;
+}
+function trips(w, from, now) {
+  const all = away(w, now), l = all?.bands || [];
+  return l.filter((b, i) => b.out && b.to > from && (i < l.length - 1 || now - b.from >= LEFT)).map((b) => all.of(b, b === l[l.length - 1]));
+}
+var NOBODY = /^(?:no ?(?:one|body)|nothing|no person|empty)\b/i;
+var list = (v) => Array.isArray(v) ? v : typeof v === "string" ? [v] : [];
+var str = (v) => typeof v === "string" ? v.trim() : "";
+function noted(entries, wrong = false) {
+  const out = [];
+  for (const e of list(entries)) {
+    if (!e || typeof e !== "object" || !Number.isFinite(e.t)) continue;
+    const k = list(e.k), kind = k.includes("ring") ? "ring" : k.includes("person") ? "seen" : k.includes("open") || k.includes("unlock") ? "door" : null;
+    if (!kind) continue;
+    const c = str(e.c), no = NOBODY.test(c), file = (n) => /^[\w.,-]+$/.test(str(n)), pics = [], which = { cam: str(e.s), file: file(e.d) && file(e.b) ? `${e.d}/${e.b}` : "" };
+    if (no && kind === "seen") {
+      if (wrong) out.push({ t: e.t, kind, no, ...which });
+      continue;
+    }
+    if (str(e.picture)) pics.push(str(e.picture));
+    if (file(e.look)) pics.push(`/media/local/bestnest/.looks/${e.look}.webp`);
+    if (file(e.d) && file(e.b)) pics.push(...e.m ? [`/media/local/bestnest/${e.d}/${e.b}.webp`] : [], `/media/local/bestnest/${e.d}/${e.b}.jpg`);
+    const path2 = str(e.path) || (str(e.s) && "look" in e ? `/best-nest?camera=${encodeURIComponent(e.s)}${file(e.d) && file(e.b) ? `&day=${e.d}&event=${encodeURIComponent(e.b)}` : ""}` : "");
+    out.push({ t: e.t, kind, place: str(e.n), words: no ? "" : c, pics, path: path2, entity: str(e.entity_id), ...which });
+  }
+  return out;
+}
+var at = (place) => `${/(?:stairs|stairway|staircase|landing|bridge)$/.test(place) ? "on" : "in"} ${place}`;
+var stretches = (l) => l.slice().sort((a, b) => a.t - b.t).reduce((out, h) => {
+  const last2 = out[out.length - 1];
+  if (last2 && h.t - last2.end < STILL) {
+    last2.end = Math.max(last2.end, h.end);
+    if (!last2.places.includes(h.place)) last2.places.push(h.place);
+  } else out.push({ t: h.t, end: h.end, places: [h.place] });
+  return out;
+}, []);
+function comings(doors, hits, till) {
+  const out = [], end = (h) => h.on ? till : Math.min(till, h.end);
+  let cur = null, i = 0;
+  const grow = () => {
+    for (; i < hits.length && hits[i].t - cur.end < STILL; i++) {
+      cur.hits.push(hits[i]);
+      cur.end = Math.max(cur.end, end(hits[i]));
+    }
+  };
+  for (const d of doors) {
+    if (cur && d.t - cur.end < STILL) {
+      cur.doors.push(d);
+      cur.end = Math.max(cur.end, d.t);
+      grow();
+      continue;
+    }
+    while (i < hits.length && hits[i].t < d.t - LAG) i++;
+    let j = i;
+    while (j < hits.length && hits[j].t < d.t) j++;
+    if (j === hits.length || hits[j].t - d.t > ENTER) continue;
+    out.push(cur = { t: d.t, end: d.t, doors: [d], hits: [] });
+    grow();
+  }
+  return out;
+}
+var and2 = (l) => l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}`;
+function movement(w, tr) {
+  const from = tr.from + SETTLE, to = tr.out ? tr.to : tr.to - COMING, robots = w.units.filter((u) => u.kind === "vacuum").map((u) => w.line(u));
+  const robot = (t) => robots.some((l) => l.some(([a, on], i) => {
+    const n = l[i + 1];
+    return on && t >= a - 60 && t < (!n ? Infinity : n[1] === null ? n[0] + GRACE : n[0]) + SETTLE;
+  }));
+  const hits = (l, spans) => {
+    const out = [];
+    let k = 0;
+    l.forEach(([t, s], i) => {
+      if (s !== "on" || !i || l[i - 1][1] !== "off") return;
+      while (k < spans.length && spans[k][1] < t) k++;
+      if (k < spans.length && t >= spans[k][0] && !robot(t)) out.push({ t, end: l[i + 1]?.[0] ?? t, k, on: i + 1 === l.length });
+    });
+    return out;
+  };
+  const today2 = midnight(Math.floor(to), w.tz), empty = homeBand(w, w.start, to).filter((s) => s.out).map((s) => [s.from + SETTLE, s.to >= to ? to : s.to - COMING]);
+  const rooms = /* @__PURE__ */ new Map(), tell = [], usual2 = [], often = [], ask = [];
+  for (const [e, place] of w.inside || []) rooms.set(place, [...rooms.get(place) || [], e]);
+  const opened = () => w.units.filter(way).flatMap((u) => w.line(u).filter(([t, on], i, l) => on && i && l[i - 1][1] === false && empty.some(([a, b]) => t >= a && t <= b)).map(([t]) => ({ t }))).sort((a, b) => a.t - b.t);
+  const all = () => [...rooms.values()].flat().flatMap((e) => hits(w.series(e), empty)).sort((a, b) => a.t - b.t);
+  let led = null;
+  const own = (h) => !(led ||= comings(opened(), all(), to)).some((c) => h.t >= c.t - LAG && h.t <= Math.min(c.end, c.doors[c.doors.length - 1].t + LED));
+  for (const [place, ents] of rooms) {
+    const lists = ents.map((e) => w.series(e)), mine2 = lists.flatMap((l) => hits(l, [[from, to]])).map((h) => ({ ...h, place }));
+    if (!mine2.length) continue;
+    ask.push(...ents);
+    const since2 = Math.max(w.start, Math.min(...lists.map((l) => l[0]?.[0] ?? Infinity))), spans = [], days = [];
+    for (let d = midnight(Math.floor(since2), w.tz), i = 0; d < today2 && i < 40; i++) {
+      const next2 = nextDay(d, w.tz), parts = empty.map(([a, b]) => [Math.max(a, d, since2), Math.min(b, next2), days.length]).filter(([a, b]) => b > a);
+      if (parts.reduce((sum, [a, b]) => sum + b - a, 0) >= EMPTY) {
+        spans.push(...parts);
+        days.push(false);
+      }
+      d = next2;
+    }
+    for (const h of lists.flatMap((l) => hits(l, spans)).filter(own)) days[spans[h.k][2]] = true;
+    let on = 0;
+    const pets = days.some((moved, i) => {
+      if (moved) on++;
+      return on >= 3 && on * 2 >= i + 1;
+    }), n = days.length < 3 ? stretches(mine2).length : 0;
+    if (pets) usual2.push(at(place));
+    else if (n > 3 && n > (to - from) / 10800) often.push(`${at(place)} ${n} times`);
+    else tell.push(...mine2);
+  }
+  const notes = [usual2.length && `Movement ${and2(usual2)} is usual while nobody is home.`, often.length && `Movement ${and2(often)}: taken for a pet.`].filter(Boolean);
+  return { hits: tell.sort((a, b) => a.t - b.t), notes, ask };
+}
+function switches(w, tr) {
+  const from = tr.from + SETTLE, to = tr.out ? tr.to : tr.to - COMING, out = [];
+  for (const u of w.units) {
+    if (!SWITCHED.has(u.kind)) continue;
+    const lit = u.kind === "lights" || u.kind === "light";
+    w.line(u).forEach(([t, on], i, l) => {
+      if (!i || on === null || l[i - 1][1] !== !on || t < from || t > to || !lit && !on) return;
+      const end = on ? l[i + 1]?.[0] ?? null : null;
+      if (on ? end !== null && end - t < BLIP : t - l[i - 1][0] < BLIP) return;
+      out.push({ t, end, on, u, key: `${u.key}|${Math.round(t)}` });
+    });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+function judged(w, list2) {
+  const out = /* @__PURE__ */ new Map();
+  for (const c of list2) {
+    let who = w.causes?.get(c.key);
+    if (who === "own" && c.on && c.u.kind.startsWith("light")) {
+      const before = list2.filter((x) => x.u === c.u && x.t < c.t).pop();
+      if (before && !before.on && c.t - before.t <= ECHO && ["ha", "app", "echo"].includes(out.get(before.key))) who = "echo";
+    }
+    if (who) out.set(c.key, who);
+  }
+  return out;
+}
+function switched(w, tr) {
+  const list2 = switches(w, tr), who = judged(w, list2), own = list2.filter((c) => who.get(c.key) === "own");
+  const events = [], often = [];
+  for (const u of new Set(own.map((c) => c.u))) {
+    const mine2 = own.filter((c) => c.u === u), lit = u.kind.startsWith("light"), ons = mine2.filter((c) => c.on);
+    const tell = mine2.filter((c) => c.on || !ons.some((o) => o.end !== null && Math.abs(o.end - c.t) < 2));
+    const where = u.place || "", name = (u.label || u.name || "").replace(/^the /, "");
+    const what = lit ? "lights" : u.kind === "tv" ? "tv" : "music";
+    const place = lit ? u.kind === "lights" && where ? `in ${where}` : `the ${name}` : where ? `in ${where}` : `the ${name}`;
+    if (tell.length > 3 && new Set(tell.map((c) => midnight(Math.floor(c.t), w.tz))).size >= 3) {
+      often.push(lit ? u.kind === "lights" && where ? `the lights in ${where}` : `the ${name}` : what === "tv" ? where ? `the TV in ${where}` : `the ${name}` : where ? `music in ${where}` : `the ${name}`);
+      continue;
+    }
+    for (const c of tell) events.push({ t: c.t, end: c.end, kind: "switch", what, on: c.on, lone: u.kind === "light" || !lit && !where, place, area: u.area || null, words: "", pics: [], path: "", unit: u.key });
+  }
+  events.sort((a, b) => a.t - b.t);
+  const one = events.filter((e) => !(e.what === "music" && e.area && events.some((x) => x.what === "tv" && x.area === e.area && Math.abs(x.t - e.t) <= BLIP)));
+  const many = often.length > 1 || /^the lights /.test(often[0] || "");
+  const notes = often.length ? [`${cap(and2(often))} ${many ? "switch" : often[0].startsWith("music") ? "starts" : /^the TV /.test(often[0]) ? "comes on" : "switches"} by ${many ? "themselves" : "itself"} while nobody is home.`] : [];
+  return { events: one, notes };
+}
+function dangers(w, from, to) {
+  const out = [];
+  for (const u of w.units) if (u.kind === "bad" && ALARM.has(u.cls)) {
+    let last2 = null;
+    w.line(u).filter((r) => r[1] !== null).filter((r, i, l) => !i || l[i - 1][1] !== r[1]).forEach(([t, on], i, l) => {
+      if (!on || !i || t < from || t > to) return;
+      const over = l[i + 1]?.[1] === false && l.at(-1)[1] === false;
+      if (last2 && t - last2.end < AGAIN) {
+        last2.end = l[i + 1]?.[0] ?? to;
+        last2.over = over;
+        return;
+      }
+      out.push(last2 = { t, end: l[i + 1]?.[0] ?? to, place: u.label === u.place ? `in ${u.place}` : `at ${u.label || u.name}`, cls: u.cls, over });
+    });
+  }
+  return out;
+}
+function happened(w, tr, moved = movement(w, tr), own = switched(w, tr)) {
+  const from = tr.from + GOING, to = tr.out ? tr.to : tr.to - COMING, within = (t, end = to) => t >= from && t <= end;
+  const all = noted(w.states[w.timeline]?.attributes?.entries), seen2 = w.timeline ? all : w.sightings || [], out = [];
+  for (const e of seen2.filter((x) => x.kind !== "door" && within(x.t, x.kind === "ring" ? tr.to : to)).sort((a, b) => a.t - b.t)) {
+    const last2 = out[out.length - 1];
+    if (last2 && e.t - last2.end < SAME) {
+      last2.end = e.t;
+      last2.pics.push(...e.pics || []);
+      last2.of.push(e);
+      if (e.kind === "ring") last2.kind = "ring";
+      if (!last2.words && e.words) {
+        last2.words = e.words;
+        last2.place = e.place;
+        last2.path = e.path;
+        last2.pics = [...e.pics || [], ...last2.pics];
+      }
+    } else out.push({ ...e, pics: [...e.pics || []], end: e.t, of: [e] });
+  }
+  const p = w.opts.package, came = p?.entity ? w.series(p.entity).filter(([t, s], i, l) => s === "on" && i > 0 && l[i - 1][1] === "off" && t >= from && t <= tr.to).pop() : null;
+  if (came) {
+    const by = out.filter((e) => came[0] - e.t <= PARCEL && e.t - came[0] <= 120).pop();
+    if (by) {
+      by.kind = "package";
+      by.path ||= p.path;
+      if (!by.pics.length && p.camera) by.pics.push(p.camera);
+    } else out.push({ t: came[0], kind: "package", place: p.where || "", words: "", pics: p.camera ? [p.camera] : [], path: p.path });
+  } else if (tr.open && p?.entity) {
+    const [state, since2] = w.stateAt(p.entity, tr.from + 1);
+    if (state === "on" && w.stateAt(p.entity, tr.to)[1] === since2) out.push({ t: tr.from, kind: "package", old: true, place: p.where || "", words: "", pics: p.camera ? [p.camera] : [], path: p.path });
+  }
+  const doors = [];
+  for (const u of w.units) {
+    if (u.kind !== "lock" && u.kind !== "door") continue;
+    w.line(u).forEach(([t, on], i, l) => {
+      if (!on || !i || l[i - 1][1] !== false || !within(t)) return;
+      const name = u.label || u.name, shot = all.find((e) => e.kind === "door" && u.ents.includes(e.entity) && Math.abs(e.t - t) < 60);
+      const twin = doors.find((d) => d.place === name && Math.abs(d.t - t) < PARCEL);
+      if (twin) {
+        twin.t = Math.min(twin.t, t);
+        twin.way ||= way(u);
+        if (u.kind === "door") twin.how = "opened";
+        if (shot) {
+          twin.pics = [...twin.pics, ...shot.pics];
+          twin.path ||= shot.path;
+          twin.of.push(shot);
+        }
+        return;
+      }
+      doors.push({ t, kind: "door", place: name, words: "", how: u.kind === "door" ? "opened" : "unlocked", way: way(u), pics: shot?.pics || [], path: shot?.path || "", of: shot ? [shot] : [] });
+    });
+  }
+  doors.sort((a, b) => a.t - b.t);
+  const part = /* @__PURE__ */ new Set(), entries = [];
+  for (const c of comings(doors.filter((d) => d.t >= tr.from + SETTLE && d.way), moved.hits, to)) {
+    const lasts = to - c.end < STILL;
+    if (!tr.out && lasts && to - c.t < STILL) continue;
+    const by = (e, a) => e.end >= a - SEEN2 && e.t <= a + SEEN2, later = (e) => w.indoors(e.place) && e.t > c.t && e.t <= (lasts ? to : c.end + SEEN2) || c.doors.slice(1).some((d) => by(e, d.t)) || !lasts && e.end >= c.end && e.t <= c.end + SEEN2;
+    const who = out.filter((e) => !part.has(e) && (e.kind === "seen" || e.kind === "ring") && (e.end >= c.t - SEEN2 && e.t <= c.t + LAG || e.kind === "seen" && later(e)));
+    const lead = who.find((e) => e.words) || who[0], shown = [...lead ? [lead] : [], ...who.filter((e) => e !== lead), ...c.doors];
+    for (const x of [...who, ...c.doors, ...c.hits]) part.add(x);
+    entries.push({ t: c.t, end: c.end, kind: "entry", going: tr.out && lasts, place: c.doors[0].place, words: lead?.words || "", pics: shown.flatMap((x) => x.pics), path: shown.find((x) => x.path)?.path || "", of: shown.flatMap((x) => x.of || []) });
+  }
+  const rest = (l) => l.filter((x) => !part.has(x));
+  const stir = stretches(rest(moved.hits)).map((m) => ({ ...m, kind: "motion", place: m.places.length > 1 ? `in ${m.places.length} rooms` : at(m.places[0]), words: "", pics: [], path: "" }));
+  const bad = dangers(w, tr.from, tr.to).map((d) => ({ ...d, kind: "danger", words: "", pics: [], path: "" }));
+  const blind = (w.gaps || []).filter((g2) => g2.to > tr.from && g2.from < tr.to).map((g2) => ({ t: Math.max(g2.from, tr.from), end: Math.min(g2.to, tr.to), more: !!g2.more, kind: "offline", place: "", words: "", pics: [], path: "" }));
+  const lit = own.events.filter((e) => !entries.some((c) => e.t >= c.t - LAG && e.t <= c.end + LED));
+  return [...rest(out), ...rest(doors), ...entries, ...stir, ...lit, ...bad, ...blind].sort((a, b) => a.t - b.t).map((e) => ({ ...e, key: `${e.kind}:${Math.round(e.t)}` }));
+}
+var bare = (n) => cap(String(n).replace(/^(?:the|at the|at) /, ""));
+var LONG = 48;
+var hour = (t, tz, o) => `${o?.now && midnight(Math.floor(t), tz) !== midnight(Math.floor(o.now), tz) ? `${local(t, tz).weekday.slice(0, 3)} ` : ""}${clock(t, tz, { ...o, ampm: !!o?.full })}`;
+var stay = (e) => !e.going && e.end - e.t >= 60 ? span(e.end - e.t) : "";
+var turned = (e, brief = false) => {
+  const over = e.on && e.end !== null && e.end - e.t >= 60, run2 = over && !brief ? ` for ${span(e.end - e.t)}` : "";
+  if (e.lone) return `${cap(e.place)} ${!e.on ? "went off" : over ? `was on${run2}` : "came on"}`;
+  if (e.what === "music") return `Music ${over ? "played" : "started"} ${e.place}${run2}`;
+  return `${e.what === "tv" ? "The TV" : "Lights"} ${!e.on ? "went off" : over ? `${e.what === "tv" ? "was" : "were"} on` : "came on"} ${e.place}${run2}`;
+};
+var words3 = (e, tz, o) => e.kind === "entry" ? e.going ? `Someone is inside, since ${hour(e.t, tz, o)}` : `Someone came in${stay(e) && ` for ${stay(e)}`}` : e.words && e.words.length <= LONG ? cap(e.words.replace(/[.\s]+$/, "")) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? e.old ? `A package ${e.place || "at the door"}` : "A package came" : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "switch" ? turned(e) : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${e.more ? "more than " : ""}${span(e.end - e.t)}` : "Someone was seen";
+function told(events, sure = true, tz, o) {
+  if (!events.length) return sure ? "All quiet." : "All seems quiet.";
+  const one = events.length === 1 ? events[0] : events.find((e) => e.going);
+  if (one) return `${words3(one, tz, o)}.`;
+  const of = (...k) => events.filter((e) => k.includes(e.kind)), bits = [], times = (l) => l.length > 1 ? ` ${l.length} times` : "";
+  const bit = (list2, rank, text2) => {
+    if (list2.length) bits.push({ n: list2.length, rank, text: text2(list2) });
+  };
+  bit(of("danger"), 0, (l) => l.length > 1 ? `${l.length} alarms` : `${DANGER[l[0].cls].toLowerCase()} ${l[0].place}`);
+  bit(of("entry"), 1, (l) => `someone came in${times(l)}`);
+  bit(of("motion"), 2, (l) => `motion inside${times(l)}`);
+  bit(of("seen", "ring"), 4, (l) => l.length === 1 ? "a visit" : `${l.length} visits`);
+  bit(of("package"), 5, () => "a package");
+  bit(of("door"), 3, (l) => {
+    const how = l.some((d) => d.how === "opened") ? "opened" : "unlocked", names = new Set(l.map((d) => d.place));
+    return names.size > 1 ? `${names.size} doors ${how}` : `${bare(l[0].place).toLowerCase()} ${how}${times(l)}`;
+  });
+  bit(of("switch"), 3.5, (l) => {
+    if (new Set(l.map((e2) => e2.unit)).size > 1) return `${l.length} things switched`;
+    const e = l[0];
+    if (l.length === 1) return ((x) => x[0].toLowerCase() + x.slice(1))(turned(e, true));
+    return `${e.lone ? `${e.place} ${e.what === "lights" ? "switched" : "on"}` : e.what === "music" ? `music ${e.place}` : `${e.what === "tv" ? "TV on" : "lights switched"} ${e.place}`}${times(l)}`;
+  });
+  bit(of("offline"), 6, (l) => `offline for ${l.some((g2) => g2.more) ? "more than " : ""}${span(l.reduce((sum, g2) => sum + g2.end - g2.t, 0))}`);
+  const say2 = (l) => cap(l.map((b) => b.text).join(", "));
+  if (bits.length <= 3) return `${say2(bits)}.`;
+  const first = [...bits].sort((a, b) => a.rank - b.rank).slice(0, 2);
+  return `${say2(first)}, ${events.length - first[0].n - first[1].n} more.`;
+}
+function label(e, alone, tz, o) {
+  const other = o?.now && midnight(Math.floor(e.t), tz) !== midnight(Math.floor(o.now), tz), at2 = e.old ? `before ${other ? local(e.t, tz).weekday.slice(0, 3) : hour(e.t, tz, o)}` : hour(e.t, tz, o), place = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
+  if (e.kind === "entry") return [at2 + (!alone && stay(e) ? ` \xB7 ${stay(e)}` : ""), e.words && cap(e.words) || place];
+  return [at2, alone ? place : e.words && cap(e.words) || e.kind === "seen" && place || words3(e)];
+}
+function ends(tr, tz, o) {
+  const long = tr.to - tr.from > 20 * 3600, day = (t) => local(t, tz).weekday.slice(0, 3), at2 = (t) => `${long ? `${day(t)} ` : ""}${clock(t, tz, { ...o, ampm: false })}`;
+  const out = [{ at: 0, text: !tr.open ? at2(tr.from) : tr.far ? `since ${day(tr.from)}` : "" }, { at: 1, text: tr.out ? "now" : at2(tr.to) }], days = (tr.to - tr.from) / 86400;
+  if (days >= 1.5) for (let m = nextDay(midnight(tr.from, tz), tz), i = 0; m < tr.to && i < 40; m = nextDay(m, tz), i++) {
+    const x = (m - tr.from) / (tr.to - tr.from);
+    if (x > 0.24 && x < 0.86 && (days <= 5 || i % Math.ceil(days / 4) === 0)) out.push({ at: x, text: day(m + 3600) });
+  }
+  return out;
+}
+var usualDay = (tr, back, now) => now - tr.from < 20 * 3600 && back - 86400 <= tr.from;
+var gone = (tr) => !tr.open ? `Away \xB7 ${span(tr.to - tr.from)}` : tr.least && tr.to - tr.from >= 86400 ? `Away \xB7 more than ${span(Math.floor((tr.to - tr.from) / 86400) * 86400)}` : "Away";
+function gather(xs, width, size) {
+  const lo = size / 2, hi = Math.max(lo, width - size / 2);
+  let l = xs.map((x, i) => ({ x: Math.min(hi, Math.max(lo, x)), of: [i] }));
+  for (let again = true; again; ) {
+    again = false;
+    for (let i = 1; i < l.length; i++) if (l[i].x - l[i - 1].x < size + 4) {
+      const a = l[i - 1], b = l[i], n = a.of.length + b.of.length;
+      l.splice(i - 1, 2, { x: (a.x * a.of.length + b.x * b.of.length) / n, of: [...a.of, ...b.of] });
+      again = true;
+      break;
+    }
+  }
+  return l;
+}
+
+// src/visits.js
+var NEAR2 = 180;
+var AGAIN2 = 600;
+var TWIN = 120;
+var STREET = /(?:^| )(?:street|side ?walk|pavement|road|neighbou?r)/;
+var ON = /(?:drive ?way|porch|patio|deck|terrace|balcony|lawn|street|side ?walk|steps|stoop)$/;
+var IN = /(?:yard|garden|garage|car ?port|court|shed|alley)$/;
+var FILE = /^(\d{2})(\d{2})(\d{2})\.([a-z0-9_]+)\.([a-z,]+)\.([A-Za-z0-9,_-]+)\.\d+\.\d+\.m[01]\.(jpg|webp|mp4)$/;
+function recorded(titles, day, t0, tz, told2 = {}) {
+  const by = /* @__PURE__ */ new Map();
+  for (const title of titles || []) {
+    const m = typeof title === "string" ? FILE.exec(title) : null;
+    if (!m || +m[1] > 23 || +m[2] > 59 || +m[3] > 59) continue;
+    const base = title.slice(0, title.lastIndexOf(".")), said = told2?.[`${day}/${base}`];
+    if (!by.has(base)) by.set(base, { t: wall(t0, +m[1] * 3600 + +m[2] * 60 + +m[3], tz), cam: m[4], kinds: m[5].split(","), zones: m[6].split(",").map((z) => z.replace(/^D-/, "").replace(/[-_]+/g, " ").trim()).filter((z) => /[A-Za-z]/.test(z)), day, base, words: typeof said === "string" ? said.split(" \xB7 ")[0].trim() : "", has: /* @__PURE__ */ new Set() });
+    by.get(base).has.add(m[7]);
+  }
+  return [...by.values()].map(({ has: has2, ...r }) => ({ ...r, pics: ["webp", "jpg"].filter((x) => has2.has(x)).map((x) => `/media/local/bestnest/${day}/${r.base}.${x}`), path: `/best-nest?camera=${r.cam}&day=${day}&event=${encodeURIComponent(r.base)}` })).sort((a, b) => a.t - b.t);
+}
+function visits(w, from, now, trs = trips(w, from, now)) {
+  const part = (t) => {
+    const tr = trs.find((x) => t >= x.from && t <= x.to);
+    return !tr ? "home" : t < tr.from + GOING ? "going" : !tr.out && t > tr.to - COMING ? "coming" : "out";
+  };
+  const ways = w.units.filter(way);
+  const own = [...ways.flatMap((u) => w.line(u).filter(([, on], i, l) => on && i && l[i - 1][1] === false)), ...w.units.filter((u) => u.kind === "person").flatMap((u) => w.line(u).filter((r) => r[1] !== null).filter((r, i, l) => i && l[i - 1][1] !== r[1]))].map((r) => r[0]);
+  const ours2 = (t) => own.some((x) => Math.abs(x - t) <= NEAR2);
+  const indoors = (name) => inside(name) ?? w.indoors(name), title = (cam) => cam.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  let seen2, free = false;
+  if (w.nest) {
+    seen2 = (w.recorded || []).filter((r) => (r.kinds.includes("person") || r.kinds.includes("ring")) && !(r.zones.length && r.zones.every((z) => STREET.test(norm(z)))) && !(indoors(r.cam) || r.zones.length && r.zones.every((z) => inside(z))) && !(NOBODY.test(r.words) && !r.kinds.includes("ring"))).map((r) => ({ ...r, kind: r.kinds.includes("ring") ? "ring" : "seen", place: title(r.cam), mine: r.kinds.includes("open") || r.kinds.includes("unlock") }));
+  } else if (w.timeline) {
+    seen2 = noted(w.states[w.timeline]?.attributes?.entries).filter((e) => e.kind !== "door").map((e) => ({ ...e, cam: e.cam || e.place }));
+    free = true;
+  } else seen2 = (w.sightings || []).filter((x) => x.kind === "ring" || !indoors(x.place)).map((x) => ({ ...x, cam: x.place }));
+  const groups = [], last2 = /* @__PURE__ */ new Map();
+  for (const x of seen2.filter((s) => s.t >= from && s.t <= now).sort((a, b) => a.t - b.t)) {
+    const g2 = last2.get(x.cam);
+    if (g2 && x.t - g2.end < AGAIN2) {
+      g2.end = x.t;
+      g2.of.push(x);
+    } else {
+      groups.push({ t: x.t, end: x.t, of: [x] });
+      last2.set(x.cam, groups[groups.length - 1]);
+    }
+  }
+  const out = [];
+  for (const g2 of groups) {
+    const ring = g2.of.some((x) => x.kind === "ring"), where = part(g2.t);
+    if (!w.nest && (where === "out" || where === "coming")) continue;
+    if (where !== "out" && !ring && (where !== "home" || !free && (g2.of[0].mine || ours2(g2.t)))) continue;
+    const lead = g2.of.find((x) => x.words) || g2.of.find((x) => x.kind === "ring") || g2.of[0], rest = g2.of.filter((x) => x !== lead);
+    out.push({ t: g2.t, end: g2.end, kind: ring ? "ring" : "seen", place: lead.place, words: lead.words || "", pics: [lead, ...rest].flatMap((x) => x.pics || []), path: lead.path || rest.find((x) => x.path)?.path || "", open: lead.open || "", of: g2.of });
+  }
+  return out;
+}
+function marks(w, from, now) {
+  const trs = trips(w, from, now), told2 = trs.flatMap((tr) => happened(w, tr)).filter((e) => (e.end ?? e.t) >= from), seen2 = visits(w, from, now, trs), rest = [];
+  const entries = w.nest ? noted(w.states[w.timeline]?.attributes?.entries, true) : [];
+  const twin = (v, e) => v.of.some((r) => e.file ? e.file === `${r.day}/${r.base}` : (e.cam ? e.cam === r.cam : !!e.place && norm(e.place) === norm(r.cam)) && Math.abs(e.t - r.t) < TWIN);
+  for (const v of seen2) {
+    const m = w.nest ? told2.find((e2) => (e2.of || []).some((x) => twin(v, x))) : null, e = m ? null : entries.find((x) => twin(v, x));
+    if (m) {
+      m.pics = [.../* @__PURE__ */ new Set([...v.pics, ...m.pics])];
+      m.path = v.path || m.path;
+      if (!m.words && m.kind !== "door") m.words = v.words;
+      continue;
+    }
+    if (e?.no && v.kind !== "ring") continue;
+    rest.push({ ...v, ...e && !e.no && !v.words ? { words: e.words, place: e.place || v.place } : {}, key: `${v.kind}:${Math.round(v.t)}` });
+  }
+  return [...told2, ...rest].sort((a, b) => a.t - b.t);
+}
+function caption(e, tz, o) {
+  const [at2, what] = label(e, false, tz, { ...o, now: void 0, full: true });
+  if (e.kind === "entry") return [at2.split(" \xB7 ")[0], words3(e, tz, o)];
+  const place = norm(e.place);
+  return [at2, e.kind === "seen" && !e.words ? place ? `Person ${ON.test(place) ? "on" : IN.test(place) ? "in" : "at"} ${the(place)}` : "Someone was seen" : what];
+}
+
+// src/data.js
+var DAYS = 10;
+var iso = (t) => new Date(t * 1e3).toISOString();
+var homeOf = (hass) => ({ states: hass.states || {}, entities: hass.entities || {}, devices: hass.devices || {}, areas: hass.areas || {} });
+function eyes(hass, found) {
+  const out = {};
+  for (const [e, s] of Object.entries(hass.states || {})) {
+    const a = s.attributes || {}, r = hass.entities?.[e], d = e.split(".")[0];
+    if (d !== "event" && d !== "binary_sensor" || r?.hidden || r?.entity_category || found.excluded(e)) continue;
+    const dev = hass.devices?.[r?.device_id], full = String(a.friendly_name || e), short2 = full.replace(/\b(?:camera|doorbell|chime|ringing|motion|person|visitor|occupancy|detected|detection)\b/gi, "").replace(/\s+/g, " ").trim();
+    const place = short2 || dev?.name_by_user || dev?.name || full;
+    if (d === "event") {
+      const types = (Array.isArray(a.event_types) ? a.event_types : []).filter((t) => /person|ring|visitor/i.test(t));
+      if (a.device_class === "doorbell") out[e] = { kind: "ring", place, types: null };
+      else if (types.length) out[e] = { kind: "seen", place, types };
+    } else if (/_(?:visitor|ringing|doorbell)$/.test(e) && [void 0, "occupancy", "sound"].includes(a.device_class)) out[e] = { kind: "ring", place, types: null };
+    else if (/_person(?:_detected|_detection|_occupancy|_motion)?(?:_\d+)?$/.test(e) && ["motion", "occupancy"].includes(a.device_class)) out[e] = { kind: "seen", place, types: null };
+    if (out[e]) out[e].open = r?.device_id && Object.keys(hass.states).find((c) => c.startsWith("camera.") && hass.entities?.[c]?.device_id === r.device_id && !hass.entities[c].hidden) || e;
+  }
+  return out;
+}
+function sighting(e, eye, state, attributes, t) {
+  if (!known(state)) return null;
+  if (e.startsWith("binary_sensor.")) return state === "on" ? { t, kind: eye.kind, place: eye.place, words: "", pics: [], path: "", e, open: eye.open } : null;
+  const type = attributes?.event_type, at2 = Date.parse(state) / 1e3;
+  if (!Number.isFinite(at2) || eye.types && !eye.types.includes(type)) return null;
+  return { t: at2, kind: /ring/i.test(type || "") ? "ring" : eye.kind, place: eye.place, words: "", pics: [], path: "", e, open: eye.open };
+}
+var past = (hass, entity_ids, from, to, more) => entity_ids.length && to > from ? Promise.resolve().then(() => hass.callWS({ type: "history/history_during_period", start_time: iso(from), end_time: iso(to), entity_ids, minimal_response: true, no_attributes: true, significant_changes_only: false, ...more })) : Promise.resolve({});
+var NONE = Object.freeze({});
+var quiet = (p) => p.then((r) => r || {}, (e) => e?.code === "unknown_command" ? NONE : null);
+var MOVED = 2 * 86400;
+var CAUGHT = 3 * 86400;
+function caughtBy(world, rows) {
+  for (const [e, list2] of Object.entries(rows || {})) if (Array.isArray(list2)) list2.forEach((r, i) => {
+    if (!r || !i || r.s === list2[i - 1]?.s || e.startsWith("binary_sensor.") && !known(list2[i - 1]?.s)) return;
+    const x = sighting(e, world.eyes[e], r.s, r.a, r.lc ?? r.lu);
+    if (x) world.sightings.push(x);
+  });
+}
+function look(hass, opts) {
+  const found = units(homeOf(hass), opts);
+  const nest = Object.keys(hass.states || {}).find((e) => hass.entities?.[e]?.platform === "best_nest" && Array.isArray(hass.states[e].attributes?.entries)) || "";
+  found.timeline = opts.timeline || nest;
+  found.nest = !!nest;
+  found.eyes = found.timeline ? {} : eyes(hass, found);
+  return found;
+}
+var shape = (found) => JSON.stringify([found.units.map((u) => [u.key, u.kind, u.name, u.label, u.area, u.place, u.ents, u.act, u.cls, u.quiet, u.plain, u.play, u.progress]), [...found.motion].map(([a, es]) => [a, [...es]]), [...found.inside], found.timeline, found.eyes, found.nest]);
+function build(hass, opts, now, found, { main, seen: seen2, warm, caught } = {}) {
+  const history2 = {}, climate = {};
+  for (const part of [main, seen2]) for (const [e, rows] of Object.entries(part || {})) if (Array.isArray(rows)) history2[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lc ?? r.lu, r.s]);
+  for (const [e, rows] of Object.entries(warm || {})) if (Array.isArray(rows)) climate[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lu, reading(r.a)]);
+  const world = new World(found, { history: history2, states: hass.states, now, start: now - DAYS * 86400, tz: hass.config?.time_zone, opts, climate, unit: hass.config?.unit_system?.temperature });
+  world.sightings = [];
+  world.gaps = [];
+  world.recorded = [];
+  caughtBy(world, caught);
+  return world;
+}
+function present(hass, opts, now) {
+  const found = look(hass, opts);
+  return { world: build(hass, opts, now, found), found, past: false, none: false };
+}
+async function load(hass, opts, now) {
+  const found = look(hass, opts), { ids, motion } = followed(found), start = now - DAYS * 86400;
+  const heat = found.units.filter((u) => u.kind === "climate").map((u) => u.key);
+  const ask = (entity_ids, from, more) => past(hass, entity_ids, from, now, more);
+  if (opts.package?.entity && hass.states?.[opts.package.entity]) ids.push(opts.package.entity);
+  const [main, seen2, warm, caught] = await Promise.all([quiet(ask(ids, start)), quiet(ask(motion.filter((e) => !ids.includes(e)), now - MOVED)), quiet(ask(heat, now - 2 * 86400, { minimal_response: false, no_attributes: false })), quiet(ask(Object.keys(found.eyes), now - CAUGHT, { minimal_response: false, no_attributes: false }))]);
+  return { world: build(hass, opts, now, found, { main, seen: seen2, warm, caught }), found, past: main !== null && main !== NONE, none: main === NONE };
+}
+var NEST = "media-source://media_source/local/bestnest";
+async function recordings(hass, world, now) {
+  if (!world.nest) return false;
+  const tz = world.tz, ask = (m) => Promise.resolve().then(() => hass.callWS(m)), name = (t) => {
+    const l = local(t, tz);
+    return `${l.y}-${String(l.mo).padStart(2, "0")}-${String(l.d).padStart(2, "0")}`;
+  };
+  const days = [...new Set([dayStart(now, tz), now].map((t) => midnight(t, tz)))].map((t0) => [name(t0 + 43200), t0]);
+  const [told2, ...lists] = await Promise.all([ask({ type: "best_nest/captions" }).then((r) => r?.captions || {}, () => ({})), ...days.map(([day]) => ask({ type: "media_source/browse_media", media_content_id: `${NEST}/${day}` }).then((r) => Array.isArray(r?.children) ? r.children.map((c) => c?.title) : null, () => null))]);
+  if (lists.every((l) => !l)) return false;
+  world.recorded = days.flatMap(([day, t0], i) => lists[i] ? recorded(lists[i], day, t0, tz, told2) : (world.recorded || []).filter((r) => r.day === day));
+  return true;
+}
+var BOOT = 600;
+var DOWN = 600;
+var FAR = [1, 2, 4, 8, 16].map((d) => d * 86400);
+var STARTS = 30;
+var stamped = (rows) => rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lc ?? r.lu, r.s]);
+var outings = (world, now) => {
+  const tr = trip(world, now), held = tales(world, now);
+  const day = [...trips(world, dayStart(now, world.tz), now), ...held].filter((t, i, l) => t.from !== tr?.from && l.findIndex((x) => x.from === t.from) === i);
+  return { tr, day, far: Math.min(tr?.from ?? Infinity, ...held.map((t) => t.from)) };
+};
+async function lookBack(hass, world, now, seen2 = () => {
+}) {
+  try {
+    const { tr, day, far } = outings(world, now);
+    if (!tr && !day.length) return false;
+    let more = false;
+    const older = async (entities, days, how) => far < now - days ? await quiet(past(hass, entities, far, now - days, how)) || {} : {};
+    const [moved, caught] = await Promise.all([older([...world.inside.keys()].filter((e) => world.states[e]), MOVED), older(Object.keys(world.eyes || {}), CAUGHT, { minimal_response: false, no_attributes: false })]);
+    for (const [e, rows] of Object.entries(moved)) if (Array.isArray(rows) && rows.length) {
+      world.before(e, stamped(rows));
+      more = true;
+    }
+    if (Object.keys(caught).length) {
+      caughtBy(world, caught);
+      world.sightings.sort((a, b) => a.t - b.t);
+      more = true;
+    }
+    if (await daysBefore(hass, world, now)) more = true;
+    seen2();
+    const from = Math.min(far, ...day.map((t) => Math.max(t.from, dayStart(now, world.tz))));
+    if (await causes(hass, world, now)) more = true;
+    world.gaps = tr || started(hass, from) ? await silences(hass, world, from, now, [...tr ? [tr] : [], ...day].map((t) => [t.from, t.to])) : [];
+    return more || world.gaps.length > 0;
+  } catch (_) {
+    return false;
+  } finally {
+    seen2();
+  }
+}
+var WHOSE = "simple-status-causes";
+var KEPT = 12 * 86400;
+var SOON = 20;
+var AROUND = 15;
+var ACTED = 10;
+var ASKS = 40;
+var ACT = /^(?:automation|script|scene)\./;
+function stored(now) {
+  const m = /* @__PURE__ */ new Map();
+  try {
+    for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(WHOSE) || "{}"))) if (typeof v === "string" && +k.split("|").pop() > now - KEPT) m.set(k, v);
+  } catch (_) {
+  }
+  return m;
+}
+function causes(hass, world, now) {
+  return world.causing ||= whose(hass, world, now).finally(() => {
+    world.causing = null;
+  });
+}
+async function whose(hass, world, now) {
+  try {
+    const { tr, day } = outings(world, now), known2 = world.causes ||= stored(now);
+    const need = [...tr ? [tr] : [], ...day].flatMap((t) => switches(world, t)).filter((c, i, l) => !known2.has(c.key) && c.t <= now - SOON && l.findIndex((x) => x.key === c.key) === i).sort((a, b) => a.t - b.t);
+    if (!need.length) return false;
+    const groups = [];
+    for (const c of need) {
+      const g2 = groups[groups.length - 1];
+      if (g2 && c.t - g2[0].t <= 20) g2.push(c);
+      else groups.push([c]);
+    }
+    let learned = false;
+    await Promise.all(groups.slice(-ASKS).map(async (g2) => {
+      const rows = await Promise.resolve().then(() => hass.callWS({ type: "logbook/get_events", start_time: iso(g2[0].t - AROUND), end_time: iso(g2[g2.length - 1].t + AROUND) })).catch(() => null);
+      if (!Array.isArray(rows)) return;
+      for (const c of g2) {
+        const near = rows.filter((r) => r && Number.isFinite(r.when) && Math.abs(r.when - c.t) <= AROUND), about2 = new Set(c.u.about || c.u.ents), mine2 = near.filter((r) => about2.has(r.entity_id));
+        const asked = (r) => !!r.context_domain || !!r.context_event_type && r.context_event_type !== "state_changed" || ACT.test(r.context_entity_id || "");
+        const acted = (r) => ACT.test(r.entity_id || "") && !(r.entity_id.startsWith("script.") && r.state === "off") && r.when >= c.t - ACTED && r.when <= c.t && !about2.has(r.context_entity_id);
+        known2.set(c.key, mine2.some((r) => r.context_user_id) ? "app" : mine2.some(asked) || near.some(acted) ? "ha" : "own");
+        learned = true;
+      }
+    }));
+    if (learned) try {
+      localStorage.setItem(WHOSE, JSON.stringify(Object.fromEntries([...known2].filter(([k]) => +k.split("|").pop() > now - KEPT))));
+    } catch (_) {
+    }
+    return learned;
+  } catch (_) {
+    return false;
+  }
+}
+var started = (hass, from) => !Object.values(hass.states || {}).some((s) => Date.parse(s?.last_updated) / 1e3 <= from);
+async function daysBefore(hass, world, now) {
+  try {
+    const { tr, day } = outings(world, now), asked = world.asked ||= /* @__PURE__ */ new Set(), need = [...new Set([...tr ? [tr] : [], ...day].flatMap((t) => movement(world, t).ask))].filter((e) => !asked.has(e) && world.states[e]);
+    if (!need.length) return false;
+    for (const e of need) asked.add(e);
+    const outs = homeBand(world, world.start, Math.min(...need.map((e) => world.series(e)[0]?.[0] ?? now))).filter((s) => s.out);
+    const rows = outs.length ? await quiet(past(hass, need, outs[0].from, outs[outs.length - 1].to)) || {} : {};
+    let more = false;
+    for (const [e, l] of Object.entries(rows)) if (Array.isArray(l) && l.length) {
+      world.before(e, stamped(l));
+      more = true;
+    }
+    return more;
+  } catch (_) {
+    return false;
+  }
+}
+async function silences(hass, world, from, now, outs = [[from, now]]) {
+  const KINDS = ["lock", "door", "bad", "lights", "light", "speaker"], live = (e) => known(world.states[e]?.state);
+  const still = KINDS.flatMap((k) => world.units.filter((u) => u.kind === k).map((u) => u.ents[0])).filter(live).slice(0, 12);
+  if (still.length < 3) return [];
+  const rows = await quiet(past(hass, still, from, now, { minimal_response: false })) || {}, anew = [], mute = [];
+  for (const [e, l] of Object.entries(rows)) if (Array.isArray(l)) {
+    let was = null;
+    for (const r of l) {
+      if (!r || !Number.isFinite(r.lu)) continue;
+      if (!known(r.s)) mute.push(r.lu);
+      if (known(r.s)) {
+        if (r.s === was && (r.lc === void 0 || r.lc === r.lu)) anew.push([r.lu, e]);
+        was = r.s;
+      }
+    }
+  }
+  anew.sort((a, b) => a[0] - b[0]);
+  const starts = [];
+  for (let i = 0; i < anew.length; i++) {
+    const t = anew[i][0], group = anew.filter(([x]) => x >= t && x < t + 300);
+    if (new Set(group.map((x) => x[1])).size < Math.max(3, still.length / 2)) continue;
+    starts.push(Math.min(t, ...mute.filter((x) => x > t - 120 && x < t)));
+    i += group.length - 1;
+  }
+  if (!starts.length) return [];
+  const busy = Object.values(world.states).filter((s) => s.entity_id?.startsWith("sensor.") && s.attributes?.unit_of_measurement && !world.excluded(s.entity_id) && live(s.entity_id)).map((s) => [Date.parse(s.last_updated) || 0, s.entity_id]).sort((a, b) => b[0] - a[0]).slice(0, 12).map((x) => x[1]);
+  const spoke = async (a, b, start) => Object.values(await quiet(past(hass, busy, a, b, { include_start_time_state: false })) || {}).flatMap((l) => Array.isArray(l) ? l.map((r) => r.lc ?? r.lu) : []).filter((t) => Number.isFinite(t) && t < start).sort((x, y) => x - y);
+  const hole = (ts, start) => [...ts, start].map((t, i, l) => [l[i - 1], t]).filter(([, t], i) => i && t >= start - BOOT).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0];
+  const gap = async (start, lo) => {
+    let ts = await spoke(start - BOOT - DOWN - 300, start - 1, start), silent = 0, sure = true;
+    if (ts.length && ts[0] < start - BOOT && ((h) => h[1] - h[0])(hole(ts, start)) < DOWN) return null;
+    const before = (l) => l.length && l[0] < start - BOOT;
+    for (const back of [7200, 86400]) {
+      ts = await spoke(start - back, start - 1, start);
+      if (before(ts)) break;
+      ts = [];
+    }
+    if (!ts.length) for (const d of FAR) {
+      const a = Math.max(start - d - 3600, lo);
+      ts = await spoke(a, a + 3600, start);
+      if (ts.length) {
+        sure = d === FAR[0];
+        break;
+      }
+      if (d === FAR[0] || a >= from) silent = d;
+      if (a === lo) break;
+    }
+    if (!ts.length) return null;
+    const [last2, to] = hole(ts, start);
+    const hour2 = ts.filter((t) => t >= last2 - 3600 && t <= last2), pause = Math.max(0, ...hour2.slice(1).map((t, i) => t - hour2[i]));
+    if (!(to - last2 >= DOWN && hour2.length >= 5 && to - last2 > 3 * pause)) return null;
+    return sure ? { from: last2, to } : { from: to - silent, to, more: true };
+  };
+  const each = starts.map((s, i) => [s, starts[i - 1] ?? world.start]).filter(([s, lo]) => s - lo >= DOWN && outs.some(([a, b]) => s > a && s <= b + BOOT)).slice(-STARTS);
+  return (await Promise.all(each.map(([s, lo]) => gap(s, lo)))).filter(Boolean);
+}
+function keepUp(world, hass, before, watch, unseen = false) {
+  const was = before || {}, now = hass.states || {}, stamp = Date.now() / 1e3;
+  let changed = false;
+  for (const e of watch.ids) {
+    const s = now[e];
+    if (s === was[e]) continue;
+    const t = s ? Date.parse(s.last_changed) / 1e3 : stamp;
+    if (world.push(e, s ? s.state : "unavailable", t, stamp, unseen)) changed = true;
+    if (e.startsWith("climate.") && s) {
+      const rows = world.climate[e] ||= [], r = reading(s.attributes), last2 = rows[rows.length - 1]?.[1];
+      if (!last2 || last2.action !== r.action || last2.current !== r.current || last2.target !== r.target) {
+        rows.push([Math.max(stamp, (rows[rows.length - 1]?.[0] || 0) + 1e-3), r]);
+        changed = true;
+      }
+    }
+  }
+  for (const e of watch.also) if (now[e] !== was[e]) changed = true;
+  for (const e of Object.keys(world.eyes || {})) {
+    const s = now[e];
+    if (!s || !was[e] || s.state === was[e].state || e.startsWith("binary_sensor.") && !known(was[e].state)) continue;
+    const x = sighting(e, world.eyes[e], s.state, s.attributes, stamp);
+    if (x && !world.sightings.some((y) => y.e === e && Math.abs(y.t - x.t) < 1)) {
+      world.sightings.push(x);
+      changed = true;
+    }
+  }
+  world.states = now;
+  return changed;
+}
+function watched(found, opts) {
+  const { ids, motion } = followed(found), also = /* @__PURE__ */ new Set(["sun.sun"]);
+  for (const p of opts.protect || []) if (p?.entity) also.add(p.entity);
+  if (opts.package?.entity) ids.push(opts.package.entity);
+  for (const u of found.units) if (u.progress) also.add(u.progress);
+  if (opts.water_valve) also.add(opts.water_valve);
+  if (found.timeline) also.add(found.timeline);
+  for (const s of Array.isArray(opts.schedule) ? opts.schedule : []) {
+    if (s?.entity) also.add(s.entity);
+    if (s?.when) also.add(s.when);
+  }
+  return { ids: [.../* @__PURE__ */ new Set([...ids, ...motion])], also: [...also] };
+}
+var CACHE = "simple-status-moves";
+var FRESH = 6 * 3600;
+async function learnMoves(hass, opts, found, now, since2 = null) {
+  const named2 = opts.moves && typeof opts.moves === "object" ? opts.moves : {};
+  const ids = Object.keys(hass.states || {}).filter((e) => (/^(script|scene)\./.test(e) || e in named2) && !found.excluded(e) && !hass.entities?.[e]?.hidden);
+  if (opts.learn_moves === false || !ids.length) return [];
+  const sig = `${ids.length}|${JSON.stringify(named2)}|${hass.config?.time_zone}`;
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE) || "null");
+    if (c && c.sig === sig && now >= c.at && now - c.at < FRESH && Array.isArray(c.found)) return made(c.found, hass);
+  } catch (_) {
+  }
+  const rows = await hass.callWS({ type: "logbook/get_events", start_time: iso(now - DAYS * 86400), end_time: iso(now), entity_ids: ids });
+  const from = Math.max(now - DAYS * 86400, Number.isFinite(since2) && since2 < now ? since2 : -Infinity);
+  const nameOf = (e) => {
+    const n = hass.states?.[e]?.attributes?.friendly_name;
+    return typeof n === "string" && n.trim() ? n.trim() : null;
+  };
+  const out = moves(Array.isArray(rows) ? rows : [], hass.config?.time_zone, named2, (e) => found.excluded(e), { from, to: now }, nameOf);
+  try {
+    localStorage.setItem(CACHE, JSON.stringify({ sig, at: now, found: out.map((m) => ({ ...m, runs: m.runs.filter((t) => t > now - 2 * 86400) })) }));
+  } catch (_) {
+  }
+  return made(out, hass);
+}
+function lastRun(s, entity) {
+  if (!s) return null;
+  const d = entity.split(".")[0];
+  const iso2 = d === "script" ? s.attributes?.last_triggered : d === "scene" || d === "button" || d === "input_button" ? s.state : s.state === "on" ? s.last_changed : null;
+  const t = typeof iso2 === "string" ? Date.parse(iso2) / 1e3 : NaN;
+  return Number.isFinite(t) ? t : null;
+}
+function made(found, hass) {
+  for (const m of found) {
+    const t = lastRun(hass.states?.[m.entity], m.entity);
+    if (t !== null && !m.runs.some((r) => Math.abs(r - t) < 5)) m.runs.push(t);
+  }
+  return found;
+}
+function noteRuns(found, hass, before) {
+  let changed = false;
+  for (const m of found || []) {
+    const s = hass.states?.[m.entity];
+    if (!s || s === before?.[m.entity]) continue;
+    const t = lastRun(s, m.entity);
+    if (t !== null && !m.runs.some((r) => Math.abs(r - t) < 5)) {
+      m.runs.push(t);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+// src/options.js
+var two = (n) => String(n).padStart(2, "0");
+function clockTime(v) {
+  if (typeof v === "number") {
+    if (!Number.isInteger(v) || v < 0 || v >= 86400) return null;
+    if (v < 1440) return `${two(Math.floor(v / 60))}:${two(v % 60)}`;
+    return `${two(Math.floor(v / 3600))}:${two(Math.floor(v / 60) % 60)}${v % 60 ? `:${two(v % 60)}` : ""}`;
+  }
+  const m = typeof v === "string" && /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(?:([AaPp])\.?\s*[Mm]\.?)?\s*$/.exec(v);
+  if (!m) return null;
+  let h = +m[1];
+  const mi = +m[2], s = m[3] === void 0 ? null : +m[3], half = m[4]?.toLowerCase();
+  if (mi > 59 || s !== null && s > 59) return null;
+  if (half) {
+    if (h < 1 || h > 12) return null;
+    h = h % 12 + (half === "p" ? 12 : 0);
+  } else if (h > 23) return null;
+  return `${two(h)}:${two(mi)}${s ? `:${two(s)}` : ""}`;
+}
+function offsetOf(v) {
+  if (v === void 0 || v === null || v === "") return 0;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v !== "string") return null;
+  if (/^\s*[-+]?\d+(\.\d+)?\s*$/.test(v)) return +v;
+  const m = /^\s*([-+]?)(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/.exec(v);
+  if (!m || +m[3] > 59 || m[4] !== void 0 && +m[4] > 59) return null;
+  return (m[1] === "-" ? -1 : 1) * (+m[2] * 3600 + +m[3] * 60 + +(m[4] || 0));
+}
+function entry(s, list2) {
+  if (!s || typeof s !== "object" || Array.isArray(s)) return null;
+  const bad = (why) => {
+    console.warn(`Simple Status: the schedule entry ${JSON.stringify(typeof s.say === "string" ? s.say : s).slice(0, 120)} is left out: ${why}.`);
+    return null;
+  };
+  if (typeof s.say !== "string") return bad("it has no say");
+  let when2;
+  if (s.at !== void 0) {
+    const at2 = clockTime(s.at);
+    if (at2 === null) return bad(`its time ${JSON.stringify(s.at)} is not a clock time such as 21:30 or 9:30 PM`);
+    when2 = { at: at2 };
+  } else if (s.sun === "sunset" || s.sun === "sunrise") {
+    const offset = offsetOf(s.offset);
+    if (offset === null) return bad(`its offset ${JSON.stringify(s.offset)} is not seconds or -01:00:00`);
+    when2 = { sun: s.sun, offset };
+  } else return bad(s.sun !== void 0 ? `its sun ${JSON.stringify(s.sun)} is not sunset or sunrise` : "it has no at or sun");
+  return { say: s.say, ...when2, ...typeof s.entity === "string" ? { entity: s.entity } : {}, ...typeof s.when === "string" ? { when: s.when } : {}, ...Array.isArray(s.days) ? { days: list2(s.days).map((d) => d.slice(0, 3).toLowerCase()) } : {} };
+}
+function clean(c) {
+  const list2 = (v) => typeof v === "string" && v ? [v] : Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  const map = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  const strings = (v) => Object.fromEntries(Object.entries(map(v)).filter(([, x]) => typeof x === "string"));
+  const night = Array.isArray(c.night) && c.night.length === 2 && c.night.every((n) => Number.isFinite(+n)) ? c.night.map((n) => (Math.floor(+n) % 24 + 24) % 24) : [0, 6];
+  const p = map(c.package);
+  return {
+    exclude: list2(c.exclude),
+    may_be_offline: list2(c.may_be_offline),
+    night,
+    locks: strings(c.locks),
+    covers: strings(c.covers),
+    motion: Object.fromEntries(Object.entries(map(c.motion)).map(([a, v]) => [a, list2(v)])),
+    protect: (Array.isArray(c.protect) ? c.protect : []).filter((x) => x && typeof x.entity === "string").map((x) => ({ entity: x.entity, areas: list2(x.areas) })),
+    package: typeof p.entity === "string" ? { entity: p.entity, camera: typeof p.camera === "string" ? p.camera : "", path: typeof p.path === "string" ? p.path : "", where: typeof p.where === "string" ? p.where : "" } : null,
+    timeline: typeof c.timeline === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(c.timeline) ? c.timeline : "",
+    schedule: (Array.isArray(c.schedule) ? c.schedule : []).map((s) => entry(s, list2)).filter(Boolean),
+    moves: Object.fromEntries(Object.entries(map(c.moves)).filter(([, v]) => typeof v === "string" || v && typeof v.say === "string")),
+    learn_moves: c.learn_moves !== false,
+    store: typeof map(c.store).hush === "string" && typeof map(c.store).normal === "string" ? { hush: c.store.hush, normal: c.store.normal } : null,
+    water_valve: typeof c.water_valve === "string" && /^(valve|switch)\./.test(c.water_valve) ? c.water_valve : "",
+    low_battery: Number.isFinite(+c.low_battery) && c.low_battery !== null && c.low_battery !== "" ? +c.low_battery : 15,
+    wide: c.wide === true,
+    h24: c.h24 === true ? true : c.h24 === false ? false : void 0,
+    theme: c.theme === "night" || c.theme === "paper" ? c.theme : "auto",
+    height: /^\s*\d+(\.\d+)?\s*$/.test(c.height) ? `${parseFloat(c.height)}px` : typeof c.height === "string" ? c.height : ""
+    // a bare number: pixels
+  };
+}
+function inRooms(opts, areas = {}) {
+  const same = (s) => String(s).trim().toLowerCase(), by = new Map(Object.values(areas).map((a) => [same(a.name), a.area_id])), missing = [];
+  const id = (a) => {
+    const x = areas[a] ? a : by.get(same(a));
+    if (!x) missing.push(a);
+    return x || a;
+  };
+  const protect = opts.protect.map((p) => ({ ...p, areas: p.areas.map(id) })), motion = {};
+  for (const [a, es] of Object.entries(opts.motion)) motion[id(a)] = [...motion[id(a)] || [], ...es];
+  return { opts: { ...opts, protect, motion }, missing: [...new Set(missing)] };
+}
+
+// src/report.js
+function standing(said, w, { inside: inside2 = false, starting: starting2 = false } = {}) {
+  const row = (n) => said.look.rows.find((r) => r.name === n), heat = said.look.heat, lit = said.lit.length;
+  return {
+    fine: starting2 ? [] : ["Secure", "Safe"].filter((n) => {
+      const r = row(n);
+      return r?.ok && !r.blind && !(n === "Secure" && inside2);
+    }),
+    heat: heat ? `${w.deg(heat.current)}\xB0${heat.to !== void 0 ? ` \u2192 ${heat.to}\xB0` : ""}` : "",
+    lit: lit ? `${lit} ${said.lit.every((u) => u.kind === "lights") ? lit === 1 ? "room" : "rooms" : lit === 1 ? "light" : "lights"} lit` : ""
+  };
+}
+function report(said, w, { trip: trip2 = null, news = [], events = [], next: next2 = null, starting: starting2 = false, o = {}, now = said.t } = {}) {
+  const calm = said.tone === "calm", away2 = !!trip2 && calm;
+  const line = away2 ? told(news, !said.blind, w.tz, { ...o, now }) : text(said.hero);
+  let detail = "";
+  if (away2 && trip2.out) {
+    const s = standing(said, w, { inside: events.some((e) => e.going), starting: starting2 });
+    detail = [...s.fine, s.heat, s.lit].filter(Boolean).join(" \xB7 ");
+  } else if (calm) detail = said.proof.join(" \xB7 ");
+  else detail = said.tone === "note" ? said.why : said.does || "";
+  return {
+    state: away2 && !trip2.out ? `While you were out: ${line}` : line,
+    // (back home: the sentence alone would read as the present)
+    tone: said.tone,
+    people: said.who || "",
+    detail,
+    next: next2 ? `${next2.say.slice(0, 1).toUpperCase()}${next2.say.slice(1)} ${/^around /.test(next2.at) ? "" : "at "}${next2.at}` : ""
+  };
+}
+
+// src/store.js
+var KEY = "simple-status-teach";
+var B = 36;
+var HELD = 60;
+var seen = (s) => `${s?.last_updated ?? ""}|${s?.state}`;
+var MARK = { cleared: "~c", shut: "~s" };
+var KEPT2 = 30 * 86400;
+function code(key2) {
+  let h = 2166136261;
+  for (let i = 0; i < key2.length; i++) {
+    h ^= key2.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(B);
+}
+var num = (s) => {
+  const n = parseInt(s, B);
+  return Number.isFinite(n) ? n : null;
+};
+function parse(hushText, normalText) {
+  const t = { hush: {}, normal: {}, skip: {} };
+  for (const part of String(hushText || "").split(",")) {
+    const f = part.split(".");
+    if (f.length === 3 && f[0]) {
+      const at2 = num(f[1]), until = num(f[2]);
+      if (at2 !== null && until !== null) t.hush[f[0]] = { at: at2, until };
+    } else if (f.length === 2 && f[0]) {
+      const day = num(f[1]);
+      if (day !== null) t.skip[f[0]] = day;
+    }
+  }
+  for (const part of String(normalText || "").split(",")) {
+    const f = part.split(".");
+    if (f.length === 2 && f[0] && /^[nde]{1,3}$/.test(f[1])) t.normal[f[0]] = f[1];
+  }
+  return t;
+}
+function format2(t, now, max = 255) {
+  const room2 = (k) => (typeof max === "object" && max ? max[k] : max) ?? 255;
+  const fit2 = (parts, n) => {
+    const l = parts.slice();
+    while (l.length && l.map((p) => p.s).join(",").length > n) {
+      const i = l.findIndex((p) => !p.keep);
+      l.splice(i < 0 ? 0 : i, 1);
+    }
+    return l.map((p) => p.s).join(",");
+  };
+  const hush = Object.entries(t.hush || {}).filter(([, x]) => x.until ? x.until > now : now - x.at < 3 * 86400).sort((a, b) => a[1].at - b[1].at).map(([c, x]) => ({ s: `${c}.${Math.floor(x.at).toString(B)}.${Math.round(x.until || 0).toString(B)}`, keep: !x.until }));
+  const day = Math.floor(now / 86400);
+  const skip = Object.entries(t.skip || {}).filter(([, d]) => d >= day - 1).map(([c, d]) => ({ s: `${c}.${d.toString(B)}` }));
+  const normal = Object.entries(t.normal || {}).filter(([, b]) => b).map(([c, b]) => ({ s: `${c}.${b}` }));
+  return { hush: fit2([...skip, ...hush], room2("hush")), normal: fit2(normal, room2("normal")) };
+}
+var roomOf = (s) => {
+  const n = Math.floor(+s?.attributes?.max);
+  return Math.min(255, Number.isFinite(n) && n > 0 ? n : 100);
+};
+var Store = class {
+  /** where: { hush: "input_text.x", normal: "input_text.y" } or nothing. */
+  constructor(where) {
+    this.where = where && where.hush && where.normal ? where : null;
+    this._local = null;
+    this._sent = {};
+  }
+  _shared(hass) {
+    return !!this.where && !!hass?.states?.[this.where.hush] && !!hass.states[this.where.normal];
+  }
+  /**
+   * A helper's text. What this card wrote and Home Assistant has not shown back yet stands in for it, so a second
+   * tap builds on the first one's text and does not undo it. Once the helper shows that text, or anything else
+   * (another phone wrote), the helper's own text counts again.
+   */
+  _text(hass, e) {
+    const s = hass.states[e], own = s.state === "unknown" || s.state === "unavailable" ? "" : s.state, sent = this._sent[e];
+    if (!sent) return own;
+    const last2 = sent.values[sent.values.length - 1];
+    if (own === last2 || seen(s) !== sent.over && !sent.values.includes(own) || Date.now() / 1e3 - sent.at > HELD) {
+      delete this._sent[e];
+      return own;
+    }
+    return last2;
+  }
+  _texts(hass) {
+    if (this._shared(hass)) return [this._text(hass, this.where.hush), this._text(hass, this.where.normal)];
+    if (!this._local) {
+      try {
+        this._local = JSON.parse(localStorage.getItem(KEY) || "[]");
+      } catch (_) {
+        this._local = [];
+      }
+      if (!Array.isArray(this._local)) this._local = [];
+    }
+    return [this._local[0] || "", this._local[1] || ""];
+  }
+  /** What identifies the stored words, so the card can tell when another phone changed them. */
+  stamp(hass) {
+    return this._texts(hass).join("|");
+  }
+  /** As the engine wants it: by the things' own keys. keys: every key that may be named. */
+  read(hass, keys) {
+    const raw = parse(...this._texts(hass)), by = new Map(keys.map((k) => [code(k), k])), t = { hush: {}, normal: {}, skip: {} };
+    for (const kind of ["hush", "normal", "skip"]) for (const [c, v] of Object.entries(raw[kind])) if (by.has(c)) t[kind][by.get(c)] = v;
+    return t;
+  }
+  /** Change what is stored: change(raw) edits the coded form in place. */
+  async write(hass, change, now) {
+    const was = this._texts(hass), raw = parse(...was);
+    change(raw);
+    if (this._shared(hass)) {
+      const { hush, normal } = this.where, out = format2(raw, now, { hush: roomOf(hass.states[hush]), normal: roomOf(hass.states[normal]) });
+      const set = async (e, value, base) => {
+        if (base === value) return;
+        const sent = this._sent[e] ||= { values: [], over: seen(hass.states[e]) };
+        sent.values.push(value);
+        sent.at = Date.now() / 1e3;
+        try {
+          await hass.callService("input_text", "set_value", { entity_id: e, value });
+        } catch (err) {
+          if (this._sent[e] === sent) {
+            sent.values = sent.values.filter((x) => x !== value);
+            if (!sent.values.length) delete this._sent[e];
+          }
+          throw err;
+        }
+      };
+      const done = await Promise.allSettled([set(hush, out.hush, was[0]), set(normal, out.normal, was[1])]);
+      const failed = done.find((d) => d.status === "rejected");
+      if (failed) throw failed.reason;
+    } else {
+      const out = format2(raw, now);
+      this._local = [out.hush, out.normal];
+      try {
+        localStorage.setItem(KEY, JSON.stringify(this._local));
+      } catch (_) {
+      }
+    }
+  }
+  /** Until when things were put away on any device: { cleared, shut } (seconds; 0: never). Only helpers are shared: without them each device keeps its own. */
+  marks(hass) {
+    if (!this._shared(hass)) return { cleared: 0, shut: 0 };
+    const raw = parse(...this._texts(hass));
+    return { cleared: raw.hush[MARK.cleared]?.at || 0, shut: raw.hush[MARK.shut]?.at || 0 };
+  }
+  /** Put away up to t, for every device (which: "cleared" | "shut"). Without helpers there is nothing to write. */
+  mark(hass, which, t, now) {
+    return this._shared(hass) ? this.write(hass, (r) => {
+      r.hush[MARK[which]] = { at: Math.ceil(t), until: Math.round(now + KEPT2) };
+    }, now) : Promise.resolve();
+  }
+  // ceil: what happened in that very second was seen too
+  hush(hass, key2, now, until) {
+    return this.write(hass, (r) => {
+      r.hush[code(key2)] = { at: Math.floor(now), until: until ? Math.round(until) : 0 };
+    }, now);
+  }
+  // floor: it holds from this very second
+  flag(hass, key2, now) {
+    return this.write(hass, (r) => {
+      delete r.hush[code(key2)];
+      delete r.normal[code(key2)];
+    }, now);
+  }
+  normal(hass, key2, band2, now) {
+    return this.write(hass, (r) => {
+      const c = code(key2), b = r.normal[c] || "";
+      if (!b.includes(band2)) r.normal[c] = b + band2;
+      delete r.hush[c];
+    }, now);
+  }
+  skip(hass, entity, day, now) {
+    return this.write(hass, (r) => {
+      r.skip[code(entity)] = day;
+    }, now);
+  }
+};
+
+// src/styles.js
+var STYLES = `
+:host { display: block; }
+ha-card { display: block; --bg: #F5F1E8; --ink: #1D1B18; --soft: #6F6A60; --faint: #A39C8D; --rule: #DDD6C8; --mark: #F2C14E; --late: #C77700; --btn: #1D1B18; --btnink: #F5F1E8;
+  background: var(--bg); color: var(--ink); border: 0; box-shadow: none; border-radius: 28px; overflow: hidden; transition: background .6s, color .6s;
+  font-family: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif; -webkit-font-smoothing: antialiased; }
+ha-card.night { --bg: #121315; --ink: #F1ECE2; --soft: #A39D90; --faint: #77726A; --rule: #2A2B2E; --late: #F2C14E; --btn: #F1ECE2; --btnink: #121315; }
+ha-card.alarm { --bg: #9E1B12; --ink: #FFF6EE; --soft: #F6CFC4; --faint: #D98C7E; --rule: #B8443A; --mark: #FFF6EE; --late: #FFF6EE; --btn: #FFF6EE; --btnink: #9E1B12; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+.screen { container-type: inline-size; min-height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); padding: 28px 26px 18px; position: relative; display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; border-radius: 4px; }
+button:focus-visible, .line:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.when, .why, .proof, .slot, .line, .list { font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+.aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.when { font-weight: 600; font-size: 12px; line-height: 1.2; letter-spacing: .12em; text-transform: uppercase; color: var(--soft); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; min-height: 14px; }
+.when em { font-style: normal; margin-left: auto; display: inline-flex; align-items: center; gap: 12px; } .when em:has(.shut) .back { display: none; }
+.lamp { flex: none; width: 9px; height: 9px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px var(--faint); }
+.lamp.note { background: var(--late); box-shadow: none; }
+.lamp.alarm { background: #fff; box-shadow: 0 0 0 5px rgba(255,255,255,.25); animation: pulse 1.2s infinite; }
+.lamp.off { background: var(--faint); box-shadow: none; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(255,255,255,0); } }
+
+h1 { font-weight: 500; letter-spacing: -.02em; margin: 22px 0 0; font-size: clamp(27px, 10.6cqi, 44px); line-height: 1.1; text-wrap: balance; overflow-wrap: break-word; }
+h1.big { font-size: clamp(46px, 17.5cqi, 78px); line-height: 1; letter-spacing: -.035em; }
+h1.mid { font-size: clamp(30px, 10cqi, 50px); }
+h1.long { font-size: clamp(24px, 8.6cqi, 36px); line-height: 1.14; }
+h1 .w { display: inline; border-radius: 3px; padding: 0 .06em; margin: 0 -.06em; background: linear-gradient(transparent 58%, var(--mark) 58%, var(--mark) 94%, transparent 94%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.night h1 .w { background: none; color: var(--mark); padding: 0; margin: 0; }
+.alarm h1 .w { background: none; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .12em; }
+h1 .w.sel { background: var(--mark); } .night h1 .w.sel { background: color-mix(in srgb, var(--mark) 22%, transparent); }
+.then h1 { opacity: .82; }
+
+.why, .proof { display: flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; } .why[aria-expanded=true], .proof[aria-expanded=true] { width: 100%; }
+.see, .shut { flex: none; font-style: normal; } .see { font-size: 17px; line-height: 1; font-weight: 500; color: var(--faint); margin-top: -2px; }
+.shut { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px 7px 13px; margin-block: -7px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1; letter-spacing: 0; text-transform: none; } .shut b { font-size: 18px; line-height: 12px; font-weight: 400; }
+.why { font-weight: 500; font-size: 13.5px; line-height: 1.4; color: var(--soft); margin: 12px 0 0; padding: 2px 0; text-wrap: balance; }
+.proof { margin: 15px 0 0; font-weight: 600; font-size: 11.5px; line-height: 1.6; letter-spacing: .11em; text-transform: uppercase; color: var(--soft); padding: 4px 0; }
+div.tokens { width: 100%; flex-wrap: wrap; gap: 2px 7px; } .tokens button { letter-spacing: inherit; text-transform: inherit; padding: 4px 0; margin: -4px 0; } .tokens > i { font-style: normal; } .tokens .u { color: var(--ink); border-bottom: 1.5px dotted var(--faint); border-radius: 0; padding-bottom: 1px; margin-bottom: -1px; } .tokens .u.sel { border-bottom-style: solid; border-color: var(--ink); } .tokens .more { padding: 4px 14px 4px 4px; } .tokens button:has(.shut) { margin-left: auto; }
+.proof u { text-decoration: none; color: var(--ink); }
+p.body { font-size: clamp(17px, 6cqi, 22px); line-height: 1.6; color: var(--soft); margin: 12px 0 0; text-wrap: pretty; }
+/* A word that can be touched. Its underline is a bar: --p says how far along the thing is. */
+p.body .o { display: inline; font-weight: 500; color: var(--ink); white-space: nowrap; border-radius: 4px 4px 0 0; padding: 0 0 .17em;
+  background: linear-gradient(var(--ink), var(--ink)) 0 100% / var(--p, 0%) 3px no-repeat, linear-gradient(var(--rule), var(--rule)) 0 100% / 100% 3px no-repeat; }
+p.body .nb { white-space: nowrap; }
+p.body .o.wrap { white-space: normal; } p.body .o.sel { background-color: color-mix(in srgb, var(--ink) 12%, transparent); }
+p.body b { font-weight: 500; color: var(--ink); }
+
+.wide { flex: 1; display: flex; flex-direction: column; }
+.grow { flex: 1; min-height: 16px; }
+/* The one place for buttons, always just above the line. */
+.slot { margin: 0 0 14px; } .slot.none { margin: 0; }
+.cap { display: flex; align-items: baseline; gap: 12px; font-size: 13.5px; line-height: 1.4; color: var(--soft); margin: 0 2px 9px; }
+.cap b, .cap button { color: var(--ink); font-weight: 600; } .cap > button { margin-left: auto; white-space: nowrap; padding: 6px 0; margin-block: -6px; }
+.cap .u { border-bottom: 1.5px dotted var(--faint); border-radius: 0; position: relative; } .cap .u::after { content: ""; position: absolute; inset: -10px 0; }
+/* A name in the line that is a word itself ("hall, kitchen"): as it was read, and a finger's height to hit. */
+.cap .n { font-weight: inherit; white-space: nowrap; line-height: 1.4; } .cap .n::after { inset: -4.5px -2px; } .cap.names { line-height: 2.2; } /* (lines of names stand as far apart as a name can be hit: one on the next line is not under the finger that meant this one) */
+.row { display: flex; gap: 8px; }
+.go { flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 14px; border-radius: 19px; background: var(--btn); color: var(--btnink); font-weight: 600; font-size: 17px; line-height: 1.15; transition: transform .12s, opacity .2s; }
+button.go:active { transform: scale(.985); }
+.go.quiet { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--rule); }
+.go.armed { background: none; color: var(--ink); box-shadow: inset 0 0 0 2px var(--late); }
+.go.s { flex: 0 0 72px; font-size: 24px; } .go.t { font: 500 26px/1 ui-serif, "New York", Georgia, serif; }
+.go[disabled] { opacity: .5; cursor: default; }
+.does { font-size: 13.5px; line-height: 1.6; color: var(--soft); margin: 10px 2px 0; }
+.does .u { color: var(--ink); font-weight: 600; border-bottom: 1.5px dotted var(--faint); border-radius: 0; padding: 3px 0; }
+.clip { display: block; width: 100%; height: 140px; margin: 0 0 12px; border-radius: 18px; background: var(--rule); overflow: hidden; }
+.clip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* What happened while nobody was home: the picture takes the room there is. */
+.slot.fill { flex: 100 1 128px; min-height: 128px; max-height: 480px; display: flex; flex-direction: column; margin-top: 14px; }
+.shot { position: relative; flex: 1; min-height: 0; width: 100%; border-radius: 20px; overflow: hidden; background: var(--rule); } .shot[disabled] { cursor: default; }
+.shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
+.shot span { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px 11px; background: linear-gradient(transparent, rgba(0,0,0,.62)); color: #fff; font-size: 14px; font-weight: 500; line-height: 1.3; text-wrap: pretty; } .shot b { font-weight: 700; margin-right: 3px; }
+.line .ev { top: 19px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: var(--rule); box-shadow: 0 0 0 2.5px var(--bg); } .ev img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: 50% 35%; display: block; }
+.line .ev.bare { top: 29px; width: 14px; height: 14px; margin-left: -7px; background: var(--ink); } .line .ev.bad { background: var(--late); } .line .ev.hole { background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft), 0 0 0 2.5px var(--bg); }
+.line .ev.bare.old { top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; background: var(--soft); box-shadow: 0 0 0 2px var(--bg); } /* seen and put away: a small dot, still there to touch */
+.ev.sel { z-index: 1; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--ink); }
+.ev i { position: absolute; right: -5px; top: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--bg); font: 700 10.5px/16px -apple-system, system-ui, sans-serif; text-align: center; } .ev.bare i { right: -11px; top: -11px; }
+
+.line { position: relative; height: 72px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; border-radius: 6px; }
+.line div { position: absolute; pointer-events: none; } .marks, .hours { inset: 0; }
+.track { left: 0; right: 0; top: 35px; height: 2px; background: var(--rule); border-radius: 2px; }
+.seg.in { top: 32px; height: 8px; border-radius: 4px; background: var(--ink); }
+.seg.out { top: 35px; height: 2px; background: var(--soft); }
+.seg.gap { top: 34px; height: 4px; background: var(--bg); }
+.seg.late { top: 29px; height: 14px; min-width: 3px; border-radius: 4px; background: var(--late); }
+.dot { top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft); } .dot.was { background: var(--ink); box-shadow: 0 0 0 2px var(--bg); }
+.name { top: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 12.5px; line-height: 18px; color: var(--ink); } .name s { text-decoration: none; font-weight: 500; color: var(--soft); } .name.late { color: var(--late); }
+.knob { top: 27px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 2px var(--ink), 0 4px 14px rgba(0,0,0,.25); }
+.knob:after { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--ink); } .knob.late:after { background: var(--late); }
+.knob.away { box-shadow: 0 0 0 2px var(--soft), 0 4px 14px rgba(0,0,0,.25); } .knob.away:after { background: var(--soft); }
+.hours { font-weight: 500; font-size: 10.5px; line-height: 1; letter-spacing: .06em; color: var(--faint); text-transform: uppercase; }
+.hours span { position: absolute; top: 58px; transform: translateX(-50%); white-space: nowrap; } .hours span.first, .hours span.last { transform: none; }
+.knob.gone { display: none; } .when em .shut { letter-spacing: 0; }
+
+.list { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.list li { display: grid; grid-template-columns: 20px 84px 1fr; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14.5px; line-height: 1.35; color: var(--soft); }
+.list li b { font: 500 16px/1.3 ui-serif, "New York", Georgia, serif; color: var(--ink); }
+.list li em { font-style: normal; color: var(--ink); opacity: .55; font-size: 13px; }
+.list li.no em, .list li.no b { opacity: 1; color: var(--late); }
+.list .u { color: var(--ink); border-bottom: 1.5px dotted var(--faint); border-radius: 0; position: relative; } .list .u::after { content: ""; position: absolute; inset: -8px 0; }
+.list .usual { grid-template-columns: 20px 1fr; }
+.list li.pick { display: block; padding: 0; } .list .pick .row { display: block; width: 100%; padding: 9px 0; } .list .pick b, .list .pick span { display: block; } .list .pick span { font-size: 13.5px; } .list .pick .sel b { color: var(--late); }
+
+/* A low screen (a folded phone, a phone on its side): the same, closer together. */
+@media (max-height: 720px) {
+  .slot.fill { margin-top: 6px; } h1.mid { font-size: clamp(28px, 9.4cqi, 44px) !important; }
+  .screen { padding: 20px 22px 12px; }
+  h1 { margin-top: 15px; font-size: clamp(25px, 9cqi, 38px); } h1.big { font-size: clamp(42px, 15cqi, 64px); } h1.long { font-size: clamp(22px, 7.4cqi, 32px); }
+  .why { margin-top: 8px; } .proof { margin-top: 9px; } p.body { margin-top: 6px; line-height: 1.52; font-size: clamp(16px, 5.6cqi, 20px); }
+  .grow { min-height: 8px; } .slot { margin-bottom: 8px; } .go { min-height: 50px; border-radius: 17px; } .cap { margin-bottom: 7px; }
+  .list { margin-top: 8px; } .list li { padding: 6px 0; font-size: 14px; } .clip { height: 104px; }
+}
+/* A wide card (an unfolded phone, a tablet): larger, and the button at the side a thumb is on. */
+@container (min-width: 560px) {
+  .when em:has(.shut) .back { display: inline; }
+  .slot { align-self: flex-end; width: min(400px, 100%); } .slot.fill { align-self: stretch; width: 100%; max-height: 640px; } .slot.none { width: 0; }
+  h1.mid { font-size: clamp(44px, 8.6cqi, 76px); } h1 { font-size: clamp(38px, 7.6cqi, 60px); } h1.big { font-size: clamp(64px, 14cqi, 116px); } h1.long { font-size: clamp(32px, 6.2cqi, 48px); }
+  p.body { font-size: clamp(20px, 4cqi, 28px); } .clip { height: 190px; }
+  .when em { position: absolute; right: 26px; }
+  /* what was checked, in two columns: it fits without scrolling */
+  .list { display: grid; grid-template-columns: 1fr 1fr; column-gap: 34px; } .list .usual, .list li.pick { grid-column: 1 / -1; }
+}
+/* Wide enough for two: the sentence on one side, its button on the other, the day across both. */
+@container (min-width: 760px) {
+  .wide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 34%); grid-template-rows: 1fr; column-gap: 40px; margin-bottom: 6px; }
+  .wide .grow { display: none; } .wide .slot { align-self: end; width: auto; } .wide .slot.fill { align-self: stretch; margin-top: 0; }
+  .wide:has(.slot.fill:not(.held)) { grid-template-columns: minmax(0, 1fr) minmax(320px, 46%); } .wide:has(.slot.fill:not(.held)) .when em { position: static; } .wide .slot.fill.held { margin-top: 28px; } /* (a picture held on the day line moves nothing: it stands under who is home) */
+  .wide:has(.slot.none) { grid-template-columns: 1fr; }
+  h1 { font-size: clamp(36px, 6cqi, 60px); } h1.mid { font-size: clamp(38px, 5.6cqi, 66px) !important; } h1.big { font-size: clamp(64px, 12cqi, 116px); } h1.long { font-size: clamp(30px, 5cqi, 48px); }
+  p.body { font-size: clamp(20px, 3.4cqi, 28px); }
+}
+@media (prefers-reduced-motion: reduce) { .lamp.alarm { animation: none; } ha-card, .go { transition: none; } }
+`;
+
+// src/touch.js
+var DO = { lock: "Lock", close: "Close", off: "Turn off", pause: "Pause", play: "Play", stop: "Stop", dock: "Send home", shut: "Shut off" };
+var IS = { unlocked: "unlocked", open: "open", lit: "on", tv: "on", speaker: "playing", running: "running", heating: "heating", cooling: "cooling", cleaning: "cleaning", returning: "heading back" };
+var BAND = { n: "at night", d: "by day", e: "in the evening" };
+var isNight = (T, tz) => {
+  const h = hourOf(T, tz);
+  return h >= 17 || h < 6;
+};
+var bare2 = (n) => {
+  const s = String(n).replace(/^the /, "");
+  return s.slice(0, 1).toUpperCase() + s.slice(1);
+};
+var call = (how, f, entity) => ({ how, key: f.u.key, entity, ask: how === "lock" || how === "close", name: f.u.label || f.u.name });
+var key = (how, f, entity, more) => {
+  const c = call(how, f, entity);
+  return { label: DO[how], calls: [c], ask: c.ask, ...more };
+};
+function stepper(hass, entity, keep) {
+  const s = hass.states?.[entity], a = s?.attributes || {}, can = +a.supported_features || 0;
+  if (!s || !known(s.state) || s.state === "off") return null;
+  const step = a.target_temp_step > 0 ? a.target_temp_step : hass.config?.unit_system?.temperature === "\xB0C" ? 0.5 : 1, min = a.min_temp ?? -Infinity, max = a.max_temp ?? Infinity;
+  if (can & 1 && typeof a.temperature === "number") return { entity, value: a.temperature, step, min, max };
+  const low = a.target_temp_low, high = a.target_temp_high, now = a.current_temperature;
+  if (!(can & 2) || typeof low !== "number" || typeof high !== "number") return null;
+  const on = keep === "low" || keep === "high" ? keep : a.hvac_action === "cooling" ? "high" : /heating$/.test(a.hvac_action) || typeof now !== "number" || now - low <= high - now ? "low" : "high";
+  return on === "low" ? { entity, value: low, step, min, max: Math.min(max, high), side: on, low, high } : { entity, value: high, step, min: Math.max(min, low), max, side: on, low, high };
+}
+var side = (step, value = step?.value) => step?.side ? `${step.side === "low" ? "heat" : "cool"} to ${value}\xB0` : "";
+function touch(w, said, k, T, hass, keep) {
+  const h12 = w.opts.h24 !== true, o = { h12 }, night = isNight(T, w.tz), own = (e) => /^[a-z_]+\.[a-z0-9_]+$/.test(e) ? e : null;
+  const from = (f2) => f2.atLeast ? "" : ` since ${since(f2.since, T, w.tz, { h12, ampm: false })}`;
+  if (k === "package") {
+    const p = said.package;
+    return p && { title: "Package", text: `${p.where || "at the door"} since ${since(p.since, T, w.tz, { h12, ampm: false })}`, picture: p.camera, keys: p.path ? [{ label: "See the package", act: "package" }] : [] };
+  }
+  const a = said.aside.find((x) => x.key === k);
+  if (a) {
+    const text2 = a.alarm ? a.until ? `silenced until ${clock(a.until, w.tz, o)}` : "marked as handled" : a.how === "hush" ? a.until ? `left as it is until ${clock(a.until, w.tz, o)}` : "left as it is until it ends" : "normal here at this hour";
+    return { title: bare2(a.name), text: text2, open: k, keys: [{ label: a.alarm ? "Show the alarm again" : "Flag it again", act: "flag", quiet: true }] };
+  }
+  if (k === "lit") {
+    const l = said.lit || [], free = l.filter((u2) => !(u2.area && said.guarded?.has(u2.area))), name = (u2) => (u2.place || u2.label || u2.name).replace(/^the /, ""), some = l.slice(0, 4), more = l.length > 4 ? ` and ${l.length - 4} more` : "";
+    if (!l.length) return null;
+    return { title: "Lights", text: `${some.map(name).join(", ")}${more}`, words: [...some.flatMap((u2, i) => [...i ? [", "] : [], { t: name(u2), k: u2.key }]), ...more ? [more] : []], keys: free.length ? [{ label: free.length > 1 ? "Turn all off" : "Turn off", calls: free.map((u2) => ({ how: "off", key: u2.key, entity: u2.key, ask: false, name: u2.label || u2.name })), ask: free.length > 1, quiet: true }] : [] };
+  }
+  if (k.startsWith("group:")) {
+    const g2 = k.slice(6), fs = said.facts.filter((f2) => f2.group === g2 && f2.tier === "going"), fix = fs.filter((f2) => f2.fix);
+    if (!fs.length) return null;
+    const how = fix[0]?.fix[0], same = fix.filter((f2) => f2.fix[0] === how);
+    return { title: g2 === "speaker" ? "Music" : g2 === "tv" ? "TVs" : bare2(g2), text: fs.map((f2) => f2.u.place.replace(/^the /, "") || f2.u.name).join(", "), keys: same.length ? [{ label: `${DO[how]}${how === "dock" ? "" : " all"}`, calls: same.map((f2) => call(how, f2, f2.fix[1])), ask: how === "lock" || how === "close" }] : [] };
+  }
+  let f = said.facts.find((x) => x.u.key === k && x.tier !== "small");
+  const u = w.byKey.get(k);
+  if (u?.kind === "climate") {
+    const r = w.climateAt(u, T), guarded = u.area && said.guarded?.has(u.area), step = guarded ? null : stepper(hass, k, keep);
+    return { title: bare2(u.name), text: known(r?.current) && Number.isFinite(+r.current) ? `${w.deg(r.current)}\xB0 now` : "", open: k, step, keys: [] };
+  }
+  const lit = !f && (said.lit || []).find((x) => x.key === k), on = lit ? w.active(lit, T) : null;
+  if (on?.on) {
+    const guarded = !!(lit.area && said.guarded?.has(lit.area));
+    f = { u: lit, tier: "going", group: "lit", since: on.since, atLeast: on.atLeast, fix: guarded ? null : ["off", lit.key], guarded };
+  }
+  if (!f) {
+    const b = (said.look?.blind || []).find((i2) => i2.u.key === k);
+    if (b) return { title: `${bare2(b.u.label || b.u.name)}${b.u.kind === "bad" ? " sensor" : ""}`, text: `not answering ${silentFor(b.a.since, T, w.tz, o)}`, open: own(k), keys: [] };
+    const i = (said.upkeep || []).find((x) => x.entity === k);
+    return i ? { title: i.name, text: `${i.what}${i.since ? ` since ${since(i.since, T, w.tz, o)}` : ""}`, open: own(k), keys: [] } : null;
+  }
+  const is = f.held !== void 0 ? `not answering ${silentFor(f.held, T, w.tz, o)}; ${f.how || IS[f.group]} then` : `${f.how || IS[f.group] || "on"}${from(f)}`;
+  const out = { title: f.group === "tv" && f.u.place ? "TV" : bare2(f.u.label || f.u.name), text: `${f.u.place && f.group === "tv" ? `${f.u.place.replace(/^the /, "")}, ` : ""}${is}`, open: own(k), keys: [] };
+  const s = hass.states?.[k], feat = +s?.attributes?.supported_features || 0;
+  if (f.guarded) out.text += "; not switched from here just now";
+  else if (f.group === "tv") {
+    if (s?.state === "playing" && feat & 1) out.keys.push(key("pause", f, k));
+    else if (s?.state === "paused" && feat & 16384) out.keys.push(key("play", f, k));
+    if (feat & 256) out.keys.push(key("off", f, k, { quiet: out.keys.length > 0 }));
+  } else if (f.group === "cleaning") {
+    if (feat & 4) out.keys.push(key("pause", f, k));
+    if (feat & 16) out.keys.push(key("dock", f, k, { quiet: out.keys.length > 0 }));
+  } else if (f.fix) out.keys.push(key(f.fix[0], f, f.fix[1], lit ? { quiet: true } : void 0));
+  if (f.tier === "loose") {
+    if (!f.fix && !f.guarded && f.held === void 0) out.text += "; the house cannot do this one";
+    out.keys.push({ label: night ? "Fine tonight" : "Fine today", act: "fine", quiet: true, always: f.why === "away" ? "" : `Always fine ${BAND[band(hourOf(T, w.tz))]}` });
+  }
+  return out;
+}
+var DOING = { lock: "Locking", close: "Closing", off: "Turning off", pause: "Pausing", play: "Starting", stop: "Stopping", dock: "Sending home", shut: "Shutting off" };
+var doing = (calls) => `${calls.every((c) => c.how === calls[0].how) ? DOING[calls[0].how] : "Putting it right"}\u2026`;
+var PAST = { lock: "locked", close: "closed", off: "off", pause: "paused", play: "playing", stop: "stopped", dock: "heading back", shut: "shut off" };
+var NOT = { lock: "did not lock", close: "did not close", off: "did not turn off", pause: "did not pause", play: "did not start", stop: "did not stop", dock: "did not turn back", shut: "is still open" };
+var patience = (calls) => Math.max(...calls.map((c) => ({ close: 45, shut: 45, lock: 20, dock: 20 })[c.how] || 12));
+function did(c, w, states) {
+  const s = states[c.entity]?.state, u = w.byKey.get(c.key);
+  if (c.how === "lock") return s === "locked";
+  if (c.how === "close" || c.how === "shut") return s === "closed" || s === "off";
+  if (c.how === "off") return u && (u.kind === "lights" || u.kind === "light") ? u.ents.every((e) => states[e]?.state !== "on") : ["off", "standby", "unavailable"].includes(s);
+  if (c.how === "pause") return s !== "playing" && s !== "cleaning";
+  if (c.how === "play") return s === "playing";
+  if (c.how === "stop") return s !== "playing";
+  if (c.how === "dock") return s === "returning" || s === "docked";
+  return true;
+}
+function outcome(calls, fine) {
+  if (fine && calls.length > 2 && calls.every((c) => c.how === "off" && /^lights?[.:]/.test(c.key))) return `Lights off in ${calls.length} rooms`;
+  const l = calls.map((c) => `${String(c.name).replace(/^the /, "")} ${(fine ? PAST : NOT)[c.how]}`), s = l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}`;
+  return s.slice(0, 1).toUpperCase() + s.slice(1);
+}
+
+// src/card.js
+var VERSION = true ? "0.7.0" : "dev";
+var TAG = "simple-status-card";
+var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
+var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
+var bare3 = (name) => cap(String(name).replace(/^the /, ""));
+var tied = (html) => html.replace(/(\d) h (\d+) min/g, "$1&nbsp;h&nbsp;$2&nbsp;min").replace(/(\d) (h|min|sec|%)(?![a-z])/g, "$1&nbsp;$2");
+var isEntity = (k) => typeof k === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(k);
+var SETTLE2 = 400;
+var CONFIRM = 550;
+var SNAP = 900;
+var ours = (p) => typeof p === "string" && /^\/(?![\/\\])/.test(p);
+var WARN = 3e3;
+var SLOW = 8e3;
+var SOON2 = 1e4;
+var HIDDEN = 300;
+var RETRY = [30, 120, 600];
+var starting = (h) => h?.config?.state === "NOT_RUNNING" || h?.config?.state === "STARTING";
+var PIC = 34;
+var DOT = 9;
+var CLEAR = 11.5;
+var HOLD = 8e3;
+var BRIEF = 2500;
+var LISTED = 600;
+var SEEN3 = "simple-status-seen";
+var CLEARED = "simple-status-cleared";
+var CAP = "--ha-view-sections-column-max-width";
+var LABEL = { theme: "Look", height: "Height", wide: "Use the whole width of the page", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what is started by hand every evening", hush: "Helper for \u201CFine tonight\u201D", normal: "Helper for \u201CAlways fine\u201D" };
+var HELP = { height: "A CSS length, such as 600px", wide: "For a page of its own on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as \u201CShut off the water\u201D when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
+var SimpleStatusCard = class extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._view = { open: null, sel: null, armed: null, note: "", more: null, temp: null, waits: [] };
+    this._keys = [];
+    this._scrub = null;
+    this._pick = null;
+    this._pics = /* @__PURE__ */ new Map();
+    this._trip = null;
+    this._events = [];
+    this._sig = null;
+    this._goAt = 0;
+    this._armedAt = 0;
+    this._marks = [];
+    this._dots = [];
+    this._held = null;
+    this._drawn = null;
+    this._long = false;
+    this._listedAt = 0;
+    this._stale = null;
+    this._epoch = 0;
+    this._fails = 0;
+    this._tried = 0;
+    this._vis = () => {
+      if (!document.hidden) this._tick();
+    };
+  }
+  static getStubConfig() {
+    return {};
+  }
+  // The options most homes want; the rest (locks, motion, protect, schedule, moves...) are lists, written in YAML.
+  static getConfigForm() {
+    const names = { text: { multiple: true } }, helper = { entity: { filter: { domain: "input_text" } } };
+    return {
+      schema: [
+        { name: "theme", selector: { select: { mode: "dropdown", options: [{ value: "auto", label: "Follow Home Assistant" }, { value: "paper", label: "Light" }, { value: "night", label: "Dark" }] } } },
+        { name: "height", selector: { text: {} } },
+        { name: "wide", selector: { boolean: {} } },
+        { name: "exclude", selector: names },
+        { name: "may_be_offline", selector: { label: { multiple: true } } },
+        { name: "water_valve", selector: { entity: { filter: { domain: ["valve", "switch"] } } } },
+        { name: "low_battery", selector: { number: { min: 0, max: 50, mode: "box", unit_of_measurement: "%" } } },
+        { name: "learn_moves", default: true, selector: { boolean: {} } },
+        { name: "store", type: "expandable", title: "Remember on every device", schema: [{ name: "hush", selector: helper }, { name: "normal", selector: helper }] }
+      ],
+      computeLabel: (s) => LABEL[s.name],
+      computeHelper: (s) => HELP[s.name]
+    };
+  }
+  getCardSize() {
+    return 9;
+  }
+  getGridOptions() {
+    return { columns: "full" };
+  }
+  getLayoutOptions() {
+    return { grid_columns: "full" };
+  }
+  setConfig(config) {
+    if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Simple Status: the card's options must be a list of settings (or nothing at all).");
+    this._opts = clean(config);
+    this._store = new Store(this._opts.store);
+    this._world = null;
+    this._moves = null;
+    this._movesAt = 0;
+    this._learning = null;
+    this._error = "";
+    this._teachStamp = null;
+    this._trail = null;
+    this._stale = null;
+    this._owed = false;
+    this._failed = false;
+    this._fails = 0;
+    this._past = false;
+    this._none = false;
+    this._doubt = "";
+    this._kept = null;
+    this._told = null;
+    clearTimeout(this._rl);
+    clearTimeout(this._retry);
+    clearTimeout(this._slowT);
+    clearTimeout(this._staleT);
+    this._build();
+    if (this.isConnected) this._widen();
+    if (this._hass) this._start();
+  }
+  set hass(h) {
+    const prev = this._hass;
+    this._hass = h;
+    if (!this._opts || !h) return;
+    if (!this._world) {
+      if (!this._loading && !this._error) this._start();
+      return;
+    }
+    const now = Date.now() / 1e3, on = h.connected !== false, was = !prev || prev.connected !== false;
+    let changed = !prev;
+    this._woke(now);
+    if (on !== was) {
+      changed = true;
+      this._freeze();
+      if (on) {
+        this._epoch++;
+        if (starting(h)) this._reloadSoon(true);
+        else this._read();
+        this._fallSoon();
+      }
+    }
+    if (prev && starting(prev) !== starting(h)) {
+      changed = true;
+      if (!starting(h)) this._reloadSoon(true);
+    }
+    if (h.states !== this._kept) {
+      if (on) this._heard = now;
+      const n = Object.keys(h.states || {}).length;
+      if (n > this._count) this._born(h, prev?.states);
+      this._count = n;
+      if (!this._stale) {
+        if (keepUp(this._world, h, this._kept, this._watch)) changed = true;
+        this._kept = h.states;
+      } else if (on && this._danger(h)) this._thaw();
+    }
+    if (!prev || h.states !== prev.states) {
+      if (this._moves && noteRuns(this._moves, h, prev?.states)) changed = true;
+      if (this._store.stamp(h) !== this._teachStamp) changed = true;
+    }
+    if (prev && (h.themes?.darkMode !== prev.themes?.darkMode || h.locale !== prev.locale)) changed = true;
+    if (prev && (h.entities !== prev.entities || h.areas !== prev.areas || h.devices !== prev.devices)) this._reloadSoon();
+    if (changed) {
+      this._drawn = null;
+      this._refresh();
+    }
+  }
+  get hass() {
+    return this._hass;
+  }
+  /**
+   * With `wide`, the page this card is on lets it have its whole width: Home Assistant keeps a section to 500 px.
+   * What is kept free at the edges of a screen (a clock at the side of a folded phone, a camera) stays free.
+   */
+  _widen() {
+    this._narrow();
+    if (!this._opts?.wide) return;
+    for (let n = this; n; n = n.parentNode || n.host) if (n.localName === "hui-sections-view") {
+      n.style.setProperty(CAP, "1200px");
+      this._capped = n;
+      break;
+    }
+  }
+  _narrow() {
+    this._capped?.style.removeProperty(CAP);
+    this._capped = null;
+  }
+  connectedCallback() {
+    this._widen();
+    clearInterval(this._timer);
+    this._timer = setInterval(() => this._tick(), 3e4);
+    document.addEventListener("visibilitychange", this._vis);
+    if (typeof ResizeObserver === "function") {
+      this._ro = new ResizeObserver(([e]) => {
+        const w = Math.round(e.contentRect.width);
+        if (w && w !== this._wide) {
+          this._wide = w;
+          this._refresh();
+        }
+      });
+      this._ro.observe(this);
+    }
+    this._goAt = performance.now();
+    this._sig = null;
+    if (this._world) {
+      this._tick();
+      if (this._owed || this._failed) this._read();
+      else this._reloadSoon();
+      if (this._stale) {
+        this._fallSoon();
+        clearTimeout(this._staleT);
+        this._staleT = setTimeout(() => this._refresh(), WARN + 20);
+      }
+    } else if (this._hass && this._opts && !this._loading) this._start();
+  }
+  disconnectedCallback() {
+    this._narrow();
+    this._ro?.disconnect();
+    this._ro = null;
+    clearInterval(this._timer);
+    clearTimeout(this._rl);
+    clearTimeout(this._retry);
+    clearTimeout(this._slowT);
+    clearTimeout(this._staleT);
+    clearTimeout(this._back);
+    clearTimeout(this._armT);
+    clearTimeout(this._noteT);
+    clearTimeout(this._selT);
+    clearTimeout(this._waitT);
+    this._sendTemp();
+    document.removeEventListener("visibilitychange", this._vis);
+    if (this._raf) {
+      cancelAnimationFrame(this._raf);
+      this._raf = 0;
+    }
+    const v = this._view;
+    clearTimeout(v.temp?.timer);
+    this._scrub = null;
+    this._pick = null;
+    this._held = null;
+    clearTimeout(this._pickT);
+    this._drag = null;
+    v.armed = null;
+    v.sel = null;
+    v.note = "";
+    v.more = null;
+    v.waits = [];
+    v.temp = null;
+  }
+  // ---- reading the home -------------------------------------------------------------------------------------------
+  _h24(hass) {
+    if (this._opts.h24 !== void 0) return this._opts.h24;
+    const f = hass.locale?.time_format;
+    if (f === "24") return true;
+    if (f === "12") return false;
+    try {
+      return !new Intl.DateTimeFormat(f === "system" ? void 0 : hass.locale?.language, { hour: "numeric" }).resolvedOptions().hour12;
+    } catch (_) {
+      return false;
+    }
+  }
+  /**
+   * Read the home: what it is made of, and its last ten days. One reading at a time. A history that could not be read
+   * is asked again (after 30 s, 2 min, then every 10 min), and so is a reading that threw; a recorder that takes its
+   * time is not waited for: after a few seconds the card speaks from the present, and swaps when the history arrives.
+   */
+  async _start() {
+    if (this._loading) {
+      this._again = true;
+      return;
+    }
+    this._loading = true;
+    this._sure = false;
+    clearTimeout(this._rl);
+    clearTimeout(this._retry);
+    const hass = this._hass, now = Date.now() / 1e3, epoch = this._epoch, mine2 = this._opts;
+    let opts = null, read = false;
+    this._tried = now;
+    if (!this._world) this._refresh();
+    const slow = setTimeout(() => {
+      if (!this._world && opts && mine2 === this._opts) try {
+        const t = Date.now() / 1e3;
+        this._take(present(this._hass, opts, t), opts, this._hass, t);
+      } catch (_) {
+      }
+      this._refresh();
+    }, SLOW);
+    try {
+      const { opts: at2, missing } = inRooms(this._opts, hass.areas);
+      opts = { ...at2, h24: this._h24(hass) };
+      const r = await load(hass, opts, now);
+      if (mine2 !== this._opts) {
+        this._again = true;
+        return;
+      }
+      read = r.past || r.none;
+      if (read || !this._world) {
+        if (this._world?.causes) r.world.causes = new Map(this._world.causes);
+        let seen2;
+        const early = new Promise((ok) => {
+          seen2 = ok;
+        }), more = this._looking = lookBack(hass, r.world, now, seen2);
+        early.then(() => {
+          if (this._looking === more) this._looking = null;
+        });
+        if (this._world && this._past) await more;
+        else {
+          await early;
+          more.then((found) => {
+            if (found && this._world === r.world) {
+              this._drawn = null;
+              this._refresh();
+            }
+          });
+        }
+        if (mine2 !== this._opts) {
+          this._again = true;
+          return;
+        }
+        this._take(r, opts, hass, now);
+        this._record();
+        for (const p of opts.protect || []) if (!this._hass.states[p.entity] && !(this._warned ||= /* @__PURE__ */ new Set()).has(p.entity)) {
+          this._warned.add(p.entity);
+          console.warn(`Simple Status: the protect entity ${p.entity} is not in this home, so nothing is switched in ${(p.areas || []).join(", ") || "its rooms"}.`);
+        }
+        for (const a of missing) if (!(this._warned ||= /* @__PURE__ */ new Set()).has(a)) {
+          this._warned.add(a);
+          console.warn(`Simple Status: there is no area ${JSON.stringify(a)} in this home (protect, motion).`);
+        }
+        if ((!this._moves || now - this._movesAt > 6 * 3600) && !this._learning) this._learn(opts, r, now);
+      }
+    } catch (e) {
+      if (!this._world) this._error = String(e?.message || e);
+    } finally {
+      clearTimeout(slow);
+      this._loading = false;
+      const on = this._hass?.connected !== false;
+      if (this._again) {
+        this._again = false;
+        this._start();
+      } else if (epoch !== this._epoch && on) this._start();
+      else {
+        this._failed = !read;
+        if (read) {
+          this._fails = 0;
+          this._owed = false;
+        } else if (on) this._retry = setTimeout(() => this._read(), RETRY[Math.min(this._fails++, RETRY.length - 1)] * 1e3);
+        if (on) this._thaw();
+        this._refresh();
+      }
+    }
+  }
+  /** A reading becomes the home the card speaks of. */
+  _take(r, opts, hass, now) {
+    if (this._world?.recorded?.length && r.world.nest) r.world.recorded = this._world.recorded;
+    this._drawn = null;
+    this._world = r.world;
+    this._found = r.found;
+    this._past = r.past;
+    this._none = !!r.none;
+    this._watch = watched(r.found, opts);
+    this._shape = shape(r.found);
+    this._loadedAt = now;
+    this._trail = null;
+    this._error = "";
+    keepUp(this._world, this._hass, hass.states, this._watch, !r.past);
+    this._kept = this._hass.states;
+    this._count = Object.keys(this._kept || {}).length;
+    if (this._hass.connected === false) this._freeze();
+    else this._heard = Date.now() / 1e3;
+  }
+  _learn(opts, r, now) {
+    const token = this._learning = {}, since2 = r.past ? r.world.since : null;
+    learnMoves(this._hass, opts, r.found, now, since2).then((m) => {
+      if (this._learning !== token) return;
+      for (const x of m) {
+        const old = (this._moves || []).find((o) => o.entity === x.entity);
+        for (const t of old?.runs || []) if (!x.runs.some((y) => Math.abs(y - t) < 5)) x.runs.push(t);
+      }
+      this._moves = m;
+      this._movesAt = now;
+      this._learning = null;
+      this._teachStamp = null;
+      this._refresh();
+    }, () => {
+      if (this._learning !== token) return;
+      this._learning = null;
+      if (!this._moves) this._moves = [];
+    });
+  }
+  /**
+   * A home with Best Nest Camera: what its cameras recorded today, for the line (see data.recordings). With each
+   * reading of the house, and again every ten minutes while the card is on a screen: a visit shows without a reload.
+   */
+  _record() {
+    const w = this._world;
+    if (!w?.nest || this._hass?.connected === false) return;
+    this._listedAt = Date.now() / 1e3;
+    recordings(this._hass, w, this._listedAt).then((read) => {
+      if (read && this._world === w) {
+        this._drawn = null;
+        this._refresh();
+      }
+    }, () => {
+    });
+  }
+  /** Read the house again, now. Not without a connection (it is read when that is back), and never two readings at once. */
+  _read() {
+    if (this._hass?.connected === false) return;
+    if (this._loading) return this._reloadSoon();
+    this._start();
+  }
+  /**
+   * Read again in a while: once nothing more has come for ten seconds (the registries change in bursts, and after a
+   * start integrations bring their things one by one). sure: whatever is found then. Else only if there is something
+   * to read that the last reading did not know: a registry handed anew, or a sensor the card does not read, costs nothing.
+   */
+  _reloadSoon(sure = false) {
+    this._sure ||= sure;
+    clearTimeout(this._rl);
+    this._rl = setTimeout(() => {
+      if (this._loading) return this._reloadSoon();
+      const s = this._sure;
+      this._sure = false;
+      if (s || this._grown()) this._read();
+    }, SOON2);
+  }
+  _grown() {
+    try {
+      const h = this._hass;
+      return shape(look(h, { ...inRooms(this._opts, h.areas).opts, h24: this._h24(h) })) !== this._shape;
+    } catch (_) {
+      return true;
+    }
+  }
+  /**
+   * Home Assistant has a state for something it had none for (after a start, long after the dashboard is served).
+   * A danger among the newcomers is read at once; the rest when no more have come for a while.
+   */
+  _born(h, before = {}) {
+    for (const e in h.states) if (!(e in before) && e.startsWith("binary_sensor.") && h.states[e]?.state === "on" && ALARM.has(h.states[e].attributes?.device_class)) return this._read();
+    this._reloadSoon();
+  }
+  /** Do these states show smoke, gas or water, as far as the home is known? */
+  _danger(h) {
+    return this._world.units.some((u) => u.kind === "bad" && ALARM.has(u.cls) && u.ents.some((e) => h.states?.[e]?.state === "on"));
+  }
+  /**
+   * Did this screen sleep, or was it off the page: no timer of its own ran and nothing arrived for minutes? Then what it
+   * holds is old. It stays as it stood, and the house is read before anything new is said.
+   */
+  _woke(now) {
+    const last2 = Math.max(this._beat || 0, this._heard || 0);
+    if (!this._world || !last2 || now - last2 < HIDDEN) return false;
+    this._beat = now;
+    this._epoch++;
+    this._freeze();
+    if (this._hass.connected !== false) {
+      this._read();
+      this._fallSoon();
+    }
+    return true;
+  }
+  /** From here on the screen stands at the moment the house was last heard: no minute is counted, nothing is offered, until it has been read again. */
+  _freeze() {
+    if (this._stale || !this._world) return;
+    this._stale = { T: this._heard ?? null, since: performance.now() };
+    this._owed = true;
+    clearTimeout(this._staleT);
+    this._staleT = setTimeout(() => this._refresh(), WARN + 20);
+    this._refresh();
+  }
+  /**
+   * Live again. If the home was read meanwhile, it is that home; if not (the history is slow, or failed), the one it
+   * had catches up with what arrived, and what Home Assistant stamps as changed meanwhile is so since then, not since before.
+   */
+  _thaw() {
+    clearTimeout(this._slowT);
+    if (!this._stale) return;
+    clearTimeout(this._staleT);
+    this._stale = null;
+    if (this._hass.states !== this._kept) {
+      keepUp(this._world, this._hass, this._kept, this._watch, true);
+      this._kept = this._hass.states;
+    }
+    this._heard = Date.now() / 1e3;
+    this._refresh();
+  }
+  /** Connected, and the reading is on its way: if that takes long the card speaks from the present meanwhile. It is never left faded. */
+  _fallSoon() {
+    clearTimeout(this._slowT);
+    this._slowT = setTimeout(() => {
+      if (this._hass?.connected !== false) this._thaw();
+    }, SLOW);
+  }
+  /** The moment the screen stands at: now, or when the house was last heard. */
+  _clock() {
+    const st = this._stale, real = Date.now() / 1e3;
+    return st ? Math.max(Math.min(real, st.T ?? 0), this._world?.now ?? 0) : real;
+  }
+  /** Not connected, and for long enough to say so. */
+  _dead() {
+    const st = this._stale;
+    return !!st && this._hass?.connected === false && performance.now() - st.since >= WARN;
+  }
+  _tick() {
+    if (!this._world || !this.isConnected) return;
+    const now = Date.now() / 1e3, ran = now - this._beat < 90;
+    if (!this._woke(now) && ran && !this._stale && this._hass.connected !== false) this._heard = now;
+    this._beat = now;
+    if (document.hidden) return;
+    if (now - Math.max(this._loadedAt, this._tried) > 6 * 3600) this._read();
+    else if (now - this._listedAt >= LISTED && !this._stale && !this._loading) this._record();
+    this._refresh();
+  }
+  _refresh() {
+    if (this._raf || !this.isConnected) return;
+    this._raf = requestAnimationFrame(() => {
+      this._raf = 0;
+      try {
+        this._render();
+      } catch (e) {
+        console.error("Simple Status", e);
+      }
+    });
+  }
+  // ---- the page ---------------------------------------------------------------------------------------------------
+  _build() {
+    const root = this.shadowRoot;
+    if (!root.querySelector("ha-card")) {
+      root.innerHTML = `<style>${STYLES}</style><ha-card><div class="screen"><div class="wide"><div class="top"></div><div class="grow"></div><div class="slot"></div></div>
+        <div class="line" role="slider" tabindex="0" aria-label="The day. Drag back to see what happened, forward to see what comes next."><div class="marks"></div><div class="knob"></div><div class="hours"></div></div><div class="aloud" aria-live="polite"></div></div></ha-card>`;
+      root.addEventListener("click", (e) => this._click(e));
+      root.addEventListener("error", (e) => {
+        const p = e.target?.dataset?.pic;
+        if (p) {
+          this._pics.set(p, { url: "", at: Date.now() });
+          this._refresh();
+        }
+      }, true);
+      const line = root.querySelector(".line");
+      line.addEventListener("pointerdown", (e) => {
+        if (!this._world || e.button !== void 0 && e.button > 0) return;
+        try {
+          line.setPointerCapture(e.pointerId);
+        } catch (_) {
+        }
+        this._drag = e.pointerId;
+        this._scrubTo(e.clientX);
+      });
+      line.addEventListener("pointermove", (e) => {
+        if (this._drag === e.pointerId) this._scrubTo(e.clientX);
+      });
+      const end = (e) => {
+        if (this._drag !== e.pointerId) return;
+        this._drag = null;
+        this._letGo(BRIEF, true);
+      };
+      line.addEventListener("pointerup", end);
+      line.addEventListener("pointercancel", end);
+      line.addEventListener("keydown", (e) => {
+        if (!this._world) return;
+        const now = this._clock(), { start, end: end2 } = this._range(now), at2 = this._scrub ?? Math.round((now - start) / 300) * 300 + start;
+        if (this._events.length && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+          const l = this._events, i = this._chosen(), to2 = l[i < 0 ? l.length - 1 : Math.min(l.length - 1, Math.max(0, i + (e.key === "ArrowLeft" ? -1 : 1)))];
+          e.preventDefault();
+          this._choose(to2.key);
+          return;
+        }
+        const to = e.key === "ArrowLeft" ? at2 - 900 : e.key === "ArrowRight" ? at2 + 900 : e.key === "Home" ? start : e.key === "End" ? end2 : null;
+        if (e.key === "Escape") {
+          this._letGo(0);
+          return;
+        }
+        if (to === null) return;
+        e.preventDefault();
+        const T = Math.min(end2, Math.max(start, to)), stop = e.key.startsWith("Arrow") ? this._marks.filter((m) => (m.on - at2) * (T - at2) > 0 && Math.abs(m.on - at2) <= Math.abs(T - at2)).sort((a, b) => Math.abs(a.on - at2) - Math.abs(b.on - at2))[0] : null;
+        this._scrub = stop ? stop.on : T;
+        this._held = stop ? stop.key : null;
+        this._letGo(HOLD);
+        this._refresh();
+      });
+    }
+    const card = root.querySelector("ha-card");
+    if (this._opts.height) card.style.setProperty("--simple-status-height", this._opts.height);
+    else card.style.removeProperty("--simple-status-height");
+  }
+  _dayStart(now) {
+    return dayStart(now, this._world.tz);
+  }
+  // the line runs from 6 AM, for 24 hours
+  /** What the line covers: the day, or the trip while nobody is home (and for a while after). */
+  _range(now) {
+    const tr = this._trip;
+    if (tr) return { start: tr.from, end: tr.out ? Math.max(now, tr.to) : tr.to };
+    const start = this._dayStart(now);
+    return { start, end: start + 86400 };
+  }
+  /** The event the picture shows: the one touched, else someone who is inside now (what the sentence is about), else the newest that has a picture, else the newest. */
+  _chosen() {
+    const l = this._events, i = this._pick === null ? -1 : l.findIndex((e) => e.key === this._pick), g2 = l.findIndex((e) => e.going);
+    if (i >= 0 || g2 >= 0) return i >= 0 ? i : g2;
+    for (let j = l.length - 1; j >= 0; j--) if (!l[j].cleared && this._picOf(l[j])) return j;
+    for (let j = l.length - 1; j >= 0; j--) if (!l[j].cleared) return j;
+    return -1;
+  }
+  // (what was put away is chosen only by hand)
+  _choose(key2) {
+    const v = this._view;
+    this._pick = key2;
+    this._scrub = null;
+    v.sel = null;
+    v.open = null;
+    v.note = "";
+    v.more = null;
+    clearTimeout(this._pickT);
+    this._pickT = setTimeout(() => {
+      this._pick = null;
+      this._refresh();
+    }, this._said?.tone === "calm" ? 6e4 : 15e3);
+    this._refresh();
+  }
+  _scrubTo(x) {
+    const r = this.shadowRoot.querySelector(".line").getBoundingClientRect(), now = this._clock(), { start, end } = this._range(now);
+    if (!r.width) return;
+    clearTimeout(this._back);
+    if (this._trip) {
+      const at3 = (this._spots || []).slice().sort((a, b) => Math.abs(a.x - (x - r.left)) - Math.abs(b.x - (x - r.left)))[0];
+      if (at3 && Math.abs(at3.x - (x - r.left)) <= PIC * 0.75) return this._choose(at3.key);
+      this._pick = null;
+      const T2 = start + Math.min(1, Math.max(0, (x - r.left) / r.width)) * (end - start);
+      this._scrub = this._trip.out && end - T2 < Math.max(60, (end - start) * 0.03) ? null : T2;
+      this._view.sel = null;
+      this._view.open = null;
+      this._view.note = "";
+      this._view.more = null;
+      return this._refresh();
+    }
+    const share = Math.min(1, Math.max(0, (x - r.left) / r.width)), at2 = start + share * 86400, T = start + Math.round(share * 288) * 300;
+    const came = this._marks, box = this._said?.package?.since, lone = box !== void 0 && !came.some((m) => m.kind === "package" && Math.abs(m.on - box) <= SNAP);
+    const px = x - r.left, late = this._late(now), amber = (t) => late.some(([a, b]) => t >= a && t <= b);
+    const dot = (this._dots || []).filter((d) => Math.abs(d.x - px) <= DOT * 0.75 && !(amber(at2) && !amber(d.t))).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+    const near = [...(this._next?.soon || []).map((s) => ({ t: s.t })), ...lone ? [{ t: box }] : []].filter((c) => c.t >= start && c.t <= start + 86400 && Math.abs(c.t - T) <= SNAP).sort((a, b) => Math.abs(a.t - at2) - Math.abs(b.t - at2))[0];
+    this._scrub = dot ? dot.t : Math.abs(T - now) < 300 ? null : near?.t ?? T;
+    this._held = dot ? dot.key : null;
+    this._view.sel = null;
+    this._view.open = null;
+    this._view.note = "";
+    this._view.more = null;
+    this._refresh();
+  }
+  /**
+   * Back to now after a while. more: a past moment that shows a picture or a loose end, or offers a button, is held
+   * for as long as a note is (what is on the screen then decides, not what was there when the finger came down).
+   */
+  _letGo(after, more = false) {
+    clearTimeout(this._back);
+    this._back = setTimeout(() => {
+      if (more && this._long && this._scrub !== null) return this._letGo(HOLD - after);
+      this._scrub = null;
+      this._held = null;
+      this._refresh();
+    }, after);
+  }
+  /** What the day line holds behind now, each where it stands on it (on): see visits.marks. Worked out anew when the home changed, and each minute. */
+  _dayMarks(now) {
+    const w = this._world, start = this._dayStart(now), key2 = `${start}|${Math.floor(now / 60)}`;
+    if (this._drawn?.w !== w || this._drawn.key !== key2) this._drawn = { w, key: key2, list: marks(w, start, now).map((e) => ({ ...e, on: Math.min(now, Math.max(start, e.t)) })) };
+    return this._drawn.list;
+  }
+  /** The stretches behind now in which something was left too long, or a danger was on: [[from, to]]. */
+  _late(now) {
+    const w = this._world, { start, end: stop } = this._range(now), step = Math.max(300, Math.round((stop - start) / 288)), until = Math.min(now, stop);
+    if (!this._trail || this._trail.start !== start) this._trail = { start, upto: Math.max(start, w.start + 300), late: [], open: false };
+    const tr = this._trail;
+    for (let T = tr.upto, n = 0; T <= until && n < 300; T += step, n++) {
+      const s = say(w, T, { teach: this._teach }), l = [...s.loose, ...s.alarm];
+      if (l.length) {
+        const from = Math.max(start, Math.min(...l.map((x) => x.since ?? T))), last2 = tr.late[tr.late.length - 1];
+        if (last2 && (tr.open || from <= last2[1])) {
+          last2[1] = T;
+          last2[0] = Math.min(last2[0], from);
+        } else tr.late.push([from, T]);
+      }
+      tr.open = l.length > 0;
+      tr.upto = T + step;
+    }
+    return tr.late;
+  }
+  _parts(parts, how) {
+    const sel = this._view.sel;
+    return tied(parts.map((p) => {
+      if (typeof p === "string") return esc(p);
+      const on = p.k === sel ? " sel" : "";
+      if (how === "hero") return p.m ? `<button class="w${on}" data-act="word" data-k="${esc(p.k)}" aria-pressed="${!!on}">${esc(p.t)}</button>` : esc(p.t);
+      if (how === "then") return p.m ? `<span class="w">${esc(p.t)}</span>` : esc(p.t);
+      if (!this._touches(p.k)) return `<b>${esc(p.t)}</b>`;
+      const far = p.p ? ` style="--p:${Math.round(p.p * 100)}%"` : "";
+      return `<button class="o${on}${p.t.length > 22 ? " wrap" : ""}" data-act="word" data-k="${esc(p.k)}" aria-pressed="${!!on}"${far}>${esc(p.t)}</button>`;
+    }).join("")).replace(/(<button class="o(?: sel)?"[^>]*>[^<]*<\/button>)([.,;])/g, '<span class="nb">$1$2</span>');
+  }
+  _touches(k) {
+    return typeof k === "string" && !!this._said && !!touch(this._world, this._said, k, Date.now() / 1e3, this._hass);
+  }
+  /** What the touched word offers now. A thermostat in Auto stays on the side being moved while its number is on its way. */
+  _one(said, now) {
+    const v = this._view, t = v.temp;
+    return v.sel ? touch(this._world, said, v.sel, now, this._hass, t && t.entity === v.sel ? t.side : void 0) : null;
+  }
+  /** Words outside the sentence (a row of what was checked, the line over the button): a name that can be touched is a button, the rest is read. */
+  _bits(parts, live = true) {
+    return parts.map((p) => typeof p === "string" ? tied(esc(p)) : live && this._touches(p.k) ? `<button class="u n" data-act="word" data-k="${esc(p.k)}">${esc(p.t)}</button>` : esc(p.t)).join("");
+  }
+  /** The touched thing's name: the way to its own page in Home Assistant, when it has one. */
+  _name(one) {
+    return one.open && this._hass.states[one.open] ? `<button class="u" data-act="open" data-k="${esc(one.open)}">${esc(one.title)}</button>` : `<b>${esc(one.title)}</b>`;
+  }
+  /**
+   * Its own line; for a thermostat in Auto also which of its two targets the minus and plus move: "68° now, heat to 70°".
+   * The rooms behind "3 rooms" are each a word: touched, the button is that room's own.
+   */
+  _words(one) {
+    return one.words ? this._bits(one.words) : esc([one.text, side(one.step, one.step && this._temp(one.step))].filter(Boolean).join(", "));
+  }
+  _render() {
+    const root = this.shadowRoot, card = root.querySelector("ha-card"), hass = this._hass, w = this._world;
+    if (!card || !hass) return;
+    const top = root.querySelector(".top"), slot = root.querySelector(".slot"), line = root.querySelector(".line");
+    const dark = this._opts.theme === "auto" ? !!hass.themes?.darkMode : this._opts.theme === "night";
+    if (!w) {
+      card.className = dark ? "night" : "";
+      line.style.visibility = "hidden";
+      this._set(top, this._error ? `<div class="when"><span class="lamp off"></span>Simple Status</div><p class="why">This home could not be read: ${esc(this._error)}</p>` : `<div class="when"><span class="lamp"></span>Reading the house</div>`);
+      return;
+    }
+    line.style.visibility = "";
+    const st = this._stale, now = this._clock(), v = this._view, h12 = w.opts.h24 !== true, o = { h12 };
+    if (now - w.now > 1) w.tick(now);
+    this._outing(now);
+    const stamp = this._store.stamp(hass);
+    if (stamp !== this._teachStamp) {
+      this._teachStamp = stamp;
+      this._teach = this._store.read(hass, [...w.units.map((u) => u.key), ...(this._moves || []).map((m) => m.entity)]);
+      this._trail = null;
+    }
+    const live = this._scrub === null, T = live ? now : this._scrub, off = hass.connected === false || !!st;
+    this._marks = this._trip ? [] : this._dayMarks(now);
+    const held = live || T > now ? null : this._marks.find((m) => m.key === this._held) || null;
+    this._checkWait();
+    if (!st) this._doubt = starting(hass) ? "starting" : !this._past && !this._none || this._owed ? "unread" : "";
+    const said = say(w, Math.min(T, now), { live, alone: !!this._trip?.out, inside: live && this._events.some((e) => e.going), teach: this._teach, upkeep: live ? upkeep(homeOf(hass), this._found, w.opts) : [], doubt: this._doubt, past: this._past });
+    const nx = next(w, now, { schedule: w.opts.schedule, found: this._moves || [], skip: this._teach.skip, h12 });
+    if (live) this._said = said;
+    const away2 = this._trip, seen2 = away2 && live && said.tone === "calm";
+    this._next = nx;
+    let html, s;
+    if (!live && T > now) [html, s] = this._later(nx, T, o);
+    else if (!live) [html, s] = this._earlier(said, T, now, o, held);
+    else if (seen2) [html, s] = this._gone(said, nx, now, o);
+    else [html, s] = this._now(said, nx, now, o);
+    this._keys = s?.keys || [];
+    this._long = !live && (this._keys.length > 0 || !!held || T <= now && said.tone !== "calm");
+    const sig = JSON.stringify([live ? said.key : "", away2 ? [away2.from, away2.out, this._pick] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key]);
+    if (sig !== this._sig) {
+      this._sig = sig;
+      this._goAt = performance.now();
+      v.armed = null;
+    }
+    card.className = [dark ? "night" : "", live && said.tone === "alarm" ? "alarm" : "", !live || st && said.tone !== "alarm" ? "then" : ""].filter(Boolean).join(" ");
+    this._set(top, html);
+    this._set(slot, this._slot(s, off));
+    slot.className = `slot${!s ? " none" : s.shot?.url ? held ? " fill held" : " fill" : ""}`;
+    if (st) {
+      if (this._dead()) this._set(root.querySelector(".aloud"), esc(`Not connected.${st.T ? ` Last heard from the house ${whenAt(st.T, Date.now() / 1e3, w.tz, o)}.` : ""}`));
+    } else if (live) this._set(root.querySelector(".aloud"), esc(seen2 ? told(this._news, !said.blind, w.tz, { ...o, now }) : text(said.hero)));
+    if (live && !st) this._tell(report(said, w, { trip: away2, news: this._news, events: this._events, next: nx.first, starting: this._doubt === "starting", o, now }));
+    if (away2) this._tripLine(said, now, T, live, o);
+    else this._line(said, nx, now, T, live, o);
+  }
+  /**
+   * What the screen says, for whoever listens where there is no screen (the Simple Status app makes a sensor of it):
+   * the event "simple-status-report", once each time it changes. Its detail: see report.
+   */
+  _tell(r) {
+    const s = JSON.stringify(r);
+    if (s === this._told) return;
+    this._told = s;
+    this.report = r;
+    this.dispatchEvent(new CustomEvent("simple-status-report", { detail: r, bubbles: true, composed: true }));
+  }
+  /** The trip, if nobody is home (or somebody has just come back to something worth telling), and what happened in it. */
+  _outing(now) {
+    const w = this._world, seen2 = /* @__PURE__ */ new Map();
+    const of = (t) => {
+      let x = seen2.get(t.from);
+      if (!x) {
+        const moved2 = movement(w, t), own2 = switched(w, t);
+        seen2.set(t.from, x = { moved: moved2, own: own2, events: happened(w, t, moved2, own2) });
+      }
+      return x;
+    };
+    let shut = 0;
+    try {
+      shut = +localStorage.getItem(SEEN3) || 0;
+    } catch (_) {
+    }
+    const far = this._store.marks(this._hass);
+    shut = Math.max(shut, this._shut || 0, far.shut);
+    let cleared = 0;
+    try {
+      cleared = +localStorage.getItem(CLEARED) || 0;
+    } catch (_) {
+    }
+    cleared = Math.max(cleared, this._cleared || 0, far.cleared);
+    const fresh = (e) => e.going || e.t > cleared;
+    const tr = trip(w, now, (t) => t.to > shut + 60 && of(t).events.some(fresh)), { moved = null, own = null } = tr ? of(tr) : {}, events = tr ? of(tr).events.map((e) => fresh(e) ? e : { ...e, cleared: true }) : [];
+    if (tr && !this._asking && this._past && !this._stale && this._hass.connected !== false && now - (this._askedAt || 0) > (this._askWait || 60) && switches(w, tr).some((c) => !w.causes?.has(c.key) && c.t <= now - 20)) {
+      this._askedAt = now;
+      const p = this._asking = causes(this._hass, w, now);
+      p.then((found) => {
+        if (this._asking === p) this._asking = null;
+        this._askWait = found ? 60 : Math.min((this._askWait || 60) * 2, 1800);
+        if (found && this._world === w) {
+          this._drawn = null;
+          this._refresh();
+        }
+      });
+    }
+    this._own = own;
+    if (moved?.ask.some((e) => !w.asked?.has(e)) && !this._looking && this._past && !this._stale && this._hass.connected !== false) {
+      const p = this._looking = daysBefore(this._hass, w, now);
+      p.then((found) => {
+        if (this._looking === p) this._looking = null;
+        if (found && this._world === w) this._refresh();
+      });
+    }
+    this._moved = moved;
+    if (tr?.out !== this._trip?.out || (tr?.out ? tr.from !== this._trip.from : tr?.to !== this._trip?.to)) {
+      this._scrub = null;
+      this._pick = null;
+      this._held = null;
+      this._trail = null;
+    }
+    this._trip = tr;
+    this._events = events;
+    this._news = events.filter((e) => !e.cleared);
+  }
+  /** The address of a picture of this Home Assistant, signed when it needs to be. "": not yet, or there is none. */
+  _pic(p) {
+    if (isEntity(p)) p = this._hass.states[p]?.attributes?.entity_picture;
+    if (!ours(p)) return "";
+    if (!/^\/(?:media|api)\//.test(p) || /[?&](?:authSig|token)=/.test(p)) return this._pics.get(p)?.url === "" ? "" : p;
+    const had = this._pics.get(p), old = had && Date.now() - had.at > (had.url ? 50 : 5) * 6e4;
+    if (had && !old || this._hass.connected === false) return had?.url || "";
+    this._pics.set(p, { url: had?.url, at: Date.now() });
+    this._hass.callWS({ type: "auth/sign_path", path: p, expires: 3600 }).then((r) => {
+      this._pics.set(p, { url: r?.path || "", at: Date.now() });
+      this._refresh();
+    }, () => {
+      this._pics.set(p, { url: "", at: Date.now() });
+      this._refresh();
+    });
+    return had?.url || "";
+  }
+  _picOf(e) {
+    const moving = (p) => /\.webp(?:$|[?#])/.test(p), calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    for (const p of calm ? [...e.pics.filter((x) => !moving(x)), ...e.pics.filter(moving)] : e.pics) {
+      const url = this._pic(p);
+      if (url) return { url, id: isEntity(p) ? this._hass.states[p]?.attributes?.entity_picture : p };
+      if (this._pics.get(p)?.url === void 0 && ours(p)) return null;
+    }
+    return null;
+  }
+  /** Nobody home, and nothing left to put right: what happened since, in one line, one picture and the trip. */
+  _gone(said, nx, now, o) {
+    const w = this._world, v = this._view, tr = this._trip, l = this._events, news = this._news, i = this._chosen(), e = l[i], tz = w.tz;
+    const back = tr.out && nx.soon.find((s) => s.entity?.startsWith("person.") && s.t > now + 120 && usualDay(tr, s.t, now)), title = told(news, !said.blind, tz, { ...o, now }), one = this._stale ? null : this._one(said, now);
+    const clear = tr.out && news.length > 0 && !l.some((x) => x.going);
+    if (!one) v.sel = null;
+    let h = this._stale ? this._stood(false, o) : `<div class="when"><span class="lamp"></span>${tr.out ? esc(gone(tr)) : "While you were out"}${!tr.out || clear || back ? `<em>${back ? `<span class="back">Back ~${esc(clock(about(back.t), tz, { ...o, ampm: false }))}</span>` : ""}${!tr.out || clear ? `<button class="shut" data-act="seen">${tr.out ? "Clear" : "Close"}<b aria-hidden="true">\xD7</b></button>` : ""}</em>` : ""}</div>`;
+    h += `<h1 class="${news.length && title.length > 10 ? title.length <= 24 ? "mid" : title.length > 34 ? "long" : "" : "big"}">${esc(title)}</h1>`;
+    if (tr.out) {
+      const heat = said.look.heat, lit = said.lit.length, stands = standing(said, w, { inside: l.some((x) => x.going), starting: this._doubt === "starting" });
+      const word = (k, t) => this._touches(k) && !this._stale ? `<button class="u${v.sel === k ? " sel" : ""}" data-act="word" data-k="${esc(k)}" aria-pressed="${v.sel === k}">${esc(t)}</button>` : `<span>${esc(t)}</span>`;
+      const open = `data-act="proof" aria-expanded="${v.open === "checked"}"`, fine = stands.fine;
+      const bits = [fine.length && `<button ${open}>${fine.join(" \xB7 ")}</button>`, heat && word(heat.key, stands.heat), lit && word("lit", stands.lit)].filter(Boolean);
+      const off = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
+      if (off) bits.push(`<button ${open}><u>${esc(off)}</u></button>`);
+      h += `<div class="proof tokens">${bits.join("<i>\xB7</i>") || `<button ${open}>What was checked</button>`}<button class="${v.open ? "" : "more"}" ${open} aria-label="${v.open ? "Close" : "What was checked"}">${v.open ? `<i class="shut">Close<b aria-hidden="true">\xD7</b></i>` : `<i class="see" aria-hidden="true">\u203A</i>`}</button></div>`;
+      if (v.open === "checked") return [h + this._checked(said), one ? { say: `${this._name(one)} ${this._words(one)}`, keys: one.keys, step: one.step } : null];
+      if (said.busy.length) h += `<p class="body">${this._parts(said.busy, "body")}</p>`;
+    }
+    if (one) return [h, { say: `${this._name(one)} ${this._words(one)}`, keys: one.keys, step: one.step }];
+    if (v.note) return [h, { say: "", keys: [] }];
+    return [h, e ? this._shot(e, news.length === 1 && !e.cleared, tz, o) : null];
+  }
+  _shot(e, alone, tz, o) {
+    const [at2, what] = label(e, alone, tz, { ...o, now: Date.now() / 1e3 }), pic = this._picOf(e);
+    return pic ? { say: "", keys: [], shot: { ...pic, at: at2, what, open: ours(e.path) } } : { say: `<b>${esc(at2)}</b> ${esc(what)}`, keys: [] };
+  }
+  /** What the home will do, or what the people here usually do, at about the time under the finger. */
+  _later(nx, T, o) {
+    const w = this._world, near = nx.soon.filter((s) => Math.abs(s.t - T) <= 1200).sort((a, b) => Math.abs(a.t - T) - Math.abs(b.t - T))[0], after = nx.soon.find((s) => s.t > T);
+    const person = (s) => s.entity?.startsWith("person."), at2 = (s) => clock(about(s.t), w.tz, { ...o, ampm: false });
+    const tell = (s) => s.kind === "set" ? `At ${clockWord(s.t, w.tz, { ...o, ampm: false })}, ${s.say}.` : person(s) ? `${s.say} around ${at2(s)}.` : `Around ${at2(s)}, usually ${s.say}.`;
+    let h = `<div class="when"><span class="lamp"></span>Later \xB7 ${esc(clock(T, w.tz, o))}</div>`;
+    h += near ? `<h1>${esc(tell(near))}</h1>` : after ? `<h1>Nothing is set for ${esc(clock(T, w.tz, { ...o, ampm: false }))}.</h1>` : `<h1>Nothing more is set.</h1>`;
+    const nights = near && isNight(near.t, w.tz) ? "nights" : "days";
+    const why = !near ? after ? `Next: ${lower(tell(after))}` : "" : near.kind === "set" ? "Set in the home\u2019s own schedule" : near.of ? `On ${near.days} of the last ${near.of} ${nights}` : near.days ? `On ${near.days} recent days` : "";
+    const move = near?.kind === "usual" && !person(near) ? (this._moves || []).find((m) => m.entity === near.entity) : null;
+    return [h, { say: esc(why), link: ["now", "Back to now"], keys: move ? [{ label: cap(move.name), move: move.entity, ask: true, quiet: true, does: move.does }] : [] }];
+  }
+  /**
+   * A mark of the day line, held: its picture with one line on it, or the line alone. Touching it opens the recording,
+   * or the camera. When it was stands over the sentence already ("Earlier · 2:12 PM"), so the line says it only for
+   * what began before the line does.
+   */
+  _mark(e, o) {
+    const [when2, what] = caption(e, this._world.tz, o), at2 = Math.abs(e.t - e.on) > 60 ? when2 : "", pic = this._picOf(e), open = ours(e.path), line = `${at2 ? `<b>${esc(at2)}</b> \xB7 ` : ""}${esc(what)}`;
+    if (pic) return { say: "", keys: [], shot: { ...pic, at: at2, what, open } };
+    return { say: open ? `<button class="u" data-act="event">${line}</button>` : isEntity(e.open) && this._hass.states[e.open] ? `<button class="u" data-act="open" data-k="${esc(e.open)}">${line}</button>` : line, keys: [] };
+  }
+  /** What the screen would have said then; and under it, in the place for buttons, the mark the finger is on (held). */
+  _earlier(said, T, now, o, held) {
+    const t = text(said.title);
+    let h = `<div class="when"><span class="lamp ${said.tone === "calm" ? "" : "note"}"></span>Earlier \xB7 ${esc(since(T, now, this._world.tz, o))}${said.who ? `<em>${esc(said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home"))}</em>` : ""}</div>`;
+    h += `<h1 class="${t.length > 96 ? "long" : ""}">${this._parts(said.title, "then")}</h1>`;
+    if (said.why) h += `<p class="why">${esc(said.why)}</p>`;
+    if (said.body.length) h += `<p class="body">${esc(text(said.body))}</p>`;
+    if (held) return [h, { ...this._mark(held, o), link: ["now", "Back to now"] }];
+    return [h, { say: "", link: ["now", "Back to now"], keys: said.package?.path && Math.abs(said.package.since - T) <= SNAP ? [{ label: "See the package", act: "package" }] : [] }];
+  }
+  /**
+   * The line over a screen that is not live: the house is being read again, or it is not connected. That is written
+   * only after a moment, so that opening the app flashes no warning; "last heard" is when anything last arrived.
+   */
+  _stood(alarm, o) {
+    const st = this._stale;
+    if (!this._dead()) return `<div class="when"><span class="lamp${alarm ? " alarm" : ""}"></span>Reading the house</div>`;
+    return `<div class="when"><span class="lamp ${alarm ? "alarm" : "off"}"></span>Not connected${st.T ? ` \xB7 last heard ${esc(since(st.T, Date.now() / 1e3, this._world.tz, o))}` : ""}</div>`;
+  }
+  /** The screen for this moment. Not live (see _stood), it is the screen as it stood, and no word of it is a control. */
+  _now(said, nx, now, o) {
+    const v = this._view, alarm = said.tone === "alarm", st = this._stale;
+    if (alarm) {
+      v.open = null;
+      v.sel = null;
+    }
+    if (v.open === "list" && !said.loose.length) v.open = null;
+    const one = st ? null : this._one(said, now);
+    if (!one) v.sel = null;
+    const hero = text(said.title), big = (said.tone === "calm" || alarm) && hero.length <= 24;
+    let h = st ? this._stood(alarm, o) : `<div class="when"><span class="lamp ${said.tone === "calm" ? "" : said.tone}"></span>${esc(this._trip?.out && !alarm ? gone(this._trip) : said.stamp)}${this._trip?.out && !alarm ? "" : said.who ? `<em>${esc(said.who)}</em>` : ""}</div>`;
+    h += `<h1 class="${big ? "big" : hero.length > 96 ? "long" : ""}">${this._parts(said.title, st ? "then" : "hero")}</h1>`;
+    const more = v.open ? `<i class="shut">Close<b aria-hidden="true">\xD7</b></i>` : `<i class="see" aria-hidden="true">\u203A</i>`;
+    if (said.tone === "calm") {
+      const seen2 = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
+      h += `<button class="proof" data-act="proof" aria-expanded="${v.open === "checked"}"><span>${esc(said.proof.join(" \xB7 ")) || (seen2 ? "" : "What was checked")}${seen2 ? `${said.proof.length ? " \xB7 " : ""}<u>${esc(seen2)}</u>` : ""}</span>${more}</button>`;
+    } else if (!alarm) h += `<button class="why" data-act="proof" aria-expanded="${v.open === "checked"}"><span>${esc(said.why || "What was checked")}</span>${more}</button>`;
+    if (v.open === "checked") h += this._checked(said);
+    else if (v.open === "list") h += this._list(said);
+    else if (said.body.length) h += `<p class="body">${this._parts(said.body, st ? "then" : "body")}</p>`;
+    if (st || this._hass.connected === false) return [h, null];
+    return [h, this._offerNow(said, nx, one, now, o)];
+  }
+  /** What stands in the one place for buttons: the danger's, the touched word's, the fix, or what is usually done about now. */
+  _offerNow(said, nx, one, now, o) {
+    if (this._pick !== null && said.tone !== "alarm") {
+      const e = this._events.find((x) => x.key === this._pick);
+      if (e) return this._shot(e, false, this._world.tz, o);
+    }
+    const v = this._view, go = said.go && said.go.calls.length ? { label: said.go.label, calls: said.go.calls, ask: said.go.calls.some((c) => c.ask) } : null;
+    if (said.tone === "alarm") return { say: "", after: `${esc(said.does || "The house has nothing it can shut off for this.")} <button class="u" data-act="silence">Silence for 10 minutes</button> \xB7 <button class="u" data-act="handled">It\u2019s handled</button>`, keys: go ? [go] : [] };
+    if (one) return { say: `${this._name(one)} ${this._words(one)}`, keys: one.keys, step: one.step, picture: one.picture };
+    if (v.open) return v.note ? { say: "", keys: [] } : null;
+    const m = this._trip?.out ? null : nx.offer, offer = m ? { label: cap(m.name), move: m.entity, ask: true, quiet: true, does: m.does } : null, unusual = m && `<b>Around ${esc(clock(about(m.t), this._world.tz, { ...o, ampm: false }))}</b> on ${m.days} of the last ${m.of} ${isNight(now, this._world.tz) ? "nights" : "days"}`;
+    if (go) return { say: esc(said.does), keys: [go] };
+    if (offer) return { say: said.does ? esc(said.does) : unusual, link: ["offer-skip", isNight(now, this._world.tz) ? "Not tonight" : "Not today", m.entity], keys: [offer] };
+    if (said.does) return { say: esc(said.does), keys: [] };
+    if (said.package?.path) return { say: "", keys: [{ label: "See the package", act: "package", quiet: true }] };
+    return v.note ? { say: "", keys: [] } : null;
+  }
+  _slot(s, off) {
+    const v = this._view;
+    if (!s) return "";
+    const armed = s.keys.find((k) => v.armed === this._id(k));
+    let say2 = v.note ? s.after ? "" : esc(v.note) : armed?.does ? esc(cap(armed.does)) : s.say, link = v.note ? v.more : s.link;
+    let h = s.picture ? this._picture(s.picture) : "";
+    if (s.shot) h = `<button class="shot" data-act="event"${s.shot.open ? "" : " disabled"}><img src="${esc(s.shot.url)}" data-pic="${esc(s.shot.id)}" alt=""><span>${s.shot.at ? `<b>${esc(s.shot.at)}</b> ` : ""}${esc(s.shot.what)}</span></button>`;
+    if (say2 || link) h += `<div class="cap${/class="u n"/.test(say2 || "") ? " names" : ""}"><span>${tied(say2 || "")}</span>${link ? `<button data-act="${esc(link[0])}" data-k="${esc(link[2] || "")}">${esc(link[1])}</button>` : ""}</div>`;
+    if (s.step) {
+      const t = this._temp(s.step);
+      h += `<div class="row"><button class="go quiet s" data-act="less" aria-label="Cooler">\u2212</button><span class="go quiet t" aria-live="polite">${t}\xB0</span><button class="go quiet s" data-act="more" aria-label="Warmer">+</button></div>`;
+    }
+    if (s.keys.length) h += `<div class="row">${s.keys.map((k, i) => {
+      const a = k === armed, at2 = this._doing(k);
+      return `<button class="go${k.quiet ? " quiet" : ""}${a ? " armed" : ""}" data-act="do" data-k="${i}"${at2 || off ? " disabled" : ""}>${esc(at2 || (a ? k.move ? "Tap again to start" : `Tap again to ${lower(k.label)}` : k.label))}</button>`;
+    }).join("")}</div>`;
+    if (s.after) h += `<div class="does">${v.note ? `${esc(v.note)} ` : ""}${s.after}</div>`;
+    return h;
+  }
+  _picture(camera) {
+    const pic = this._hass.states[camera]?.attributes?.entity_picture;
+    if (!ours(pic)) return "";
+    return `<button class="clip" data-act="package" aria-label="The picture of the package"><img src="${esc(pic)}" alt=""></button>`;
+  }
+  /** The day: thick while somebody was home, amber where something was left too long, and the names of what comes next. */
+  _line(said, nx, now, T, live, o) {
+    const root = this.shadowRoot, w = this._world, line = root.querySelector(".line"), tz = w.tz;
+    const start = this._dayStart(now), end = start + 86400, share = (t) => Math.min(1, Math.max(0, (t - start) / 86400)), X = (t) => `${(share(t) * 100).toFixed(2)}%`;
+    const seg = (from, to, cls) => to > from ? `<div class="seg ${cls}" style="left:${X(from)};width:${((share(to) - share(from)) * 100).toFixed(2)}%"></div>` : "";
+    let m = `<div class="track"></div>`;
+    for (const s of homeBand(w, start, now)) m += seg(s.from, s.to, s.out ? "out" : "in");
+    const late = this._late(now).map((x) => x.slice()), open = live ? [...said.loose, ...said.alarm].filter((l) => l.since !== null) : [];
+    const begun = open.length ? Math.max(start, Math.min(...open.map((l) => l.since))) : null;
+    if (begun !== null) {
+      const last2 = late[late.length - 1];
+      if (last2 && last2[1] >= begun) {
+        last2[0] = Math.min(last2[0], begun);
+        last2[1] = now;
+      } else late.push([begun, now]);
+    }
+    for (const [a, b] of late) m += seg(a, b, "late");
+    const soon = nx.soon.filter((s) => s.t > now + 240 && s.t <= end);
+    const width = line.getBoundingClientRect().width || 338, past2 = this._marks;
+    if (said.package && said.package.since >= start && live && !past2.some((e) => e.kind === "package" && Math.abs(e.on - said.package.since) <= SNAP)) m += `<div class="dot was" style="left:${X(said.package.since)}"></div>`;
+    this._dots = [];
+    for (const g2 of gather(past2.map((e) => share(e.on) * width), share(now) * width - CLEAR, DOT)) {
+      const n = g2.of.length;
+      g2.of.forEach((i, k) => this._dots.push({ key: past2[i].key, t: past2[i].on, x: g2.x + (n > 1 ? (k / (n - 1) - 0.5) * DOT : 0) }));
+      m += `<div class="dot was came" style="left:${(g2.x / width * 100).toFixed(2)}%"></div>`;
+    }
+    for (const s of soon) m += `<div class="dot" style="left:${X(s.t)}"></div>`;
+    if (live && said.tone !== "alarm") {
+      const size = (t) => t.length * 6.7, first = nx.first;
+      const from = begun !== null && open.some((l) => l.since === begun && !l.atLeast) ? `since ${clock(begun, tz, { ...o, ampm: false })}` : "";
+      if (from) m += `<div class="name late" style="left:0">${esc(from)}</div>`;
+      const list2 = [...(first ? soon.filter((s) => s.say === first.say) : []).slice(0, 1), ...soon.filter((s) => s.say !== first?.say && s.t > (soon.find((x) => x.say === first?.say)?.t ?? 0))].map((s) => ({ s, at: s.kind === "set" ? clockWord(s.t, tz, { ...o, ampm: false }) : `around ${clock(about(s.t), tz, { ...o, ampm: false })}`, say: s.say.replace(/^the /, "") }));
+      if (!list2.length && first) list2.push({ s: { t: end }, at: first.at, say: first.say.replace(/^the /, "") });
+      const spots = fit(list2.map((l, i) => ({ x: share(l.s.t) * width, width: size(`${i ? "" : "Next "}${l.say} ${l.at}`) })), from ? size(from) + 14 : 0, width);
+      for (const { i, left } of spots) {
+        const right = left + size(`${i ? "" : "Next "}${list2[i].say} ${list2[i].at}`) >= width - 1;
+        m += `<div class="name" style="${right ? "right:0" : `left:${left.toFixed(0)}px`}">${i ? "" : "<s>Next</s> "}${esc(list2[i].say)} <s>${esc(list2[i].at)}</s></div>`;
+      }
+    }
+    this._set(root.querySelector(".marks"), m);
+    const knob = root.querySelector(".knob");
+    knob.style.left = X(T);
+    knob.className = `knob${live && !this._stale ? open.length ? " late" : "" : " away"}`;
+    const hours = o.h12 ? ["6 am", "noon", "6 pm", "midnight"] : ["06:00", "12:00", "18:00", "00:00"];
+    this._set(root.querySelector(".hours"), hours.map((t, i) => `<span class="${i ? "" : "first"}" style="left:${i * 25}%">${t}</span>`).join(""));
+    const held = live ? null : past2.find((e) => e.key === this._held);
+    line.setAttribute("aria-valuetext", live && !this._stale ? `Now, ${clock(now, tz, o)}${past2.length ? `. ${past2.length} ${past2.length === 1 ? "thing" : "things"} happened earlier.` : ""}` : held ? caption(held, tz, o).join(", ") : clock(T, tz, o));
+  }
+  /** The trip: from when the last one left until now, and what happened on the way, as pictures in their place. */
+  _tripLine(said, now, T, live, o) {
+    const root = this.shadowRoot, w = this._world, line = root.querySelector(".line"), tr = this._trip, l = this._events, { start, end } = this._range(now);
+    const width = line.getBoundingClientRect().width || 338, share = (t) => Math.min(1, Math.max(0, (t - start) / Math.max(1, end - start))), X = (t) => `${(share(t) * 100).toFixed(2)}%`;
+    let m = `<div class="track"></div><div class="seg out" style="left:0;width:100%"></div>`;
+    const late = this._late(now).map((x) => x.slice()), open = live ? [...said.loose, ...said.alarm].filter((x) => x.since !== null) : [];
+    if (open.length) late.push([Math.max(start, Math.min(...open.map((x) => x.since))), end]);
+    for (const [a, b] of late) if (b > a) m += `<div class="seg late" style="left:${X(a)};width:${((share(b) - share(a)) * 100).toFixed(2)}%"></div>`;
+    for (const e2 of l) if (e2.kind === "offline") m += `<div class="seg gap" style="left:${X(e2.t)};width:${((share(e2.end) - share(e2.t)) * 100).toFixed(2)}%"></div>`;
+    const room2 = width - (tr.out ? 24 : 0), chosen = l.length ? this._chosen() : -1, ring = chosen >= 0 && l.length > 1 && live && (this._pick !== null || said.tone === "calm"), groups = gather(l.map((e2) => share(e2.t) * width), room2, PIC);
+    this._spots = [];
+    for (const g2 of groups) {
+      const news = g2.of.filter((i) => !l[i].cleared), old = !news.length && !g2.of.includes(chosen), top = g2.of.includes(chosen) ? chosen : (news.length ? news : g2.of)[(news.length ? news : g2.of).length - 1], e2 = l[top], pic = old ? null : this._picOf(e2), n = g2.of.length, count = old ? 0 : news.length || n;
+      g2.of.forEach((i, k) => this._spots.push({ key: l[i].key, x: g2.x + (n > 1 ? (k / (n - 1) - 0.5) * PIC : 0) }));
+      m += `<div class="ev${pic ? "" : " bare"}${old ? " old" : !pic && g2.of.some((i) => l[i].kind === "danger") ? " bad" : !pic && g2.of.every((i) => l[i].kind === "offline") ? " hole" : ""}${ring && top === chosen ? " sel" : ""}" style="left:${g2.x.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}${count > 1 ? `<i>${count}</i>` : ""}</div>`;
+    }
+    this._set(root.querySelector(".marks"), m);
+    const knob = root.querySelector(".knob");
+    knob.style.left = X(T);
+    knob.className = `knob${live ? tr.out ? this._stale ? " away" : open.length ? " late" : "" : " gone" : " away"}`;
+    this._set(root.querySelector(".hours"), ends(this._stale && tr.out ? { ...tr, out: false } : tr, w.tz, o).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${(t.at * 100).toFixed(1)}%`}">${esc(t.text)}</span>`).join(""));
+    const e = l[chosen];
+    line.setAttribute("aria-valuetext", !live ? clock(T, w.tz, o) : e ? label(e, false, w.tz, { ...o, now }).join(", ") : `Now, ${clock(now, w.tz, o)}`);
+  }
+  /** "All is well." unfolded: what was looked at, and what it showed. */
+  _checked(said) {
+    const live = !this._stale;
+    let h = `<ul class="list">`;
+    if (said.people) h += `<li><em>\u2713</em><b>Home</b><span>${esc(said.people)}</span></li>`;
+    for (const r of said.checked) {
+      const t = r.parts ? this._bits(r.parts, live) : tied(esc(r.text));
+      h += `<li class="${r.ok ? "" : "no"}"><em>${r.blind ? "?" : r.ok ? "\u2713" : "!"}</em><b>${esc(r.name)}</b><span>${r.key && live ? `<button class="u" data-act="word" data-k="${esc(r.key)}">${t}</button>` : t}</span></li>`;
+      for (const a of r.more || []) h += `<li class="usual"><em>\xB7</em><span>${live ? `<button class="u" data-act="word" data-k="${esc(a.key)}">${esc(cap(a.text))}</button>` : esc(cap(a.text))}</span></li>`;
+    }
+    if (said.later) h += `<li><em>\xB7</em><b>For later</b><span>${this._bits(said.wait, live)}</span></li>`;
+    if (said.usual) h += `<li class="usual"><em>\u2248</em><span>${esc(said.usual)}</span></li>`;
+    for (const n of this._trip ? [...this._moved?.notes || [], ...this._own?.notes || []] : []) h += `<li class="usual"><em>\u2248</em><span>${tied(esc(n))}</span></li>`;
+    if (this._doubt === "starting") h += `<li class="usual"><em>?</em><span>Home Assistant is still starting.</span></li>`;
+    if (!this._none && (!this._past || this._owed) && live) h += `<li class="usual"><em>?</em><span>${this._loading || !this._failed ? "The home\u2019s history is still being read." : `The home\u2019s history could not be read. <button class="u" data-act="again">Read it again</button>`}</span></li>`;
+    return `${h}</ul>`;
+  }
+  /** Every loose end, one row each. */
+  _list(said) {
+    return `<ul class="list">${said.loose.map((l) => `<li class="pick"><button class="row${this._view.sel === l.key ? " sel" : ""}" data-act="word" data-k="${esc(l.key)}"><b>${esc(bare3(l.name))}</b><span>${tied(esc(l.reason))}</span></button></li>`).join("")}</ul>`;
+  }
+  /** Replace a part of the page only when it changed, and keep the keyboard's place. */
+  _set(el, html) {
+    if (el._html === html) return;
+    const active = this.shadowRoot.activeElement, key2 = active && el.contains(active) ? [active.dataset.act, active.dataset.k] : null;
+    el._html = html;
+    el.innerHTML = html;
+    if (key2) {
+      for (const b of el.querySelectorAll("[data-act]")) if (b.dataset.act === key2[0] && b.dataset.k === key2[1]) {
+        b.focus();
+        break;
+      }
+    }
+  }
+  // ---- acting -----------------------------------------------------------------------------------------------------
+  _click(e) {
+    const b = e.composedPath().find((n) => n.dataset && n.dataset.act);
+    if (!b || !this._world) return;
+    const act = b.dataset.act, k = b.dataset.k || "", v = this._view, hass = this._hass, w = this._world, now = Date.now() / 1e3, said = this._said;
+    if (this._scrub !== null && !["now", "do", "seen", "event", "open"].includes(act)) return;
+    if (act === "now") {
+      this._letGo(0);
+      return;
+    }
+    if (this._stale && !["proof", "again"].includes(act)) return;
+    if (act === "again") {
+      this._fails = 0;
+      this._read();
+      return this._refresh();
+    }
+    if (!this._settled(performance.now()) && !["word", "proof", "open", "less", "more"].includes(act)) return;
+    if (act === "seen" && this._trip?.out) {
+      this._cleared = now;
+      this._pick = null;
+      try {
+        localStorage.setItem(CLEARED, String(now));
+      } catch (_) {
+      }
+      this._store.mark(hass, "cleared", now, now).catch(() => {
+      });
+    } else if (act === "seen") {
+      this._shut = this._trip?.to || 0;
+      try {
+        localStorage.setItem(SEEN3, String(this._shut));
+      } catch (_) {
+      }
+      if (this._shut) this._store.mark(hass, "shut", this._shut, now).catch(() => {
+      });
+    } else if (act === "event") {
+      const e2 = this._scrub !== null ? this._marks.find((m) => m.key === this._held) : this._events[this._chosen()];
+      if (e2) this._go(e2.path);
+      return;
+    } else if (act === "proof") {
+      v.open = v.open ? null : "checked";
+      v.sel = null;
+      this._backSoon();
+    } else if (act === "word") {
+      if (k.startsWith("group:") && said?.loose.some((l) => `group:${l.group}` === k || k === "group:more")) {
+        v.open = v.open === "list" ? null : "list";
+        v.sel = null;
+      } else {
+        v.sel = v.sel === k ? null : k;
+        if (v.open === "list" && !v.sel) v.open = null;
+      }
+      v.note = "";
+      v.more = null;
+      v.armed = null;
+      this._backSoon();
+    } else if (act === "open") return this._open(k);
+    else if (act === "package") return this._open("package");
+    else if (act === "do") return this._press(+k);
+    else if (act === "less" || act === "more") return this._step(act === "more" ? 1 : -1);
+    else if (act === "always") return this._teachIt(this._store.normal(hass, k, band(hourOf(now, w.tz)), now), `Always fine ${{ n: "at night", d: "by day", e: "in the evening" }[band(hourOf(now, w.tz))]}, while someone is home.`);
+    else if (act === "silence" || act === "handled") {
+      const keys = (said?.alarm || []).map((a) => a.key);
+      if (!keys.length) return;
+      return this._teachIt(this._store.write(hass, (r) => {
+        for (const key2 of keys) r.hush[code(key2)] = { at: Math.floor(now), until: act === "silence" ? Math.round(now + 600) : 0 };
+      }, now), "");
+    } else if (act === "offer-skip") return this._teachIt(this._store.skip(hass, k, today(now, w.tz), now), "");
+    this._refresh();
+  }
+  /** A wall tablet comes back to the home by itself. */
+  _backSoon() {
+    const v = this._view;
+    clearTimeout(this._selT);
+    this._selT = setTimeout(() => {
+      v.sel = null;
+      v.open = null;
+      this._refresh();
+    }, 6e4);
+  }
+  /** Told to the card: once it is kept, `said` is shown (with a further answer, if there is one). Not kept: that is said, and nothing changes. */
+  _teachIt(p, said, more = null) {
+    const v = this._view, sel = v.sel, done = () => {
+      this._teachStamp = null;
+      this._refresh();
+    };
+    v.sel = null;
+    return Promise.resolve(p).then(() => {
+      done();
+      if (said) this._note(said, more);
+    }, () => {
+      v.sel = sel;
+      done();
+      this._note("That could not be saved.");
+    });
+  }
+  _fire(type, detail) {
+    this.dispatchEvent(new CustomEvent(type, { bubbles: true, composed: true, detail }));
+  }
+  _open(k) {
+    const path2 = k === "package" ? this._world.opts.package?.path : null;
+    if (k === "package") return this._go(path2);
+    if (isEntity(k) && this._hass.states[k]) this._fire("hass-more-info", { entityId: k });
+  }
+  _go(path2) {
+    if (ours(path2)) {
+      history.pushState(null, "", path2);
+      window.dispatchEvent(new CustomEvent("location-changed", { bubbles: true, composed: true, detail: { replace: false } }));
+    }
+  }
+  _note(text2, more = null) {
+    const v = this._view;
+    v.note = text2;
+    v.more = more;
+    clearTimeout(this._noteT);
+    this._noteT = setTimeout(() => {
+      v.note = "";
+      v.more = null;
+      this._refresh();
+    }, 8e3);
+    this._refresh();
+  }
+  /** One call of a fix, as a service of Home Assistant. */
+  _call(c) {
+    const hass = this._hass, u = this._world.byKey.get(c.key), e = c.entity;
+    if (c.how === "lock") return hass.callService("lock", "lock", { entity_id: e });
+    if (c.how === "shut") return e.startsWith("valve.") ? hass.callService("valve", "close_valve", { entity_id: e }) : hass.callService("homeassistant", "turn_off", { entity_id: e });
+    if (c.how === "close") return e.startsWith("valve.") ? hass.callService("valve", "close_valve", { entity_id: e }) : hass.callService("cover", "close_cover", { entity_id: e });
+    if (c.how === "off" && u && (u.kind === "lights" || u.kind === "light")) {
+      const on = u.ents.filter((x) => isOn(x, hass.states[x]?.state));
+      return on.length ? hass.callService("light", "turn_off", { entity_id: on }) : Promise.resolve();
+    }
+    if (c.how === "off") return hass.callService("media_player", "turn_off", { entity_id: e });
+    if (c.how === "pause" && e.startsWith("vacuum.")) return hass.callService("vacuum", "pause", { entity_id: e });
+    if (c.how === "pause") return hass.callService("media_player", "media_pause", { entity_id: e });
+    if (c.how === "play") return hass.callService("media_player", "media_play", { entity_id: e });
+    if (c.how === "stop") return hass.callService("media_player", "media_stop", { entity_id: e });
+    if (c.how === "dock") return hass.callService("vacuum", "return_to_base", { entity_id: e });
+    return Promise.reject(new Error("unknown"));
+  }
+  /**
+   * A fix. Every call goes out at once (the lights are off while the lock still turns), and the button says what it is
+   * doing until the home's own states show it done. A call that never answers holds nothing up: each has its patience,
+   * counted from the tap and anew from its answer, and then the button is there again.
+   */
+  _run(calls) {
+    const v = this._view, w = this._world, t = performance.now(), x = { calls: calls.map((c) => ({ ...c, until: t + patience([c]) * 1e3 })) };
+    v.armed = null;
+    v.note = "";
+    v.more = null;
+    v.waits.push(x);
+    for (const c of x.calls) {
+      const u = w.byKey.get(c.key);
+      if (u) w.pressed(u, Date.now() / 1e3);
+      Promise.resolve().then(() => this._call(c)).then(() => {
+        c.until = performance.now() + patience([c]) * 1e3;
+      }, () => {
+        c.failed = true;
+        if (c.how === "lock" && v.waits.includes(x) && this._hass.states[c.entity]?.attributes?.code_format) {
+          c.code = true;
+          this._fire("hass-more-info", { entityId: c.entity });
+        }
+      }).then(() => {
+        this._checkWait();
+        this._refresh();
+      });
+    }
+    this._refresh();
+  }
+  /** Sent is not done. What is under way is said once: when the home's own states show it done, or when its patience is over. */
+  _checkWait() {
+    const v = this._view, w = this._world, t = performance.now();
+    clearTimeout(this._waitT);
+    if (!w || !v.waits.length) return;
+    let next2 = Infinity;
+    for (const x of v.waits.slice()) {
+      const end = () => {
+        v.waits = v.waits.filter((y) => y !== x);
+        this._goAt = t;
+      };
+      if (x.move) {
+        const m = (this._moves || []).find((o) => o.entity === x.move), ran = !!m && (x.done || m.runs.some((r) => r > x.last));
+        if (m && !ran && !x.failed && t < x.until) {
+          next2 = Math.min(next2, x.until);
+          continue;
+        }
+        end();
+        if (ran) {
+          this._scrub = null;
+          clearTimeout(this._back);
+        }
+        if (m) this._note(ran ? `${cap(m.name)}: started.` : `${cap(m.name)} did not start.`);
+        continue;
+      }
+      const left = x.calls.filter((c) => !c.failed && !did(c, w, this._hass.states)), wait = left.filter((c) => t < c.until);
+      if (wait.length) {
+        next2 = Math.min(next2, ...wait.map((c) => c.until));
+        continue;
+      }
+      end();
+      const bad = x.calls.filter((c) => c.failed || left.includes(c));
+      this._note(!bad.length ? `${outcome(x.calls, true)}, ${clock(Date.now() / 1e3, w.tz, { h12: w.opts.h24 !== true, ampm: false })}.` : bad.length === 1 && bad[0].code ? `${bare3(bad[0].name)} asks for its code.` : `${outcome(bad, false)}.`);
+    }
+    if (next2 < Infinity) this._waitT = setTimeout(() => {
+      this._checkWait();
+      this._refresh();
+    }, next2 - t + 50);
+  }
+  /** What a button is doing right now, as its word ("Locking…"). "": nothing it would send is under way. */
+  _doing(k) {
+    for (const x of this._view.waits) {
+      if (x.move) {
+        if (k.move === x.move) return "Starting\u2026";
+        continue;
+      }
+      const mine2 = (k.calls || []).filter((c) => x.calls.some((o) => o.entity === c.entity && o.how === c.how && !o.failed && !did(o, this._world, this._hass.states)));
+      if (mine2.length) return doing(mine2);
+    }
+    return "";
+  }
+  /** Has the screen held still long enough for a tap to mean what it now shows. */
+  _settled(t) {
+    return t - this._goAt >= SETTLE2;
+  }
+  _id(k) {
+    return JSON.stringify([k.label, k.calls || k.move || k.act]);
+  }
+  /** One of the buttons. What locks, closes or starts something asks once more, and only for exactly what it showed. */
+  _press(i) {
+    const v = this._view, k = this._keys[i], t = performance.now(), now = Date.now() / 1e3, hass = this._hass, w = this._world;
+    if (!k || hass.connected === false || this._stale || this._doing(k)) return;
+    if (k.act === "package") return this._open("package");
+    if (k.act === "flag") return this._teachIt(this._store.flag(hass, v.sel, now), "");
+    if (k.act === "fine") {
+      const night = isNight(now, w.tz), h = hourOf(now, w.tz), day = midnight(now, w.tz), key2 = v.sel;
+      const until = night ? wall(h < 6 ? day : nextDay(day, w.tz), 6 * 3600, w.tz) : wall(day, 17 * 3600, w.tz);
+      return this._teachIt(this._store.hush(hass, key2, now, until), night ? "Left until morning." : "Left until this evening.", k.always ? ["always", k.always, key2] : null);
+    }
+    if (k.ask) {
+      const id = this._id(k);
+      if (v.armed !== id) {
+        v.armed = id;
+        v.note = "";
+        v.more = null;
+        this._armedAt = t;
+        clearTimeout(this._armT);
+        this._armT = setTimeout(() => {
+          v.armed = null;
+          this._refresh();
+        }, 6e3);
+        if (this._scrub !== null) this._letGo(8e3);
+        return this._refresh();
+      }
+      if (t - this._armedAt < CONFIRM) return;
+    }
+    return k.move ? this._move(k.move) : this._run(k.calls);
+  }
+  // The thermostat: each tap moves the number, and what it stands at a moment after the last tap is sent. The number
+  // asked for is shown until the thermostat's own target moves.
+  _temp(step) {
+    const t = this._view.temp;
+    return t && t.entity === step.entity && t.side === step.side && !(t.sent && step.value !== t.from) ? t.value : step.value;
+  }
+  _step(by) {
+    const v = this._view, s = this._one(this._said, Date.now() / 1e3)?.step;
+    if (!s || this._hass.connected === false || this._stale) return;
+    const value = Math.round(Math.min(s.max, Math.max(s.min, this._temp(s) + by * s.step)) * 100) / 100, was = v.temp && v.temp.entity === s.entity && v.temp.side === s.side ? v.temp : null;
+    clearTimeout(v.temp?.timer);
+    v.temp = { entity: s.entity, side: s.side, value, asked: was?.sent ? was.value : was?.asked, at: performance.now(), timer: setTimeout(() => this._sendTemp(), 900) };
+    this._refresh();
+  }
+  _sendTemp() {
+    const v = this._view, t = v.temp, hass = this._hass;
+    if (!t || t.sent) return;
+    clearTimeout(t.timer);
+    t.sent = true;
+    const s = stepper(hass, t.entity, t.side), lost = () => {
+      if (v.temp !== t) return;
+      clearTimeout(t.timer);
+      v.temp = null;
+      this._note("That did not reach the thermostat.");
+    };
+    if (!s || s.side !== t.side) return lost();
+    if (s.value === t.value && (t.asked === void 0 || t.asked === t.value)) {
+      v.temp = null;
+      return this._refresh();
+    }
+    t.from = s.value;
+    const to = t.side ? { target_temp_low: t.side === "low" ? t.value : s.low, target_temp_high: t.side === "high" ? t.value : s.high } : { temperature: t.value };
+    Promise.resolve().then(() => hass.callService("climate", "set_temperature", { entity_id: t.entity, ...to })).catch(lost);
+    t.timer = setTimeout(() => {
+      if (v.temp !== t) return;
+      const now = stepper(this._hass, t.entity, t.side);
+      v.temp = null;
+      if (now && now.side === t.side && now.value === t.from && now.value !== t.value) this._note(`The thermostat stayed at ${now.value}\xB0.`);
+      else this._refresh();
+    }, Math.max(0, 12e3 - (performance.now() - t.at)));
+  }
+  /**
+   * A move of the household, started from the card: only from the opened offer, never from the first tap. Started is
+   * when its call answers, or when the thing's own state says it ran (noteRuns); a call that never answers holds nothing up.
+   */
+  _move(entity) {
+    const v = this._view, hass = this._hass, m = (this._moves || []).find((x2) => x2.entity === entity);
+    if (!m || hass.connected === false || this._stale || !hass.states[entity]) return;
+    const d = entity.split(".")[0], press = d === "button" || d === "input_button", x = { move: entity, last: Math.max(0, ...m.runs), until: performance.now() + 12e3 };
+    v.armed = null;
+    v.note = "";
+    v.more = null;
+    v.waits.push(x);
+    Promise.resolve().then(() => d === "script" || d === "scene" ? hass.callService(d, "turn_on", { entity_id: entity }) : press ? hass.callService(d, "press", { entity_id: entity }) : hass.callService("homeassistant", "turn_on", { entity_id: entity })).then(() => {
+      const now = Date.now() / 1e3, runs = (this._moves || []).find((o) => o.entity === entity)?.runs;
+      x.done = true;
+      if (runs && !runs.some((r) => Math.abs(r - now) < 5)) runs.push(now);
+    }, () => {
+      x.failed = true;
+    }).then(() => {
+      this._checkWait();
+      this._refresh();
+    });
+    this._refresh();
+  }
+};
+if (!customElements.get(TAG)) customElements.define(TAG, SimpleStatusCard);
+window.customCards = window.customCards || [];
+if (!window.customCards.some((c) => c.type === TAG)) window.customCards.push({ type: TAG, name: "Simple Status", description: "The state of the home as one sentence, one button and one line for the day.", preview: false, documentationURL: "https://github.com/papptronix/ha-simple-status" });
+console.info(`%c SIMPLE STATUS %c ${VERSION} `, "background:#1D1B18;color:#F2C14E;font-weight:700", "background:#F2C14E;color:#1D1B18");
+
+// app/find.js
+var TYPE = "custom:simple-status-card";
+function cardIn(config) {
+  const seen2 = /* @__PURE__ */ new Set();
+  const walk = (o) => {
+    if (!o || typeof o !== "object" || seen2.has(o)) return null;
+    seen2.add(o);
+    if (Array.isArray(o)) {
+      for (const x of o) {
+        const f = walk(x);
+        if (f) return f;
+      }
+      return null;
+    }
+    if (o.type === TYPE) {
+      const { type, grid_options, layout_options, view_layout, visibility, ...opts } = o;
+      return opts;
+    }
+    for (const k in o) {
+      const f = walk(o[k]);
+      if (f) return f;
+    }
+    return null;
+  };
+  return walk(config);
+}
+async function options(link, want = "") {
+  const one = String(want ?? "").trim().replace(/^\/+|\/+$/g, "");
+  let paths = [one], unsure = false;
+  if (!one) {
+    paths = [null];
+    try {
+      paths.push(...(await link.ask({ type: "lovelace/dashboards/list" })).map((d) => d.url_path).filter(Boolean));
+    } catch (_) {
+      unsure = true;
+    }
+  }
+  for (const url_path of paths) {
+    let cfg;
+    try {
+      cfg = await link.ask({ type: "lovelace/config", url_path, force: false });
+    } catch (e) {
+      unsure ||= e?.code !== "config_not_found";
+      continue;
+    }
+    const found = cardIn(cfg);
+    if (found) return { options: found, where: url_path || "the first dashboard" };
+  }
+  return { options: {}, where: null, unsure };
+}
+
+// app/house.js
+var READS = /* @__PURE__ */ new Set(["history/history_during_period", "logbook/get_events", "media_source/browse_media", "best_nest/captions"]);
+var BATCH = 250;
+var SETTLE3 = 1e3;
+function entitiesOf(r) {
+  const out = {}, cats = r?.entity_categories || {};
+  for (const e of r?.entities || []) out[e.ei] = { entity_id: e.ei, device_id: e.di, area_id: e.ai, labels: e.lb || [], translation_key: e.tk, platform: e.pl, entity_category: e.ec !== void 0 ? cats[e.ec] : void 0, name: e.en, hidden: e.hb, has_entity_name: e.hn, display_precision: e.dp, icon: e.ic };
+  return out;
+}
+var byKey = (list2, key2) => Object.fromEntries((list2 || []).map((x) => [x[key2], x]));
+var House = class {
+  /** changed(): something of the house is new (called at most every quarter of a second). */
+  constructor(link, changed = () => {
+  }) {
+    this.link = link;
+    this.changed = changed;
+    this.states = {};
+    this.entities = {};
+    this.devices = {};
+    this.areas = {};
+    this.config = {};
+    this._late = /* @__PURE__ */ new Map();
+  }
+  async read() {
+    const l = this.link;
+    await l.hear("state_changed", (e) => this._state(e.data));
+    for (const [type, what] of [["entity_registry_updated", "entities"], ["device_registry_updated", "devices"], ["area_registry_updated", "areas"], ["core_config_updated", "config"], ["homeassistant_started", "config"]]) await l.hear(type, () => this._again(what));
+    const [states] = await Promise.all([l.ask({ type: "get_states" }), this._load("entities"), this._load("devices"), this._load("areas"), this._load("config")]);
+    const now = {};
+    for (const s of states) now[s.entity_id] = s;
+    for (const [id, s] of this._late) {
+      if (s) now[id] = s;
+      else delete now[id];
+    }
+    this._late.clear();
+    this.states = now;
+    this._read = true;
+    this._started();
+  }
+  async _load(what) {
+    const l = this.link;
+    if (what === "entities") this.entities = entitiesOf(await l.ask({ type: "config/entity_registry/list_for_display" }));
+    else if (what === "devices") this.devices = byKey(await l.ask({ type: "config/device_registry/list" }), "id");
+    else if (what === "areas") this.areas = byKey(await l.ask({ type: "config/area_registry/list" }), "area_id");
+    else this.config = await l.ask({ type: "get_config" });
+  }
+  /** A registry changes in bursts: read once it has been still for a second. */
+  _again(what) {
+    clearTimeout(this._t?.[what]);
+    (this._t ||= {})[what] = setTimeout(() => {
+      this._load(what).then(() => {
+        if (what === "config") this._started();
+        this.changed();
+      }, () => {
+      });
+    }, SETTLE3);
+  }
+  /** A Home Assistant that is still starting says so in its settings: looked at again until it has finished. */
+  _started() {
+    clearTimeout(this._poll);
+    if (this.link.open && this.config?.state && this.config.state !== "RUNNING") {
+      this._poll = setTimeout(() => this._again("config"), 5e3);
+      this._poll.unref?.();
+    }
+  }
+  _state({ entity_id: id, new_state: s }) {
+    if (!this._read) {
+      this._late.set(id, s);
+      return;
+    }
+    (this._next ||= /* @__PURE__ */ new Map()).set(id, s);
+    if (!this._flush) this._flush = setTimeout(() => {
+      this._flush = null;
+      const now = { ...this.states };
+      for (const [e, st] of this._next) {
+        if (st) now[e] = st;
+        else delete now[e];
+      }
+      this._next = null;
+      this.states = now;
+      this.changed();
+    }, BATCH);
+  }
+  stop() {
+    clearTimeout(this._flush);
+    clearTimeout(this._poll);
+    for (const t of Object.values(this._t || {})) clearTimeout(t);
+  }
+  /** What a card is given. connected: false once the line is gone (the states are then those last heard). */
+  hass(connected = true) {
+    const link = this.link, lang = this.config?.language || "en";
+    return {
+      states: this.states,
+      entities: this.entities,
+      devices: this.devices,
+      areas: this.areas,
+      config: this.config,
+      connected,
+      locale: this._locale = this._locale?.language === lang ? this._locale : { language: lang, time_format: "language" },
+      themes: this._themes ||= { darkMode: false },
+      callWS: (m) => m?.type === "auth/sign_path" ? Promise.resolve({ path: "" }) : READS.has(m?.type) ? link.ask(m, 6e4) : Promise.reject(new Error(`Simple Status only reads here (${m?.type})`)),
+      callService: (d, s) => Promise.reject(new Error(`Simple Status only reads here (${d}.${s})`))
+    };
+  }
+};
+
+// app/link.js
+var WAIT = 3e4;
+var PING = 3e4;
+var PONG = 1e4;
+var Refused = class extends Error {
+};
+var Link = class {
+  /** url: ws://…/api/websocket. Socket: the WebSocket to use (node's own). */
+  constructor(url, token, { Socket = globalThis.WebSocket, wait = WAIT, ping = PING, pong = PONG } = {}) {
+    this.url = url;
+    this.token = token;
+    this.Socket = Socket;
+    this.wait = wait;
+    this.ping = ping;
+    this.pong = pong;
+    this.id = 0;
+    this.asked = /* @__PURE__ */ new Map();
+    this.heard = /* @__PURE__ */ new Map();
+    this.version = "";
+    this.open = false;
+    this.closed = new Promise((ok) => {
+      this._gone = ok;
+    });
+  }
+  /** Open and sign in. Rejects when the line cannot be had; with Refused when the token is not taken. */
+  connect() {
+    return new Promise((ok, no) => {
+      let s;
+      try {
+        s = this.s = new this.Socket(this.url);
+      } catch (e) {
+        this._end();
+        return no(e);
+      }
+      const fail = (e) => {
+        no(e);
+        this.close();
+      };
+      const timer = setTimeout(() => fail(new Error("Home Assistant did not answer")), this.wait);
+      s.onmessage = (ev) => {
+        let m;
+        try {
+          m = JSON.parse(typeof ev.data === "string" ? ev.data : String(ev.data));
+        } catch (_) {
+          return;
+        }
+        for (const x of Array.isArray(m) ? m : [m]) {
+          if (x.type === "auth_required") s.send(JSON.stringify({ type: "auth", access_token: this.token }));
+          else if (x.type === "auth_ok") {
+            clearTimeout(timer);
+            this.version = x.ha_version || "";
+            this.open = true;
+            this._beat();
+            ok();
+          } else if (x.type === "auth_invalid") {
+            clearTimeout(timer);
+            fail(new Refused(x.message || "The token was not accepted"));
+          } else this._take(x);
+        }
+      };
+      s.onerror = () => {
+      };
+      s.onclose = () => {
+        clearTimeout(timer);
+        this._end();
+        no(new Error("The connection closed"));
+      };
+    });
+  }
+  _take(m) {
+    if (m.type === "event") {
+      this.heard.get(m.id)?.(m.event);
+      return;
+    }
+    const q = this.asked.get(m.id);
+    if (!q) return;
+    this.asked.delete(m.id);
+    clearTimeout(q.timer);
+    if (m.type === "pong" || m.success) q.ok(m.result);
+    else q.no(Object.assign(new Error(m.error?.message || "Home Assistant said no"), { code: m.error?.code }));
+  }
+  /** A line that is open but silent (a cable pulled, a host that froze) is found out by asking, and closed. */
+  _beat() {
+    clearInterval(this._pinger);
+    this._pinger = setInterval(() => {
+      this.ask({ type: "ping" }, this.pong).catch(() => this.close());
+    }, this.ping);
+    this._pinger.unref?.();
+  }
+  /** Ask, and get the answer. Rejects when Home Assistant says no, does not answer in time, or the line closes. */
+  ask(msg, wait = this.wait) {
+    return new Promise((ok, no) => {
+      if (!this.open) return no(new Error("Not connected"));
+      const id = ++this.id, timer = setTimeout(() => {
+        this.asked.delete(id);
+        no(new Error(`No answer to ${msg.type}`));
+      }, wait);
+      this.asked.set(id, { ok, no, timer });
+      try {
+        this.s.send(JSON.stringify({ ...msg, id }));
+      } catch (e) {
+        this.asked.delete(id);
+        clearTimeout(timer);
+        no(e);
+      }
+    });
+  }
+  /** Hear every event of this kind, until the line closes. */
+  async hear(type, fn) {
+    const id = this.id + 1;
+    this.heard.set(id, fn);
+    try {
+      await this.ask({ type: "subscribe_events", event_type: type });
+    } catch (e) {
+      this.heard.delete(id);
+      throw e;
+    }
+  }
+  close() {
+    try {
+      this.s?.close();
+    } catch (_) {
+    }
+    this._end();
+  }
+  _end() {
+    if (this._ended) return;
+    this._ended = true;
+    this.open = false;
+    clearInterval(this._pinger);
+    for (const q of this.asked.values()) {
+      clearTimeout(q.timer);
+      q.no(new Error("The connection closed"));
+    }
+    this.asked.clear();
+    this.heard.clear();
+    this._gone();
+  }
+};
+
+// app/main.js
+import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+var ICON = { calm: "mdi:check-circle-outline", note: "mdi:alert-circle-outline", alarm: "mdi:alert" };
+var AGAIN3 = [5, 10, 20, 40, 60];
+var SETTLE4 = 2e3;
+var short = (s, n = 255) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
+function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "", dir = null, dry = false, log = () => {
+}, said = () => {
+}, Socket = globalThis.WebSocket, fetch = globalThis.fetch, again = AGAIN3, settle = SETTLE4 } = {}) {
+  const file = dir ? path.join(dir, "kept.json") : null;
+  let had = {};
+  if (file) try {
+    had = JSON.parse(readFileSync(file, "utf8"));
+  } catch (_) {
+  }
+  let writing = null, unsaved = null;
+  const keep = () => {
+    clearTimeout(writing);
+    writing = null;
+    if (!unsaved) return;
+    const all = unsaved;
+    unsaved = null;
+    try {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(`${file}.new`, JSON.stringify(all));
+      renameSync(`${file}.new`, file);
+    } catch (e) {
+      log(`Could not keep ${file}: ${e.message}`);
+    }
+  };
+  remember(had, (all) => {
+    if (!file) return;
+    unsaved = all;
+    if (!writing) {
+      writing = setTimeout(keep, 2e3);
+      writing.unref?.();
+    }
+  });
+  const card = new (customElements.get("simple-status-card"))();
+  let stopped = false, link = null, house = null, last2 = null, sent = "", sending = false, owed = false, flight = null, retry = null, calm = null, opts = null, first, gaveUp, timer = null, looking = null;
+  const ready = new Promise((ok) => {
+    first = ok;
+  }), refused = new Promise((ok) => {
+    gaveUp = ok;
+  });
+  const bodyOf = (r) => JSON.stringify({ state: short(r.state), attributes: { friendly_name: "Simple Status", icon: ICON[r.tone] || ICON.calm, tone: r.tone, people: r.people, detail: r.detail, next: r.next } });
+  const post = (body, wait = 15e3) => fetch(`${api}/states/${sensor}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(wait) }).then((r) => {
+    if (!r.ok) throw new Error(`Home Assistant answered ${r.status}`);
+  });
+  async function write(force = false) {
+    if (!last2 || stopped) return;
+    if (sending) {
+      owed ||= force;
+      return;
+    }
+    const body = bodyOf(last2);
+    if (body === sent && !force) return;
+    if (dry) {
+      sent = body;
+      return;
+    }
+    sending = true;
+    clearTimeout(retry);
+    let done = false;
+    try {
+      await (flight = post(body));
+      sent = body;
+      done = true;
+    } catch (e) {
+      log(`Could not write ${sensor}: ${e.message}`);
+    }
+    sending = false;
+    flight = null;
+    if (stopped) return;
+    if (!done) {
+      if (link?.open) {
+        retry = setTimeout(() => write(true), 5e3);
+        retry.unref?.();
+      }
+      return;
+    }
+    const more = owed;
+    owed = false;
+    if (more || bodyOf(last2) !== sent) write(more);
+  }
+  card.addEventListener("simple-status-report", (e) => {
+    last2 = e.detail;
+    log(`${last2.state}${[last2.people, last2.detail, last2.next].filter(Boolean).map((x) => `  \xB7  ${x}`).join("")}`);
+    said(last2);
+    first(last2);
+    clearTimeout(calm);
+    if (last2.tone === "alarm" || !settle) write();
+    else {
+      calm = setTimeout(write, settle);
+      calm.unref?.();
+    }
+  });
+  async function follow() {
+    const l = link;
+    const found = await options(l, dashboard);
+    if (l !== link || stopped) return;
+    if (!found.where && found.unsure) {
+      clearTimeout(looking);
+      looking = setTimeout(() => follow().catch(() => {
+      }), 6e4);
+      looking.unref?.();
+      if (opts !== null) return;
+    }
+    const s = JSON.stringify(found.options);
+    if (s === opts) return;
+    log(found.where ? `Following the card on ${found.where}.` : dashboard ? `No Simple Status card on the dashboard \u201C${dashboard}\u201D: reading the house with the card\u2019s own defaults.` : "No Simple Status card on a dashboard yet: reading the house with the card\u2019s own defaults.");
+    opts = s;
+    card.setConfig(found.options);
+  }
+  async function once() {
+    link = new Link(url, token, { Socket });
+    await link.connect();
+    const l = link, h = house = new House(l, () => {
+      if (l === link && !stopped) card.hass = h.hass();
+    });
+    log(`Connected to Home Assistant${l.version ? ` ${l.version}` : ""}.`);
+    await h.read();
+    await follow();
+    await l.hear("lovelace_updated", () => {
+      clearTimeout(looking);
+      looking = setTimeout(() => follow().catch(() => {
+      }), 2e3);
+    });
+    if (!card.isConnected) {
+      card.isConnected = true;
+      card.connectedCallback();
+    }
+    card.hass = h.hass();
+    if (last2) {
+      sent = "";
+      clearTimeout(calm);
+      if (last2.tone === "alarm" || !settle) write(true);
+      else {
+        calm = setTimeout(() => write(true), settle);
+        calm.unref?.();
+      }
+    }
+    await l.closed;
+    h.stop();
+    if (!stopped) {
+      card.hass = h.hass(false);
+      log("The connection to Home Assistant closed.");
+    }
+  }
+  (async () => {
+    for (let n = 0; !stopped; ) {
+      const began = Date.now();
+      try {
+        await once();
+      } catch (e) {
+        if (e instanceof Refused) {
+          log(`Home Assistant does not accept the token (${e.message}). Stopping.`);
+          stopped = true;
+          gaveUp();
+          break;
+        }
+        if (!stopped) log(`Not connected: ${e.message}`);
+        link?.close();
+        house?.stop();
+        if (house && !stopped && card.isConnected) try {
+          card.hass = house.hass(false);
+        } catch (_) {
+        }
+      }
+      if (stopped) break;
+      n = Date.now() - began > 12e4 ? 0 : n + 1;
+      await new Promise((ok) => {
+        timer = setTimeout(ok, again[Math.min(n, again.length) - 1] * 1e3 || 1e3);
+      });
+    }
+  })();
+  return {
+    ready,
+    card,
+    /** Resolves when Home Assistant refused the token and nothing more is tried. */
+    refused,
+    /** Stop. gone: also say that the sensor no longer speaks (a sentence nobody keeps true must not stand). */
+    async stop(gone2 = true) {
+      if (stopped && !link) return;
+      stopped = true;
+      clearTimeout(timer);
+      clearTimeout(looking);
+      clearTimeout(retry);
+      clearTimeout(calm);
+      if (card.isConnected) {
+        card.isConnected = false;
+        card.disconnectedCallback();
+      }
+      if (flight) await flight.catch(() => {
+      });
+      if (gone2 && !dry && sent && link?.open) try {
+        await post(JSON.stringify({ state: "unavailable", attributes: { friendly_name: "Simple Status", icon: ICON.calm } }), 3e3);
+      } catch (_) {
+      }
+      house?.stop();
+      link?.close();
+      link = null;
+      keep();
+    }
+  };
+}
+async function cli() {
+  const env = process.env, args = new Set(process.argv.slice(2)), sup = env.SUPERVISOR_TOKEN;
+  const stamp = () => (/* @__PURE__ */ new Date()).toLocaleTimeString("en-GB", { hour12: false }), log = (m) => console.log(`${stamp()}  ${m}`);
+  if (args.has("--version")) {
+    console.log(VERSION);
+    return;
+  }
+  let set = {};
+  if (sup) try {
+    set = JSON.parse(readFileSync("/data/options.json", "utf8"));
+  } catch (_) {
+  }
+  const base = (env.HA_URL || "").replace(/\/+$/, "");
+  if (!sup && !(base && env.HA_TOKEN)) {
+    console.error("Simple Status: run as a Home Assistant app, or set HA_URL and HA_TOKEN.");
+    process.exit(2);
+  }
+  log(`Simple Status ${VERSION}${args.has("--dry") ? " (dry: nothing is written)" : ""}`);
+  const app = run({
+    url: sup ? "ws://supervisor/core/websocket" : `${base.replace(/^http/, "ws")}/api/websocket`,
+    api: sup ? "http://supervisor/core/api" : `${base}/api`,
+    token: sup || env.HA_TOKEN,
+    dashboard: set.dashboard || env.SIMPLE_STATUS_DASHBOARD || "",
+    dir: sup ? "/data" : env.SIMPLE_STATUS_DIR || null,
+    dry: args.has("--dry"),
+    log
+  });
+  const end = async (code2) => {
+    await app.stop();
+    process.exit(code2);
+  };
+  app.refused.then(() => end(1));
+  process.on("SIGTERM", () => end(0));
+  process.on("SIGINT", () => end(0));
+  process.on("uncaughtException", (e) => {
+    console.error(e);
+    end(1);
+  });
+  process.on("unhandledRejection", (e) => {
+    log(`Unhandled: ${e?.message || e}`);
+  });
+  if (args.has("--once")) {
+    await Promise.race([app.ready, new Promise((ok) => setTimeout(ok, 9e4))]);
+    await new Promise((ok) => setTimeout(ok, 1500));
+    await end(0);
+  }
+}
+var mine = false;
+try {
+  mine = !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+} catch (_) {
+}
+if (mine) cli();
+export {
+  VERSION,
+  run
+};

@@ -27,7 +27,8 @@
 - 🔎 **It shows its work.** Tap the line under the sentence to see everything that was checked, and what can't be seen.
 - 📱 **Fits every screen.** Phones, foldables (closed, open or sideways) and wall tablets.
 - ⚡ **Nothing to set up.** It reads the doors, locks, lights, sensors, TVs and people you already have.
-- 🔒 **Private.** It runs in your browser and talks only to your Home Assistant.
+- 📲 **On your Lock Screen too.** The same sentence as a sensor, for a widget, a notification or a voice.
+- 🔒 **Private.** It runs in your browser, or inside your Home Assistant, and talks to nothing else.
 
 <p align="center"><img src="docs/screens.png" alt="Simple Status on three phones: a calm evening with the words “warming to 70°” touched and the thermostat's minus and plus in the button's place; bedtime, “The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min”, with one button, “Lock up, lights off”; and water at the kitchen sink on red, with “Shut off the water”" width="800"></p>
 
@@ -42,7 +43,8 @@ ten days. Something that was so on at most one of those days, or that is on for 
 the sentence. So do an open door in the middle of the night, anything left on in an empty house, and any danger. All
 the words are built from fixed rules, with no AI and no cloud: the same home always gives the same sentence.
 
-It speaks only while it is on a screen, so it is no alarm system. Keep your smoke and leak notifications.
+The card speaks only while it is on a screen. With [the app](#the-sentence-as-a-sensor) the same sentence is also a sensor
+that is always up to date. Neither is an alarm system: keep your smoke and leak notifications.
 
 ## Install (about 2 minutes)
 
@@ -105,7 +107,8 @@ that began within the days that are read: "offline for more than 2 days". And fo
 empty house: a TV or music that started, lights that came on or went off, "The TV was on in the living room for 30 min."
 What an automation, a script or a scene did is left out, and so is what you did from the Home Assistant app. Touch one to see it large, and touch the large one to open its recording. A door left unlocked or a danger still
 comes first. **Clear** in the corner puts away what you have seen: the sentence then tells only what is new ("All quiet."),
-and the line keeps the rest as small dots that still show their picture when touched. Back home, **While you were out** stays for an hour, longer after a longer trip (about seven hours after a
+and the line keeps the rest as small dots that still show their picture when touched. With the two helpers under
+`store`, what is cleared or closed on one device is so on all of them, and for the sensor; without them, on that device alone. Back home, **While you were out** stays for an hour, longer after a longer trip (about seven hours after a
 week away), or until you close it. A trip longer than the history (ten days, or what your recorder keeps) is told from
 where the history begins: "Away · more than 10 days".
 
@@ -135,6 +138,72 @@ When it brings up something that is fine, touch its name and tell it:
 
 To take it back, tap the line under the sentence, then the thing, then **Flag it again**.
 
+## The sentence as a sensor
+
+For a widget on your phone, a notification or a voice, the sentence has to be there when no dashboard is open. The
+**Simple Status app** runs the same card without a screen, inside your Home Assistant, and writes what it says into
+one sensor, `sensor.simple_status`. It only reads your home: it never calls a service, so it cannot switch, lock or
+open anything.
+
+| | |
+|---|---|
+| State | The sentence: "All is well.", "The back door is still unlocked.", "2 visits, a package." |
+| `tone` | `calm`, `note` (something is left open or on) or `alarm` (smoke, gas, carbon monoxide, water) |
+| `people` | Who is home: "Everyone home", "Out since 2:05" |
+| `detail` | What stands under the sentence: what was checked, or why this is worth a word |
+| `next` | What comes next, by your schedule or your habits: "The lights dim at 9:30" |
+
+The sentence carries no "for 20 min", so it changes when your home does and not with every minute.
+
+### Install the app (about 1 minute)
+
+It needs Home Assistant OS or a Supervised install: that is where apps (called add-ons until 2026) run.
+
+1. [![Add the repository](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fpapptronix%2Fha-simple-status)
+   By hand: **Settings → Apps → App store → ⋮ → Repositories**, add `https://github.com/papptronix/ha-simple-status`.
+2. Open **Simple Status** in the store, **Install**, then **Start**. Turn on **Start on boot** and **Watchdog**.
+3. Done. It finds the card on your dashboards and uses that card's options, so the sensor says what the card says.
+   With cards on several dashboards, name the one to follow under the app's **Configuration** (`dashboard: home`).
+
+### On an iPhone
+
+In the Home Assistant app's widgets (touch and hold the Home Screen or the Lock Screen, then add a widget, **Home Assistant**):
+
+- **Lock Screen:** the **Details** widget, source **Entity**, `sensor.simple_status`. For three lines of your own,
+  choose source **Template** (administrators only) and give it these:
+
+  ```jinja
+  {{ states('sensor.simple_status') }}
+  {{ state_attr('sensor.simple_status', 'people') }}
+  {{ state_attr('sensor.simple_status', 'detail') }}
+  ```
+
+- **Home Screen:** the **Sensors** widget with `sensor.simple_status`, or a tile in a **Custom** widget whose tap
+  opens the card's page.
+
+On Android, the Home Assistant app's **Entity state** and **Template** widgets take the same sensor.
+
+iOS refreshes a widget when it likes, about every 15 minutes at best. To have it follow the sentence, let Home Assistant
+ask the phone for a refresh when the sentence changes:
+
+```yaml
+alias: "Simple Status: refresh the widgets"
+mode: restart
+triggers:
+  - trigger: state
+    entity_id: sensor.simple_status
+conditions:
+  - condition: template
+    value_template: "{{ trigger.from_state is none or trigger.from_state.state != trigger.to_state.state }}"
+actions:
+  - delay: 3
+  - action: notify.mobile_app_your_iphone
+    data:
+      message: update_widgets
+```
+
+When the app stops, the sensor becomes `unavailable`: a sentence that nobody keeps true does not stay on your phone.
+
 ## Options
 
 None are needed. The first nine are in the card's editor.
@@ -149,7 +218,7 @@ None are needed. The first nine are in the card's editor.
 | `water_valve` | Your main water valve, offered when there is a leak |
 | `low_battery` | Mention a battery at or under this percent. Without it: 15 |
 | `learn_moves` | `false` stops it from suggesting what you start by hand every evening |
-| `store` | Two text helpers, 255 characters long, that keep what you taught it for every device |
+| `store` | Two text helpers, 255 characters long, that keep what you taught it, and what you cleared or closed, for every device |
 | `night` | The hours when an open door is worth a word by itself: `[0, 6]` |
 | `locks`, `covers` | For a sensor that only sees a door: the lock or cover that moves it |
 | `motion` | More motion sensors for an area, by its name or id |
@@ -207,7 +276,8 @@ moves:
   blink under a minute is nothing, and a thing that switches by itself more than three times, on three or more days,
   is said once, under what was checked. What an automation switches more than ten seconds before the thing answers (a long fade, a slow TV)
   can be taken for the thing's own.
-- **It is no alarm system.** It speaks only while it is on a screen. Keep your smoke and leak notifications.
+- **It is no alarm system.** The card speaks only while it is on a screen, and a widget shows the sensor when the
+  phone decides to refresh it. Keep your smoke and leak notifications.
 - **What counts as unusual:** something that was so at this hour on at most one of the last ten days, or that is on for
   much longer than it usually is. That needs seven days of history. Until then it goes by the plain rules: nobody
   home, the night for doors and locks, a danger.
@@ -236,13 +306,16 @@ moves:
 ## Privacy
 
 Everything happens in your browser, with your own Home Assistant. Nothing is sent anywhere else. What you teach the card
-is kept in that browser, or in two text helpers of your own if you name them under `store`.
+is kept in that browser, or in two text helpers of your own if you name them under `store`. The app runs inside your
+Home Assistant and talks only to it; what it writes is the one sensor.
 
 ## Development
 
 `npm ci`, then `npm test` for what it says, `npm run demo` for the card on a made-up home at thirteen moments, and
 `npm run build && pytest test_browser` for the browser tests (`pip install pytest playwright pillow`, then
-`playwright install chromium webkit`). Commit `dist` with your change.
+`playwright install chromium webkit`). The app is `app/` (the card on a stand-in for a page, and the line to Home
+Assistant) built into `simple_status/status.mjs`; `HA_URL=… HA_TOKEN=… node simple_status/status.mjs --dry` runs it by
+hand and writes nothing. Commit `dist` and `simple_status` with your change.
 
 ## Help
 

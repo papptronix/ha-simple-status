@@ -287,7 +287,9 @@ def test_closing_while_you_were_out_leaves_what_it_told_as_dots_on_the_day_line(
     assert shown(pg) == "Gardener raking by the fence"
     pg.locator(card + ".shot").click()
     pg.wait_for_timeout(200)
-    assert pg.url.endswith("/demo/?clip=4") and calls(pg) == []
+    assert pg.url.endswith("/demo/?clip=4")
+    assert [[c[0], c[1], c[2]["entity_id"]] for c in calls(pg)] == [["input_text", "set_value", "input_text.simple_status_hush"]], \
+        "Close is kept in the home's helper for every device, and nothing else was sent"
 
 
 def on_line(pg, i):

@@ -1,0 +1,16 @@
+name: Simple Status
+version: "0.7.0"
+slug: simple_status
+description: >-
+  The sentence of the Simple Status card as a sensor, for a widget on your phone, a notification or a voice.
+  It only reads your home: it never switches anything.
+url: https://github.com/papptronix/ha-simple-status
+arch: [aarch64, amd64]
+init: false
+startup: application
+boot: auto
+homeassistant_api: true
+options:
+  dashboard: ""
+schema:
+  dashboard: str?
