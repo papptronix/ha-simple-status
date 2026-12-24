@@ -569,7 +569,8 @@ def test_away_clear_puts_away_what_was_seen_and_keeps_it_as_small_dots(page, scr
     pg.wait_for_selector("simple-status-card h1")
     pg.wait_for_timeout(900)
     assert said(pg) == "All quiet." and pg.locator("simple-status-card .line .ev.old").count() == 3
-    assert calls(pg) == []
+    # (The made-up home is new with each load and has forgotten it: this device hands its own note on, once.)
+    assert [[c[0], c[1], c[2]["entity_id"]] for c in calls(pg)] == [["input_text", "set_value", "input_text.simple_status_hush"]]
 
 
 @pytest.mark.parametrize("size", [(390, 844), (951, 669)])

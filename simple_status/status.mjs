@@ -3586,14 +3586,22 @@ var SimpleStatusCard = class extends HTMLElement {
       shut = +localStorage.getItem(SEEN3) || 0;
     } catch (_) {
     }
-    const far = this._store.marks(this._hass);
-    shut = Math.max(shut, this._shut || 0, far.shut);
+    const far = this._store.marks(this._hass), mine2 = { shut: Math.max(shut, this._shut || 0), cleared: 0 };
+    shut = Math.max(mine2.shut, far.shut);
     let cleared = 0;
     try {
       cleared = +localStorage.getItem(CLEARED) || 0;
     } catch (_) {
     }
-    cleared = Math.max(cleared, this._cleared || 0, far.cleared);
+    mine2.cleared = Math.max(cleared, this._cleared || 0);
+    cleared = Math.max(mine2.cleared, far.cleared);
+    if (this._hass?.connected !== false && !this._stale) {
+      for (const k of ["cleared", "shut"]) if (mine2[k] > far[k] && (this._handed ||= {})[k] !== mine2[k]) {
+        this._handed[k] = mine2[k];
+        this._store.mark(this._hass, k, mine2[k], Date.now() / 1e3).catch(() => {
+        });
+      }
+    }
     const fresh = (e) => e.going || e.t > cleared;
     const tr = trip(w, now, (t) => t.to > shut + 60 && of(t).events.some(fresh)), { moved = null, own = null } = tr ? of(tr) : {}, events = tr ? of(tr).events.map((e) => fresh(e) ? e : { ...e, cleared: true }) : [];
     if (tr && !this._asking && this._past && !this._stale && this._hass.connected !== false && now - (this._askedAt || 0) > (this._askWait || 60) && switches(w, tr).some((c) => !w.causes?.has(c.key) && c.t <= now - 20)) {
@@ -3918,16 +3926,12 @@ var SimpleStatusCard = class extends HTMLElement {
         localStorage.setItem(CLEARED, String(now));
       } catch (_) {
       }
-      this._store.mark(hass, "cleared", now, now).catch(() => {
-      });
     } else if (act === "seen") {
       this._shut = this._trip?.to || 0;
       try {
         localStorage.setItem(SEEN3, String(this._shut));
       } catch (_) {
       }
-      if (this._shut) this._store.mark(hass, "shut", this._shut, now).catch(() => {
-      });
     } else if (act === "event") {
       const e2 = this._scrub !== null ? this._marks.find((m) => m.key === this._held) : this._events[this._chosen()];
       if (e2) this._go(e2.path);

@@ -541,12 +541,16 @@ class SimpleStatusCard extends HTMLElement {
     // Back home: the newest time out that has something to tell and was not closed. (Closed is kept by when they came
     // back: where a long trip begins moves with every reading. Closing one closes those before it too.)
     let shut = 0; try { shut = +localStorage.getItem(SEEN) || 0; } catch (_) { /* told again */ }
-    const far = this._store.marks(this._hass); // (with helpers that every device shares: put away on one is put away on all)
-    shut = Math.max(shut, this._shut || 0, far.shut);
+    const far = this._store.marks(this._hass), mine = { shut: Math.max(shut, this._shut || 0), cleared: 0 }; // (with helpers that every device shares: put away on one is put away on all)
+    shut = Math.max(mine.shut, far.shut);
     // Away, what was seen can be put away ("Clear"): the sentence then tells what is new, and the line keeps the rest as small dots.
     // (Someone who is inside now is never put away.)
     let cleared = 0; try { cleared = +localStorage.getItem(CLEARED) || 0; } catch (_) { /* told again */ }
-    cleared = Math.max(cleared, this._cleared || 0, far.cleared);
+    mine.cleared = Math.max(cleared, this._cleared || 0);
+    cleared = Math.max(mine.cleared, far.cleared);
+    // What this device put away is handed to the home's helpers, once: a tap just now, or one from before the home kept
+    // them for every device (else this screen would say "All quiet." while another, and the sensor, still tell it).
+    if (this._hass?.connected !== false && !this._stale) for (const k of ["cleared", "shut"]) if (mine[k] > far[k] && (this._handed ||= {})[k] !== mine[k]) { this._handed[k] = mine[k]; this._store.mark(this._hass, k, mine[k], Date.now() / 1000).catch(() => { /* on this device it holds */ }); }
     const fresh = (e) => e.going || e.t > cleared;
     const tr = trip(w, now, (t) => t.to > shut + 60 && of(t).events.some(fresh)), { moved = null, own = null } = tr ? of(tr) : {}, events = tr ? of(tr).events.map((e) => (fresh(e) ? e : { ...e, cleared: true })) : [];
     // Something switched in the empty house and nobody was asked yet whose doing it was: asked (once: see data.causes).
@@ -823,8 +827,8 @@ class SimpleStatusCard extends HTMLElement {
     if (act === "again") { this._fails = 0; this._read(); return this._refresh(); }
     // What acts or hides a thing waits for the screen to settle.
     if (!this._settled(performance.now()) && !["word", "proof", "open", "less", "more"].includes(act)) return;
-    if (act === "seen" && this._trip?.out) { this._cleared = now; this._pick = null; try { localStorage.setItem(CLEARED, String(now)); } catch (_) { /* for this screen only */ } this._store.mark(hass, "cleared", now, now).catch(() => { /* on this device it holds */ }); } // away: what was seen is put away, the trip goes on
-    else if (act === "seen") { this._shut = this._trip?.to || 0; try { localStorage.setItem(SEEN, String(this._shut)); } catch (_) { /* for this screen only */ } if (this._shut) this._store.mark(hass, "shut", this._shut, now).catch(() => { /* on this device it holds */ }); }
+    if (act === "seen" && this._trip?.out) { this._cleared = now; this._pick = null; try { localStorage.setItem(CLEARED, String(now)); } catch (_) { /* for this screen only */ } } // away: what was seen is put away, the trip goes on (for every device: see _outing)
+    else if (act === "seen") { this._shut = this._trip?.to || 0; try { localStorage.setItem(SEEN, String(this._shut)); } catch (_) { /* for this screen only */ } }
     else if (act === "event") { const e = this._scrub !== null ? this._marks.find((m) => m.key === this._held) : this._events[this._chosen()]; if (e) this._go(e.path); return; }
     else if (act === "proof") { v.open = v.open ? null : "checked"; v.sel = null; this._backSoon(); }
     else if (act === "word") {

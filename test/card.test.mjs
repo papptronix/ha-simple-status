@@ -424,6 +424,24 @@ test("“Clear” and “Close” hold on every device when the home has the two
   disconnect(fresh); d.done();
 });
 
+test("what one device put away before the home kept that for all is handed on, once, when that device shows the card again", async () => {
+  // (A phone that had cleared the trip while that was kept per device said “All quiet.”; the other screens, and the sensor, still told it.)
+  const c = await open("E");
+  advance(5000);
+  assert.equal(heading(c.el), "2 visits, a package.");
+  localStorage.setItem("simple-status-cleared", String(clock.now)); // as the card left it on this phone before
+  advance(61000); await flush(); advance(1000);
+  assert.equal(heading(c.el), "All quiet.");
+  assert.deepEqual(c.calls, [["input_text", "set_value", "input_text.simple_status_hush"]], "written to the home's helper");
+  advance(10 * 60 * 1000); await flush();
+  assert.equal(c.calls.length, 1, "and only once");
+  localStorage.clear(); // another phone, with nothing of its own kept
+  const other = card(OPTIONS); other.hass = c.made.hass; frame(); await flush(); advance(1000);
+  assert.equal(heading(other), "All quiet.");
+  assert.equal(c.calls.length, 1, "the other one has nothing to hand on");
+  disconnect(other); c.done();
+});
+
 test("what the screen says is also told as an event, once each time it changes: for a sensor, a widget, a voice", async () => {
   const told = (c) => c.el.events.filter((e) => e.type === "simple-status-report").map((e) => e.detail);
   // A calm evening: the sentence, who is home, the proof, and what comes next.
