@@ -128,6 +128,16 @@ test("each change is asked about once", async () => {
   assert.equal(r.said, "TV on in the den 2 times.");
 });
 
+test("asked from two places at once, the logbook hears one question and both get the answer", async () => {
+  const r = await house({ rows: { [TV]: on(4, 30) }, log: null });
+  assert.equal(r.asked.length, 1); // (that one failed)
+  r.hass.callWS = async (q) => { r.asked.push(q); return []; };
+  assert.deepEqual(await Promise.all([r.read(), r.read()]), [true, true]);
+  assert.equal(r.asked.length, 2);
+  assert.equal(await r.read(), false, "and afterwards there is nothing left to ask");
+  assert.equal(r.asked.length, 2);
+});
+
 test("a blink is nothing: a soundbar that reconnects, a bulb that flickers", async () => {
   const r = await house({ rows: { [TV]: on(4, 0.4), [L1]: on(3, 0.5) } });
   assert.deepEqual(r.kinds, []); assert.equal(r.asked.length, 0, "and nothing is asked about it");

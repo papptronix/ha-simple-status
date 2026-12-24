@@ -181,7 +181,11 @@ function stored(now) {
  * and is not told.
  * -> whether anything was learned.
  */
-export async function causes(hass, world, now) {
+export function causes(hass, world, now) {
+  // (Asked from two places at once, the reading of the house and the card on its own: one asking, one answer for both.)
+  return (world.causing ||= whose(hass, world, now).finally(() => { world.causing = null; }));
+}
+async function whose(hass, world, now) {
   try {
     const { tr, day } = outings(world, now), known = (world.causes ||= stored(now));
     const need = [...(tr ? [tr] : []), ...day].flatMap((t) => switches(world, t)).filter((c, i, l) => !known.has(c.key) && c.t <= now - SOON && l.findIndex((x) => x.key === c.key) === i).sort((a, b) => a.t - b.t);
