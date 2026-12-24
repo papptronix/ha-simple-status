@@ -15,6 +15,7 @@ export const MOMENTS = {
   F: { now: at("2026-02-11T17:20:00Z"), title: "Out: a quiet morning", dark: false },     // Wednesday 11:20 AM
   G: { now: at("2026-02-11T23:58:00Z"), title: "Back home", dark: true },                 // Wednesday 5:58 PM
   H: { now: at("2026-02-11T20:50:00Z"), title: "Out: a door left unlocked", dark: false }, // Wednesday 2:50 PM
+  I: { now: at("2026-02-11T22:05:00Z"), title: "Out: a week away", dark: true },           // Wednesday 4:05 PM
 };
 
 const AREAS = { kitchen: "Kitchen", living_room: "Living room", hall: "Hall", garage: "Garage", bedroom: "Bedroom", office: "Office" };
@@ -46,6 +47,7 @@ const THINGS = {
   "script.good_night": ["Good night", null, { last_triggered: null }, "off"],
   "input_text.simple_status_hush": ["Simple Status: left as it is", null, { max: 255 }, ""],
   "input_text.simple_status_normal": ["Simple Status: normal here", null, { max: 255 }, ""],
+  "sensor.house_power": ["House power", null, { unit_of_measurement: "W", device_class: "power" }, "412"],
   "sun.sun": ["Sun", null, {}, "above_horizon"],
 };
 /** The card's options for this home. */
@@ -123,6 +125,18 @@ function moment(key, now, ev, log) {
       { t: t(10.1), k: ["person"], n: "Garden", c: "No one visible", picture: "/demo/garden.svg" },
     ] }]];
   }
+  if (key === "I") { // six days out: a delivery, a leak that dried, a night without power, and somebody (or something) in the garage
+    const left = t0(now) - 6 * DAY + 9.6 * H, t = (day, h) => t0(now) - day * DAY + h * H;
+    for (const [e, rows] of Object.entries(ev)) if (!e.startsWith("climate.")) ev[e] = rows.filter((r) => r[0] < left);
+    put("binary_sensor.package", t(5, 12.7), "on");
+    put("binary_sensor.kitchen_sink_leak", t(4, 15.2), "on"); put("binary_sensor.kitchen_sink_leak", t(4, 15.35), "off");
+    ev["binary_sensor.garage_motion"].push([t(1, 11.3), "on"], [t(1, 11.35), "off"]);
+    ev["sensor.camera_timeline"] = [[t(2, 14.2), "4", { entries: [
+      { t: t(2, 14.2), k: ["person"], n: "Garden", c: "Gardener raking by the fence", picture: "/demo/garden.svg", path: "/demo/?clip=4" },
+      { t: t(5, 12.69), k: ["ring", "person"], n: "Front door", c: "Driver leaving a box", picture: "/demo/driver.svg", path: "/demo/?clip=3" },
+    ] }]];
+    ev.down = [t(3, 1.2), t(3, 4.6)];
+  }
   if (key === "H") put("lock.back_door", t0(now) + 8.9 * H, "unlocked");
   if (key === "D") put("binary_sensor.kitchen_sink_leak", now - 40, "on");
 }
@@ -148,7 +162,18 @@ export function makeHome(key = "A") {
       if (msg.type === "history/history_during_period") {
         const from = Date.parse(msg.start_time) / 1000, to = Date.parse(msg.end_time) / 1000, out = {};
         for (const e of msg.entity_ids) {
-          const rows = ev[e] || [], before = rows.filter((r) => r[0] <= from).pop(), firstRow = before ? [from, before[1], before[2]] : THINGS[e] ? [from, THINGS[e][3], undefined] : null;
+          const rows = ev[e] || [], before = rows.filter((r) => r[0] <= from).pop(), firstRow = msg.include_start_time_state === false ? null : before ? [from, before[1], before[2]] : THINGS[e] ? [from, THINGS[e][3], undefined] : null;
+          if (e === "sensor.house_power") { // a meter that speaks every four minutes, while Home Assistant runs
+            out[e] = [];
+            for (let t = Math.ceil(from / 240) * 240; t <= to; t += 240) if (!ev.down || t < ev.down[0] || t > ev.down[1]) out[e].push({ s: String(380 + (t / 240) % 90), lu: t });
+            continue;
+          }
+          if (ev.down && !msg.minimal_response && ev.down[1] > from && ev.down[1] <= to) { // at a start everything reports anew
+            const at = ev.down[1], all = [firstRow, ...rows.filter((r) => r[0] > from && r[0] <= to)].filter(Boolean), was = all.filter((r) => r[0] < at).pop();
+            if (was) all.push([at + 2, was[1], was[2]]);
+            out[e] = all.sort((a, b) => a[0] - b[0]).map(([t, s, a]) => ({ s, a: { ...(THINGS[e]?.[2] || {}), ...(a || {}) }, lu: t }));
+            continue;
+          }
           out[e] = [firstRow, ...rows.filter((r) => r[0] > from && r[0] <= to)].filter(Boolean).map(([t, s, a]) => (msg.no_attributes ? { s, lu: t } : { s, a: { ...(THINGS[e]?.[2] || {}), ...(a || {}) }, lu: t }));
         }
         return out;

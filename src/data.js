@@ -1,5 +1,6 @@
 // Between Home Assistant and the engine: read the last days once, then keep up with every change.
 import { moves } from "./next.js";
+import { trip } from "./trip.js";
 import { followed, known, units, World } from "./world.js";
 
 export const DAYS = 10;
@@ -38,6 +39,20 @@ function sighting(e, eye, state, attributes, t) {
   return { t: at, kind: /ring/i.test(type || "") ? "ring" : eye.kind, place: eye.place, words: "", pics: [], path: "", e };
 }
 
+/** The recorder's rows of these entities. */
+const past = (hass, entity_ids, from, to, more) => (entity_ids.length && to > from
+  ? hass.callWS({ type: "history/history_during_period", start_time: iso(from), end_time: iso(to), entity_ids, minimal_response: true, no_attributes: true, significant_changes_only: false, ...more })
+  : Promise.resolve({}));
+const quiet = (p) => p.then((r) => r || {}, () => null);
+const MOVED = 2 * 86400, CAUGHT = 3 * 86400; // how far back movement and cameras are read on an ordinary day
+/** What cameras' own entities tell in these rows of the past, into the world. */
+function caughtBy(world, rows) {
+  for (const [e, list] of Object.entries(rows || {})) if (Array.isArray(list)) list.forEach((r, i) => {
+    if (!r || !i || r.s === list[i - 1]?.s || (e.startsWith("binary_sensor.") && !known(list[i - 1]?.s))) return; // (the first row is how it stood already)
+    const x = sighting(e, world.eyes[e], r.s, r.a, r.lc ?? r.lu); if (x) world.sightings.push(x);
+  });
+}
+
 /**
  * Read the home and its last ten days. -> { world, found, past: true | false (the history could be read) }
  * It never throws for a home without a recorder: the engine then speaks from the present alone.
@@ -45,25 +60,82 @@ function sighting(e, eye, state, attributes, t) {
 export async function load(hass, opts, now) {
   const found = units(homeOf(hass), opts), { ids, motion } = followed(found), start = now - DAYS * 86400;
   const heat = found.units.filter((u) => u.kind === "climate").map((u) => u.key);
-  const ask = (entity_ids, from, more) => (entity_ids.length
-    ? hass.callWS({ type: "history/history_during_period", start_time: iso(from), end_time: iso(now), entity_ids, minimal_response: true, no_attributes: true, significant_changes_only: false, ...more })
-    : Promise.resolve({}));
+  const ask = (entity_ids, from, more) => past(hass, entity_ids, from, now, more);
   if (opts.package?.entity && hass.states?.[opts.package.entity]) ids.push(opts.package.entity); // since when it has been there
-  const quiet = (p) => p.then((r) => r || {}, () => null);
   // What the cameras saw: from a timeline that says more (captions, pictures), else from their own entities.
   found.timeline = opts.timeline || Object.keys(hass.states || {}).find((e) => hass.entities?.[e]?.platform === "best_nest" && Array.isArray(hass.states[e].attributes?.entries)) || "";
   found.eyes = found.timeline ? {} : eyes(hass, found);
-  const [main, seen, warm, caught] = await Promise.all([quiet(ask(ids, start)), quiet(ask(motion.filter((e) => !ids.includes(e)), now - 2 * 86400)), quiet(ask(heat, now - 2 * 86400, { minimal_response: false, no_attributes: false })), quiet(ask(Object.keys(found.eyes), now - 3 * 86400, { minimal_response: false, no_attributes: false }))]);
+  const [main, seen, warm, caught] = await Promise.all([quiet(ask(ids, start)), quiet(ask(motion.filter((e) => !ids.includes(e)), now - MOVED)), quiet(ask(heat, now - 2 * 86400, { minimal_response: false, no_attributes: false })), quiet(ask(Object.keys(found.eyes), now - CAUGHT, { minimal_response: false, no_attributes: false }))]);
   const history = {}, climate = {};
   for (const part of [main, seen]) for (const [e, rows] of Object.entries(part || {})) if (Array.isArray(rows)) history[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lc ?? r.lu, r.s]);
   for (const [e, rows] of Object.entries(warm || {})) if (Array.isArray(rows)) climate[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lu, reading(r.a)]);
   const world = new World(found, { history, states: hass.states, now, start, tz: hass.config?.time_zone, opts, climate });
-  world.sightings = [];
-  for (const [e, rows] of Object.entries(caught || {})) if (Array.isArray(rows)) rows.forEach((r, i) => {
-    if (!r || !i || r.s === rows[i - 1]?.s || (e.startsWith("binary_sensor.") && !known(rows[i - 1]?.s))) return; // (the first row is how it stood already)
-    const x = sighting(e, found.eyes[e], r.s, r.a, r.lc ?? r.lu); if (x) world.sightings.push(x);
-  });
+  world.sightings = []; world.gaps = [];
+  caughtBy(world, caught);
   return { world, found, past: main !== null };
+}
+
+const BOOT = 600;
+const DOWN = 600; // Home Assistant away for less than this (a restart, an update) is not worth a word
+/**
+ * While nobody is home, what only a trip needs: movement and cameras since it began, when that is longer ago than an ordinary
+ * day's reading, and the times Home Assistant itself was not running: world.gaps = [{ from, to }]. -> whether anything was added.
+ */
+export async function lookBack(hass, world, now) {
+  try {
+    const tr = trip(world, now);
+    if (!tr) return false;
+    let more = false;
+    const older = async (entities, days, how) => (tr.from < now - days ? (await quiet(past(hass, entities, tr.from, now - days, how))) || {} : {});
+    const [moved, caught] = await Promise.all([older([...world.inside.keys()].filter((e) => world.states[e]), MOVED), older(Object.keys(world.eyes || {}), CAUGHT, { minimal_response: false, no_attributes: false })]);
+    for (const [e, rows] of Object.entries(moved)) if (Array.isArray(rows) && rows.length) { world.before(e, rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lc ?? r.lu, r.s])); more = true; }
+    if (Object.keys(caught).length) { caughtBy(world, caught); world.sightings.sort((a, b) => a.t - b.t); more = true; }
+    world.gaps = await silences(hass, world, tr, now);
+    return more || world.gaps.length > 0;
+  } catch (_) { return false; } // the trip is told without it
+}
+/**
+ * When Home Assistant was not running. It keeps no record of that, but it leaves a trace: at a start everything reports anew
+ * at once, in the state it already had. When the busy sensors last spoke before is when it went away.
+ */
+async function silences(hass, world, tr, now) {
+  const KINDS = ["lock", "door", "bad", "lights", "light", "speaker"], live = (e) => known(world.states[e]?.state);
+  const still = KINDS.flatMap((k) => world.units.filter((u) => u.kind === k).map((u) => u.ents[0])).filter(live).slice(0, 12);
+  if (still.length < 3) return [];
+  const rows = (await quiet(past(hass, still, tr.from, now, { minimal_response: false }))) || {}, anew = [], mute = [];
+  for (const [e, l] of Object.entries(rows)) if (Array.isArray(l)) {
+    let was = null;
+    for (const r of l) {
+      if (!r || !Number.isFinite(r.lu)) continue;
+      if (!known(r.s)) mute.push(r.lu);
+      if (known(r.s)) { if (r.s === was && (r.lc === undefined || r.lc === r.lu)) anew.push([r.lu, e]); was = r.s; }
+    }
+  }
+  anew.sort((a, b) => a[0] - b[0]);
+  const starts = [];
+  for (let i = 0; i < anew.length; i++) {
+    const t = anew[i][0], group = anew.filter(([x]) => x >= t && x < t + 300);
+    if (new Set(group.map((x) => x[1])).size < Math.max(3, still.length / 2)) continue;
+    starts.push(Math.min(t, ...mute.filter((x) => x > t - 120 && x < t))); // (a thing says "unavailable" first)
+    i += group.length - 1;
+  }
+  if (!starts.length) return [];
+  const busy = Object.values(world.states).filter((s) => s.entity_id?.startsWith("sensor.") && s.attributes?.unit_of_measurement && !world.excluded(s.entity_id) && live(s.entity_id))
+    .map((s) => [Date.parse(s.last_updated) || 0, s.entity_id]).sort((a, b) => b[0] - a[0]).slice(0, 12).map((x) => x[1]);
+  const gap = async (start) => {
+    for (const back of [7200, 86400]) {
+      const said = (await quiet(past(hass, busy, start - back, start - 1, { include_start_time_state: false }))) || {};
+      const ts = Object.values(said).flatMap((l) => (Array.isArray(l) ? l.map((r) => r.lc ?? r.lu) : [])).filter((t) => Number.isFinite(t) && t < start).sort((a, b) => a - b);
+      // Starting up takes a while, and some speak long before the rest: the silence is the longest one that ended in it.
+      if (!ts.length || ts[0] >= start - BOOT) continue;
+      const [last, to] = [...ts, start].map((t, i, l) => [l[i - 1], t]).filter(([, t], i) => i && t >= start - BOOT).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0];
+      // A home that is often silent for that long tells nothing by being silent.
+      const hour = ts.filter((t) => t >= last - 3600 && t <= last), pause = Math.max(0, ...hour.slice(1).map((t, i) => t - hour[i]));
+      return to - last >= DOWN && hour.length >= 5 && to - last > 3 * pause ? { from: last, to } : null;
+    }
+    return null;
+  };
+  return (await Promise.all(starts.slice(-6).map(gap))).filter(Boolean);
 }
 
 /** The changes since the last look, into the world. -> whether anything the sentence could depend on changed. */

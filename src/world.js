@@ -14,6 +14,9 @@ const COVERS = new Set(["garage", "door", "gate", "window"]);
 const COVER_NAME = /(?:^| )(garage\p{L}*|gates?|doors?|tor|hoftor|portail|portão|portao|cancello|portón|porton)(?= |$)/u, NO_DOOR = "blinds?|shades?|shutters?|curtains?|awnings?|vents?"; // a cover that does not say what it is, by its name
 const DAMP = "rain|raining|rainfall|soil|plants?|flowers?|regen|regensensor|bodenfeuchte|pflanzen?|pluie|plantes?|lluvia|pioggia|chuva|regn|jord", LEAK = "leak|leaks|flood|leck|fuite|fuga|perdita|lekkage|vazamento"; // wet, and no leak: rain, a plant's soil
 
+// Rooms that are not inside.
+const OUTDOORS = "(?:back|front|side|court)? ?yards?|gardens?|drive ?ways?|porch|patio|terrace|balcony|deck|pool|lawn|street|side ?walk|car ?port|outside|outdoors?|exterior|garten|vorgarten|hof|einfahrt|terrasse|balkon|draußen|außen|jardin|cour|allée|dehors|extérieur|jardín|calle|exterior|giardino|cortile|balcone|esterno|tuin|oprit|terras|buiten";
+
 // Names keep their letters (accents, "Sam’s"): only what is not a letter, a digit or an apostrophe in a word becomes a space.
 export const norm = (s) => String(s || "").normalize("NFC").toLowerCase().replace(/['‘’ʼ`´]/g, "’")
   .replace(/[^\p{L}\p{N}\p{M}’]+/gu, " ").replace(/(^| )’+/g, "$1").replace(/\s+/g, " ").trim();
@@ -139,6 +142,9 @@ export function units(home, opts = {}) {
   const see = (a, e) => { if (!motion.has(a)) motion.set(a, new Set()); motion.get(a).add(e); };
   for (const e of ids) if (e.startsWith("binary_sensor.") && SEEN.has(cls(e)) && ok(e) && stands(e)) { const a = areaOf(e); if (a) see(a, e); }
   for (const [a, es] of Object.entries(opts.motion || {})) for (const e of es) if (states[e]) see(a, e);
+  // The same sensors, those inside the house: where each one is, as it is said. (A cat in the garden is no news.)
+  const inside = new Map();
+  for (const [a, es] of motion) for (const e of es) if (areas[a] && !inside.has(e) && !has(norm(areas[a].name), OUTDOORS) && !has(norm(name(e)), OUTDOORS)) inside.set(e, the(norm(areas[a].name)));
 
   // Names as a person says them; a shorter name only where it is still the only one of its kind.
   const areaName = (a) => (areas[a] ? norm(areas[a].name) : "");
@@ -201,7 +207,7 @@ export function units(home, opts = {}) {
     const a = areaName(u.area), n = u.label.replace(/^the /, "");
     if (a && u.label !== u.place && u.label.startsWith("the ") && !(" " + n + " ").includes(` ${a} `)) u.label = the(`${a} ${n}`);
   }
-  return { units: list, motion, areaOf, quiet, cls, excluded };
+  return { units: list, motion, inside, areaOf, quiet, cls, excluded };
 }
 
 /** The entities whose past the engine reads. */
@@ -250,6 +256,12 @@ export class World {
     rows.push([t, state]); this._clean.delete(e);
     const u = this.unitOf.get(e); if (u) this._line.delete(u.key);
     return true;
+  }
+
+  /** Older states of an entity than those known so far. */
+  before(e, rows) {
+    const had = this.raw.get(e) || [], t = had[0]?.[0] ?? Infinity;
+    this.raw.set(e, [...rows.filter((r) => r[0] < t), ...had]); this._clean.delete(e);
   }
 
   /** An entity's states with short silences bridged: [[since, state or null]], no two alike in a row. */

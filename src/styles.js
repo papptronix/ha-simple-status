@@ -71,7 +71,8 @@ button.go:active { transform: scale(.985); }
 .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
 .shot span { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px 11px; background: linear-gradient(transparent, rgba(0,0,0,.62)); color: #fff; font-size: 14px; font-weight: 500; line-height: 1.3; text-wrap: pretty; } .shot b { font-weight: 700; margin-right: 3px; }
 .line .ev { top: 19px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: var(--rule); box-shadow: 0 0 0 2.5px var(--bg); } .ev img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: 50% 35%; display: block; }
-.line .ev.bare { top: 29px; width: 14px; height: 14px; margin-left: -7px; background: var(--ink); } .ev.sel { z-index: 1; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--ink); }
+.line .ev.bare { top: 29px; width: 14px; height: 14px; margin-left: -7px; background: var(--ink); } .line .ev.bad { background: var(--late); } .line .ev.hole { background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft), 0 0 0 2.5px var(--bg); }
+.ev.sel { z-index: 1; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--ink); }
 .ev i { position: absolute; right: -5px; top: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--bg); font: 700 10.5px/16px -apple-system, system-ui, sans-serif; text-align: center; } .ev.bare i { right: -11px; top: -11px; }
 
 .line { position: relative; height: 72px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; border-radius: 6px; }
@@ -79,6 +80,7 @@ button.go:active { transform: scale(.985); }
 .track { left: 0; right: 0; top: 35px; height: 2px; background: var(--rule); border-radius: 2px; }
 .seg.in { top: 32px; height: 8px; border-radius: 4px; background: var(--ink); }
 .seg.out { top: 35px; height: 2px; background: var(--soft); }
+.seg.gap { top: 34px; height: 4px; background: var(--bg); }
 .seg.late { top: 29px; height: 14px; min-width: 3px; border-radius: 4px; background: var(--late); }
 .dot { top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft); } .dot.was { background: var(--ink); box-shadow: 0 0 0 2px var(--bg); }
 .name { top: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 12.5px; line-height: 18px; color: var(--ink); } .name s { text-decoration: none; font-weight: 500; color: var(--soft); } .name.late { color: var(--late); }

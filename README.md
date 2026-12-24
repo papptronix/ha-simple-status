@@ -83,8 +83,10 @@ and forward to see what is set to happen, or to start something you usually do l
 
 Five minutes after the last one leaves, the card tells the trip: how long you have been out, what happened, and whether the
 home is secure and safe. The line runs from when you left until now, with a small picture for everyone who came by or
-rang, a package, and any door that opened. Touch one to see it large, and touch the large one to open its recording. A door
-left unlocked or a danger still comes first. Back home, **While you were out** stays for an hour, or until you close it.
+rang, a package, and any door that opened. A dot stands for movement inside (not a robot at work, nor a cat that moves all
+day), for a leak or an alarm that came and went, and for the hours Home Assistant itself was not running. Touch
+one to see it large, and touch the large one to open its recording. A door left unlocked or a danger still comes first. Back
+home, **While you were out** stays for an hour, or until you close it.
 
 It takes this from your cameras and doorbells that can tell a person: event entities (Nest, Ring and others) or person sensors
 (UniFi Protect, Frigate, Reolink and others). Pictures and captions come with

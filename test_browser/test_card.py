@@ -141,6 +141,26 @@ def test_nobody_home_shows_the_trip_and_a_touched_picture_grows(page, engine):
     assert pg.url.endswith("/demo/?clip=3") and calls(pg) == []
 
 
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_a_week_away_a_leak_movement_and_the_hours_without_power_stand_on_the_line(page, engine):
+    pg = page("I", engine=engine)
+    pg.wait_for_timeout(600)
+    top = pg.locator("simple-status-card .when").inner_text().upper()
+    assert "AWAY · 6 DAYS" in top and "BACK" not in top, "no guess about today on a trip of days"
+    assert said(pg) == "Water at the kitchen sink, motion inside, 3 more."
+    assert pg.locator("simple-status-card .seg.gap").count() == 1 and pg.locator("simple-status-card .ev.bad").count() == 1
+    assert shown(pg) == "Mon 2:12 Gardener raking by the fence", "the newest picture, not the newest dot"
+    slot = pg.locator("simple-status-card .slot")
+    pg.locator("simple-status-card .line").focus()
+    seen = []
+    for _ in range(4):
+        pg.keyboard.press("ArrowLeft")
+        pg.wait_for_timeout(450)
+        seen.append(" ".join(slot.inner_text().split()))
+    assert seen[:3] == ["Sun 1:08 The house was offline for 3 h 30 min", "Sat 3:12 Water at the kitchen sink, now dry", "Fri 12:41 Driver leaving a box"]
+    assert calls(pg) == []
+
+
 def test_the_words_under_the_trip_s_headline_are_controls_too(page):
     pg = page("E")
     pg.evaluate("""() => { const h = hassNow(), on = (e) => ({ ...h.states[e], state: 'on', last_changed: new Date(Date.now()).toISOString() }); setHass({ ...h, states: { ...h.states, 'light.hall': on('light.hall'), 'light.office': on('light.office') } }); }""")

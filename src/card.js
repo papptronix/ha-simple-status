@@ -5,14 +5,14 @@
 // the browser from those (engine: world, usual, facts, say, next).
 import { clock, clockWord, hourOf, midnight, nextDay, since, wall } from "./clock.js";
 import { fit, homeBand } from "./day.js";
-import { homeOf, keepUp, learnMoves, load, noteRuns, watched } from "./data.js";
+import { homeOf, keepUp, learnMoves, load, lookBack, noteRuns, watched } from "./data.js";
 import { band, upkeep } from "./facts.js";
 import { about, next, today } from "./next.js";
 import { cap, say, text } from "./say.js";
 import { clean, inRooms } from "./options.js";
 import { code, Store } from "./store.js";
 import { STYLES } from "./styles.js";
-import { ends, gather, gone, happened, label, told, trip } from "./trip.js";
+import { ends, gather, gone, happened, label, told, trip, usualDay } from "./trip.js";
 import { did, isNight, outcome, patience, touch } from "./touch.js";
 import { isOn } from "./world.js";
 
@@ -137,7 +137,8 @@ class SimpleStatusCard extends HTMLElement {
     this._loading = true;
     const hass = this._hass, now = Date.now() / 1000, { opts: at, missing } = inRooms(this._opts, hass.areas), opts = { ...at, h24: this._h24(hass) };
     try {
-      const r = await load(hass, opts, now);
+      const r = await load(hass, opts, now), more = lookBack(hass, r.world, now); // (what only a trip needs)
+      if (this._world) await more; else more.then((found) => { if (found && this._world === r.world) this._refresh(); }); // the first time it follows, later nothing on the screen goes away meanwhile
       if (opts.exclude !== this._opts.exclude) { this._again = true; return; } // the options changed meanwhile
       this._world = r.world; this._found = r.found; this._past = r.past; this._watch = watched(r.found, opts); this._loadedAt = now; this._trail = null; this._error = "";
       keepUp(this._world, this._hass, hass.states, this._watch); // what changed while the history was read
@@ -336,7 +337,7 @@ class SimpleStatusCard extends HTMLElement {
   /** Nobody home, and nothing left to put right: what happened since, in one line, one picture and the trip. */
   _gone(said, nx, now, o) {
     const w = this._world, v = this._view, tr = this._trip, l = this._events, i = this._chosen(), e = l[i], tz = w.tz;
-    const back = tr.out && nx.soon.find((s) => s.entity?.startsWith("person.") && s.t > now + 120), title = told(l, !said.blind), one = v.sel ? touch(w, said, v.sel, now, this._hass) : null;
+    const back = tr.out && nx.soon.find((s) => s.entity?.startsWith("person.") && s.t > now + 120 && usualDay(tr, s.t, now)), title = told(l, !said.blind), one = v.sel ? touch(w, said, v.sel, now, this._hass) : null;
     if (!one) v.sel = null;
     let h = `<div class="when"><span class="lamp"></span>${tr.out ? esc(gone(tr)) : "While you were out"}${!tr.out ? `<em><button class="shut" data-act="seen">Close<b aria-hidden="true">×</b></button></em>` : back ? `<em>Back ~${esc(clock(about(back.t), tz, { ...o, ampm: false }))}</em>` : ""}</div>`;
     h += `<h1 class="${l.length && title.length > 10 ? (title.length <= 24 ? "mid" : title.length > 34 ? "long" : "") : "big"}">${esc(title)}</h1>`;
@@ -357,7 +358,7 @@ class SimpleStatusCard extends HTMLElement {
     return [h, e ? this._shot(e, l.length === 1, tz, o) : null];
   }
   _shot(e, alone, tz, o) {
-    const [at, what] = label(e, alone, tz, o), pic = this._picOf(e);
+    const [at, what] = label(e, alone, tz, { ...o, now: Date.now() / 1000 }), pic = this._picOf(e);
     return pic ? { say: "", keys: [], shot: { ...pic, at, what, open: ours(e.path) } } : { say: `<b>${esc(at)}</b> ${esc(what)}`, keys: [] };
   }
 
@@ -479,19 +480,20 @@ class SimpleStatusCard extends HTMLElement {
     const late = this._late(now).map((x) => x.slice()), open = live ? [...said.loose, ...said.alarm].filter((x) => x.since !== null) : [];
     if (open.length) late.push([Math.max(start, Math.min(...open.map((x) => x.since))), end]);
     for (const [a, b] of late) if (b > a) m += `<div class="seg late" style="left:${X(a)};width:${((share(b) - share(a)) * 100).toFixed(2)}%"></div>`;
+    for (const e of l) if (e.kind === "offline") m += `<div class="seg gap" style="left:${X(e.t)};width:${((share(e.end) - share(e.t)) * 100).toFixed(2)}%"></div>`; // nothing was watching: the line breaks off
     const room = width - (tr.out ? 24 : 0), chosen = l.length ? this._chosen() : -1, ring = chosen >= 0 && l.length > 1 && live && (this._pick !== null || said.tone === "calm"), groups = gather(l.map((e) => share(e.t) * width), room, PIC);
     this._spots = [];
     for (const g of groups) {
       const top = g.of.includes(chosen) ? chosen : g.of[g.of.length - 1], e = l[top], pic = this._picOf(e), n = g.of.length;
       g.of.forEach((i, k) => this._spots.push({ key: l[i].key, x: g.x + (n > 1 ? (k / (n - 1) - 0.5) * PIC : 0) }));
-      m += `<div class="ev${pic ? "" : " bare"}${ring && top === chosen ? " sel" : ""}" style="left:${g.x.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}${n > 1 ? `<i>${n}</i>` : ""}</div>`;
+      m += `<div class="ev${pic ? "" : " bare"}${!pic && g.of.some((i) => l[i].kind === "danger") ? " bad" : !pic && g.of.every((i) => l[i].kind === "offline") ? " hole" : ""}${ring && top === chosen ? " sel" : ""}" style="left:${g.x.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}${n > 1 ? `<i>${n}</i>` : ""}</div>`;
     }
     this._set(root.querySelector(".marks"), m);
     const knob = root.querySelector(".knob");
     knob.style.left = X(T); knob.className = `knob${live ? (tr.out ? (open.length ? " late" : "") : " gone") : " away"}`;
     this._set(root.querySelector(".hours"), ends(tr, w.tz, o).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${(t.at * 100).toFixed(1)}%`}">${esc(t.text)}</span>`).join(""));
     const e = l[chosen];
-    line.setAttribute("aria-valuetext", !live ? clock(T, w.tz, o) : e ? label(e, false, w.tz, o).join(", ") : `Now, ${clock(now, w.tz, o)}`);
+    line.setAttribute("aria-valuetext", !live ? clock(T, w.tz, o) : e ? label(e, false, w.tz, { ...o, now }).join(", ") : `Now, ${clock(now, w.tz, o)}`);
   }
 
   /** "All is well." unfolded: what was looked at, and what it showed. */

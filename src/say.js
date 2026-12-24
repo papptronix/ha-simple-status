@@ -10,7 +10,7 @@ const ORDER = ["unlocked", "open", "running", "lit", "tv", "speaker", "heating",
 const STATE = { unlocked: ["unlocked", "locked"], open: ["open", "closed"], lit: ["on", "off"], tv: ["on", "off"], speaker: ["playing", "off"], running: ["running", "off"] };
 const VERB = { lock: "Lock", close: "Close", off: "Turn off", pause: "Pause", stop: "Stop", dock: "Send home" };
 const SHORT = { unlocked: "lock up", open: "close up", lit: "lights off", tv: "TV off", speaker: "music off", running: "water off" };
-const DANGER = { moisture: "Water", smoke: "Smoke", gas: "Gas", carbon_monoxide: "Carbon monoxide" };
+export const DANGER = { moisture: "Water", smoke: "Smoke", gas: "Gas", carbon_monoxide: "Carbon monoxide" };
 const RANK = { carbon_monoxide: 0, smoke: 1, gas: 2, moisture: 3 }; // the worst danger leads; within a kind, the one that began first
 const worst = (a, b) => (RANK[a.group] ?? 4) - (RANK[b.group] ?? 4) || (a.since || 0) - (b.since || 0);
 /** The dangers a headline names: the first of the worst kind, and the first of the next kind. */

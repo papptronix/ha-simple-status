@@ -1,8 +1,8 @@
 // A house left alone: when it is a trip, what happened in it, and how few words tell it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ends, gather, gone, happened, label, told, trip } from "../src/trip.js";
-import { eyes, keepUp, load, watched } from "../src/data.js";
+import { ends, gather, gone, happened, label, told, trip, usualDay } from "../src/trip.js";
+import { eyes, keepUp, load, lookBack, watched } from "../src/data.js";
 import { clean } from "../src/options.js";
 import { units } from "../src/world.js";
 import { at, DAY, NOW, tiny } from "./helpers.mjs";
@@ -147,4 +147,97 @@ test("the demo's trip: a dog walker, a driver with a box, a gardener", async () 
   assert.deepEqual(l.map((e) => e.kind), ["seen", "package", "seen"]);
   assert.equal(told(l), "2 visits, a package.");
   assert.equal(l[1].words, "Driver leaving a box");
+});
+
+const motion = (name, area, more) => [name, area, { device_class: "motion", ...more }, "off", ago(0.1)];
+const pulse = (...hours) => [[ago(100), "off"], ...hours.flatMap((h) => [[ago(h), "on"], [ago(h) + 60, "off"]])];
+const AREAS = { hall: "Hall", kit: "Kitchen", yard: "Back yard" };
+test("movement inside is told once per stretch; the garden, the leaving itself and a robot at work are not", () => {
+  const things = { "binary_sensor.hall": motion("Hall motion", "hall"), "binary_sensor.kit": motion("Kitchen motion", "kit"), "binary_sensor.yard": motion("Yard motion", "yard"), "binary_sensor.porch": motion("Porch light motion", "hall") };
+  const run = (hist, more = {}) => home({ left: [9, 8], areas: AREAS, things: { ...things, ...more.things }, history: { ...Object.fromEntries(Object.keys(things).map((e) => [e, pulse()])), ...hist } });
+  assert.equal(told(run({ "binary_sensor.yard": pulse(5), "binary_sensor.porch": pulse(4), "binary_sensor.hall": pulse(7.95) }).events), "All quiet.");
+  const m = run({ "binary_sensor.hall": pulse(5), "binary_sensor.kit": pulse(4.9, 4.8) });
+  assert.deepEqual(m.events.map((e) => [e.kind, e.place, e.t]), [["motion", "in 2 rooms", ago(5)]]);
+  assert.equal(told(m.events), "Motion in 2 rooms.");
+  assert.equal(told(run({ "binary_sensor.kit": pulse(5) }).events), "Motion in the kitchen.");
+  assert.equal(told(run({ "binary_sensor.kit": pulse(5, 2) }).events), "Motion inside 2 times.");
+  const robot = { things: { "vacuum.r": ["Robot", "hall", {}, "docked", ago(4)] } };
+  assert.equal(told(run({ "binary_sensor.kit": pulse(4.5, 3.95), "vacuum.r": [[ago(100), "docked"], [ago(5), "cleaning"], [ago(4), "docked"]] }, robot).events), "All quiet.");
+  assert.equal(told(run({ "binary_sensor.kit": pulse(3), "vacuum.r": [[ago(100), "docked"], [ago(5), "cleaning"], [ago(4), "docked"]] }, robot).events), "Motion in the kitchen.");
+  assert.equal(told(run({ "binary_sensor.kit": pulse(7, 6, 5, 4, 3, 2) }).events), "All quiet.", "a cat lives here");
+});
+
+test("a leak that came and went is told after it is over; one that began before is not of the trip", () => {
+  const leak = (rows, state = "off") => home({ left: [9, 8], areas: AREAS, things: { "binary_sensor.leak": ["Sink leak sensor", "kit", { device_class: "moisture" }, state, rows.at(-1)[0]] }, history: { "binary_sensor.leak": rows } });
+  const m = leak([[ago(100), "off"], [ago(5), "on"], [ago(4.8), "off"], [ago(4.5), "on"], [ago(4.4), "off"]]);
+  assert.equal(told(m.events), "Water at the kitchen sink, now dry.");
+  assert.equal(told([...m.events, { t: NOW, kind: "seen", place: "x", words: "" }]), "Water at the kitchen sink, a visit.");
+  assert.equal(told(leak([[ago(100), "off"], [ago(5), "on"]], "on").events), "Water at the kitchen sink.");
+  assert.equal(told(leak([[ago(100), "on"], [ago(5), "off"]]).events), "All quiet.");
+  assert.equal(told(leak([[ago(100), "off"], [ago(5), "unavailable"], [ago(4), "off"]]).events), "All quiet.");
+});
+
+test("the usual hour of coming back is a guess for an ordinary day only", () => {
+  const tr = { from: ago(6), out: true };
+  assert.equal(usualDay(tr, NOW + 3600, NOW), true);
+  assert.equal(usualDay({ from: ago(30) }, NOW + 3600, NOW), false, "the second day");
+  assert.equal(usualDay({ from: ago(19) }, NOW + 12 * 3600, NOW), false, "that hour has come and gone since they left");
+});
+
+test("on a longer trip a time says its day too", () => {
+  const e = { kind: "seen", t: ago(30), place: "Garden", words: "" }, o = { h12: true };
+  assert.equal(label(e, true, "America/Chicago", { ...o, now: NOW })[0], "Mon 5:30");
+  assert.equal(label({ ...e, t: ago(2) + 0.37 }, true, "America/Chicago", { ...o, now: NOW + 0.81 })[0], "9:30");
+});
+
+/** A recorder that answers from rows, for a home that was off from `down` to `up` (hours ago). */
+function recorder({ down, up, every = 300, more = {} }) {
+  const iso = (t) => new Date(t * 1000).toISOString(), H = 3600;
+  const things = { "lock.a": "locked", "lock.b": "locked", "binary_sensor.door": "off", "light.x": "off", "binary_sensor.kit": "off", "person.a": "not_home", "sensor.power": "4" };
+  const attrs = { "binary_sensor.door": { device_class: "door" }, "binary_sensor.kit": { device_class: "motion" }, "sensor.power": { unit_of_measurement: "W" } };
+  const states = Object.fromEntries(Object.entries(things).map(([e, s]) => [e, { entity_id: e, state: s, attributes: { friendly_name: e, ...attrs[e] }, last_changed: iso(ago(up ?? 100)), last_updated: iso(NOW - 5) }]));
+  const rows = Object.fromEntries(Object.entries(things).map(([e, s]) => [e, [{ s, lu: ago(200) }, ...(up ? [{ s: "unavailable", lu: ago(up) - 20 }, { s, lu: ago(up) }] : [])]]));
+  rows["person.a"] = [{ s: "home", lu: ago(200) }, { s: "not_home", lu: ago(90) }, ...(up ? [{ s: "not_home", lu: ago(up) }] : [])];
+  rows["sensor.power"] = []; for (let t = ago(120); t < NOW; t += every) if (!up || t < ago(down) || t > ago(up)) rows["sensor.power"].push({ s: "4", lu: t });
+  if (up) { rows["sensor.power"].push({ s: "5", lu: ago(up) - 40 }, { s: "6", lu: ago(up) - 10 }); rows["sensor.power"].sort((a, b) => a.lu - b.lu); } // it speaks before the rest
+  Object.assign(rows, more);
+  const asked = [];
+  return { asked, hass: { states, entities: { "binary_sensor.kit": { area_id: "kit" } }, devices: {}, areas: { kit: { area_id: "kit", name: "Kitchen" } }, config: { time_zone: "America/Chicago" }, callWS: async (m) => {
+    asked.push(m); const a = Date.parse(m.start_time) / 1000, b = Date.parse(m.end_time) / 1000;
+    return Object.fromEntries(m.entity_ids.map((e) => { const l = rows[e] || [], first = m.include_start_time_state === false ? null : l.filter((r) => r.lu <= a).pop(); return [e, [...(first ? [{ ...first, lu: a }] : []), ...l.filter((r) => r.lu > a && r.lu <= b)]]; }));
+  } } };
+}
+async function away(r) {
+  const opts = { ...clean({}), h24: false }, { world } = await load(r.hass, opts, NOW), more = await lookBack(r.hass, world, NOW);
+  return { world, more, said: told(happened(world, trip(world, NOW))) };
+}
+test("the hours Home Assistant was not running are told, a restart is not", async () => {
+  const long = await away(recorder({ down: 23, up: 20 }));
+  assert.match(long.said, /^The house was offline for 3 h( 5 min)?\.$/);
+  assert.ok(Math.abs(long.world.gaps[0].to - ago(20)) < 60 && Math.abs(long.world.gaps[0].from - ago(23)) <= 300);
+  assert.equal((await away(recorder({ down: 20.1, up: 20 }))).said, "All quiet.");
+  // A door that was used just before does not shorten it.
+  const l = (await away(recorder({ down: 20.5, up: 20, more: { "binary_sensor.door": [{ s: "off", lu: ago(200) }, { s: "on", lu: ago(20.52) }, { s: "off", lu: ago(20.51) }, { s: "off", lu: ago(20) }] } }))).world.gaps;
+  assert.ok(l.length === 1 && Math.abs(l[0].to - ago(20)) < 60);
+  assert.equal((await away(recorder({}))).said, "All quiet.");
+  assert.equal((await away(recorder({ down: 23, up: 20, every: 7200 }))).said, "All quiet.", "a home that rarely speaks tells nothing by its silence");
+  assert.equal((await away(recorder({ down: 60, up: 20 }))).world.gaps.length, 0, "longer than was looked back: not claimed");
+});
+test("on a trip of days the movement of the first ones is read too, and an ordinary day reads no more than before", async () => {
+  const kit = [{ s: "off", lu: ago(200) }, { s: "on", lu: ago(80) }, { s: "off", lu: ago(79.9) }];
+  assert.equal((await away(recorder({ more: { "binary_sensor.kit": kit } }))).said, "Motion in the kitchen.");
+  const r = recorder({ more: { "person.a": [{ s: "not_home", lu: ago(200) }, { s: "home", lu: ago(90) }] } }); r.hass.states["person.a"] = { ...r.hass.states["person.a"], state: "home" };
+  const { world } = await load(r.hass, { ...clean({}), h24: false }, NOW), n = r.asked.length;
+  assert.equal(await lookBack(r.hass, world, NOW), false);
+  assert.equal(r.asked.length, n);
+  const gone = recorder({ down: 23, up: 20 }), o = { ...clean({}), h24: false }, had = await load(gone.hass, o, NOW);
+  gone.hass.callWS = async () => { throw new Error("gone"); };
+  assert.equal(await lookBack(gone.hass, had.world, NOW), false);
+});
+
+test("the demo's week away: everything the line can hold", async () => {
+  const m = await at("I", { options: { timeline: "sensor.camera_timeline" } }); await lookBack(m.hass, m.world, m.now);
+  const tr = trip(m.world, m.now), l = happened(m.world, tr);
+  assert.deepEqual(l.map((e) => e.kind), ["package", "danger", "offline", "seen", "motion"]);
+  assert.equal(told(l), "Water at the kitchen sink, motion inside, 3 more.");
 });
