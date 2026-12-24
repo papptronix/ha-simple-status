@@ -287,7 +287,7 @@ test("“Turn off the TV”, and the TV goes silent with it: the sentence lets g
   press(c.el, "Turn off the TV"); await flush(); advance(1000);
   assert.deepEqual(c.calls, [["media_player", "turn_off", tv]]);
   assert.match(caption(c.el), /^Living room TV off, \d+:\d\d\.$/);
-  assert.doesNotMatch(heading(c.el), /TV/, heading(c.el));
+  assert.equal(heading(c.el), "The TV was on in the living room for 30 min.", "what is left of it is what the trip tells: it came on by itself in the empty house");
   assert.deepEqual(buttons(c.el), []);
   c.done();
   // Silent by itself: said for two more minutes (a restart looks the same), then let go.
@@ -295,9 +295,49 @@ test("“Turn off the TV”, and the TV goes silent with it: the sentence lets g
   d.set(tv, "on"); advance(30 * 60 * 1000);
   d.set(tv, "unavailable"); advance(60 * 1000);
   assert.match(heading(d.el), /^The TV has been on/);
-  advance(90 * 1000);
-  assert.doesNotMatch(heading(d.el), /TV/, heading(d.el));
+  advance(90 * 1000); await flush(); advance(1000); // (the logbook has answered: nobody asked for it)
+  assert.equal(heading(d.el), "The TV was on in the living room for 30 min.");
   assert.deepEqual(buttons(d.el), []);
+  d.done();
+});
+
+test("on a trip, what switched by itself is one more mark on the line, said short beside the rest and in full under its mark", async () => {
+  const c = await open("E"), tv = "media_player.living_room_tv", key = (k) => { c.el.shadowRoot.parts[".line"].on.keydown({ key: k, preventDefault() {} }); frame(); };
+  const things = () => [...marks(c.el).matchAll(/class="ev[^>]*>(?:<img[^>]*>)?(?:<i>(\d+)<\/i>)?/g)].reduce((n, m) => n + (+m[1] || 1), 0);
+  advance(5000);
+  assert.equal(heading(c.el), "2 visits, a package.");
+  const before = things(), asked = c.logbook.length;
+  c.set(tv, "on"); advance(30 * 60 * 1000); c.set(tv, "off"); advance(60 * 1000); await flush(); advance(1000);
+  assert.equal(heading(c.el), "2 visits, a package, the TV was on in the living room.");
+  assert.equal(things(), before + 1);
+  assert.equal(c.logbook.length, asked + 1, "the logbook was asked once whose doing it was");
+  assert.ok(!c.logbook.at(-1).entity_ids && Date.parse(c.logbook.at(-1).end_time) - Date.parse(c.logbook.at(-1).start_time) <= 60000, "a short question");
+  key("ArrowRight");
+  assert.match(caption(c.el), /^\d+:\d\d The TV was on in the living room for 30 min$/, "how long, under its mark");
+  advance(5 * 60 * 1000); await flush();
+  assert.equal(c.logbook.length, asked + 1, "and not again");
+  assert.deepEqual(c.calls, []);
+  c.done();
+});
+
+test("on a trip, what an automation switched is no mark, and a logbook that cannot be read tells nothing and is asked less and less often", async () => {
+  const tv = "media_player.living_room_tv";
+  // An automation turned the TV on: the logbook says so beside the TV's own row.
+  const c = await open("E");
+  advance(5000);
+  c.made.log.push({ when: clock.now, entity_id: tv, state: "on", context_event_type: "automation_triggered", context_entity_id: "automation.film_night" });
+  c.set(tv, "on"); advance(30 * 60 * 1000); c.set(tv, "off"); advance(60 * 1000); await flush(); advance(1000);
+  assert.equal(heading(c.el), "2 visits, a package.");
+  c.done();
+  // No logbook: nothing is told of it.
+  const d = await open("E"), ws = d.made.hass.callWS; let failed = 0;
+  d.made.hass.callWS = (m) => { if (m.type !== "logbook/get_events" || m.entity_ids) return ws(m); failed++; return Promise.reject(new Error("no logbook")); };
+  d.el.hass = d.made.hass; frame();
+  advance(5000);
+  d.set(tv, "on"); advance(30 * 60 * 1000); d.set(tv, "off");
+  for (let i = 0; i < 30; i++) { advance(60 * 1000); await flush(); }
+  assert.equal(heading(d.el), "2 visits, a package.");
+  assert.ok(failed >= 2 && failed <= 6, `asked again, and not every minute: ${failed} times in half an hour`);
   d.done();
 });
 

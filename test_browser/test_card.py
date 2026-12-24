@@ -487,7 +487,8 @@ def test_a_tv_that_goes_silent_when_it_is_turned_off_leaves_the_sentence_at_once
     pg.wait_for_timeout(900)
     assert calls(pg) == [["media_player", "turn_off", {"entity_id": tv}]]
     assert "Living room TV off, 2:10." in pg.locator("simple-status-card .slot").inner_text()
-    assert "TV" not in said(pg), "never “TV off” under “the TV has been on”"
+    # Never “TV off” under “the TV has been on”: what is left is what the trip tells, in the past (it came on by itself in the empty house).
+    assert said(pg) == "A package, the TV was on in the living room."
 
 
 @pytest.mark.parametrize("size", [(390, 844), (951, 669)])

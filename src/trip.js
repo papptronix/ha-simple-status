@@ -5,7 +5,7 @@
 import { clock, local, midnight, nextDay, span } from "./clock.js";
 import { homeBand } from "./day.js";
 import { cap, DANGER } from "./say.js";
-import { ALARM, GRACE, norm } from "./world.js";
+import { ALARM, GRACE, norm, SWITCHED } from "./world.js";
 
 const LEFT = 300;      // out for less than this is the bin, not a trip
 const WORTH = 900;     // a trip shorter than this is not told about afterwards
@@ -20,6 +20,8 @@ const ENTER = 600;     // movement inside this soon after a door opened: someone
 const LAG = 60;        // a lock may tell a moment after the hall has seen them
 const SEEN = 300;      // seen at a camera this long before the door: the one who came in
 const LED = 1800;      // what moves this long after the last door of a visit is no longer the visitor's doing
+const BLIP = 60;       // on for less than this: a soundbar that reconnected, a bulb that blinked
+const ECHO = 300;      // a room's lights on again this soon after they were put out: the same switching, still fading
 export const FLAP = /(?:^| )(?:flap|(?:cat|dog|pet)s? door)(?: |$)/; // a door of the pet's own, by its name: nobody comes in by it
 // A room's own door, by its name: no way into the house. (The list is never complete: what it misses is taken for a way in.)
 const INNER = /(?:^| )(?:bed ?room|bath ?room|toilet|wc|shower|nursery|pantry)(?: door)?$/;
@@ -181,6 +183,65 @@ export function movement(w, tr) {
   return { hits: tell.sort((a, b) => a.t - b.t), notes, ask };
 }
 /**
+ * What switched while the house stood empty: the lights of a room going on or off, a TV or a speaker starting.
+ * [{ t, end: when it went back (null: not yet), on, u, key }] in order. Whose doing each was is not known from the
+ * states: see data.causes, which fills w.causes (key -> "own": the thing itself, by a switch on the wall, its own
+ * app or timer, a remote; "ha": an automation, script or scene; "app": a person in Home Assistant; "echo").
+ * A light put out with a long fade is "off" at once, and each bulb then says "on" again until it is dark: lights on
+ * within five minutes of going off by Home Assistant's or a person's doing are that (echo), not news.
+ */
+export function switches(w, tr) {
+  const from = tr.from + SETTLE, to = tr.out ? tr.to : tr.to - COMING, out = [];
+  for (const u of w.units) {
+    if (!SWITCHED.has(u.kind)) continue;
+    const lit = u.kind === "lights" || u.kind === "light";
+    w.line(u).forEach(([t, on], i, l) => {
+      if (!i || on === null || l[i - 1][1] !== !on || t < from || t > to || (!lit && !on)) return;
+      const end = on ? l[i + 1]?.[0] ?? null : null;
+      if (on ? end !== null && end - t < BLIP : t - l[i - 1][0] < BLIP) return;
+      out.push({ t, end, on, u, key: `${u.key}|${Math.round(t)}` });
+    });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+/** Of what switched, whose doing is known: w.causes with the echoes found. A change nobody was asked about yet has none. */
+export function judged(w, list) {
+  const out = new Map();
+  for (const c of list) {
+    let who = w.causes?.get(c.key);
+    if (who === "own" && c.on && c.u.kind.startsWith("light")) { const before = list.filter((x) => x.u === c.u && x.t < c.t).pop(); if (before && !before.on && c.t - before.t <= ECHO && ["ha", "app", "echo"].includes(out.get(before.key))) who = "echo"; }
+    if (who) out.set(c.key, who);
+  }
+  return out;
+}
+/**
+ * Of that, what is told: what the thing did by itself, as far as Home Assistant knows (neither it nor a person in its
+ * app did it). A TV and the speaker under it are one. Lights that came on and went off again are one, with a length.
+ * A thing that switches by itself more than three times, on three or more days, has a timer or a mind of its own: it
+ * is not told, and said once under what was checked.
+ * -> { events: [{ t, end, kind: "switch", what: "tv" | "music" | "lights", on, place, key }], notes }
+ */
+export function switched(w, tr) {
+  const list = switches(w, tr), who = judged(w, list), own = list.filter((c) => who.get(c.key) === "own");
+  const events = [], often = [];
+  for (const u of new Set(own.map((c) => c.u))) {
+    const mine = own.filter((c) => c.u === u), lit = u.kind.startsWith("light"), ons = mine.filter((c) => c.on);
+    // (An off that ends an on that is told is its end, not one more thing.)
+    const tell = mine.filter((c) => c.on || !ons.some((o) => o.end !== null && Math.abs(o.end - c.t) < 2));
+    const where = u.place || "", name = (u.label || u.name || "").replace(/^the /, "");
+    const what = lit ? "lights" : u.kind === "tv" ? "tv" : "music";
+    const place = lit ? (u.kind === "lights" && where ? `in ${where}` : `the ${name}`) : where ? `in ${where}` : `the ${name}`;
+    if (tell.length > 3 && new Set(tell.map((c) => midnight(Math.floor(c.t), w.tz))).size >= 3) { often.push(lit ? (u.kind === "lights" && where ? `the lights in ${where}` : `the ${name}`) : what === "tv" ? (where ? `the TV in ${where}` : `the ${name}`) : where ? `music in ${where}` : `the ${name}`); continue; }
+    for (const c of tell) events.push({ t: c.t, end: c.end, kind: "switch", what, on: c.on, lone: u.kind === "light" || (!lit && !where), place, area: u.area || null, words: "", pics: [], path: "", unit: u.key });
+  }
+  events.sort((a, b) => a.t - b.t);
+  // A TV and what plays its sound, in one room at one time: the TV.
+  const one = events.filter((e) => !(e.what === "music" && e.area && events.some((x) => x.what === "tv" && x.area === e.area && Math.abs(x.t - e.t) <= BLIP)));
+  const many = often.length > 1 || /^the lights /.test(often[0] || "");
+  const notes = often.length ? [`${cap(and(often))} ${many ? "switch" : often[0].startsWith("music") ? "starts" : /^the TV /.test(often[0]) ? "comes on" : "switches"} by ${many ? "themselves" : "itself"} while nobody is home.`] : [];
+  return { events: one, notes };
+}
+/**
  * Water, smoke or gas that a sensor told of: [{ t, place, cls, over: gone again }]. Read from what the sensor said, its
  * silences left out: one that fell silent wet is not over, one that came back dry, or fell silent dry, is.
  */
@@ -202,7 +263,7 @@ function dangers(w, from, to) {
  * What happened in the trip, oldest first: [{ t, kind, place, words, pics, path, key }]. moved: movement(), if it is at hand.
  * kind "entry": someone came in, from t to end, by the door `place`; going: and the house has not been still since.
  */
-export function happened(w, tr, moved = movement(w, tr)) {
+export function happened(w, tr, moved = movement(w, tr), own = switched(w, tr)) {
   const from = tr.from + GOING, to = tr.out ? tr.to : tr.to - COMING, within = (t, end = to) => t >= from && t <= end;
   const all = noted(w.states[w.timeline]?.attributes?.entries), seen = w.timeline ? all : w.sightings || [], out = [];
   for (const e of seen.filter((x) => x.kind !== "door" && within(x.t, x.kind === "ring" ? tr.to : to)).sort((a, b) => a.t - b.t)) {
@@ -259,7 +320,9 @@ export function happened(w, tr, moved = movement(w, tr)) {
   const stir = stretches(rest(moved.hits)).map((m) => ({ ...m, kind: "motion", place: m.places.length > 1 ? `in ${m.places.length} rooms` : at(m.places[0]), words: "", pics: [], path: "" }));
   const bad = dangers(w, tr.from, tr.to).map((d) => ({ ...d, kind: "danger", words: "", pics: [], path: "" }));
   const blind = (w.gaps || []).filter((g) => g.to > tr.from && g.from < tr.to).map((g) => ({ t: Math.max(g.from, tr.from), end: Math.min(g.to, tr.to), more: !!g.more, kind: "offline", place: "", words: "", pics: [], path: "" }));
-  return [...rest(out), ...rest(doors), ...entries, ...stir, ...bad, ...blind].sort((a, b) => a.t - b.t).map((e) => ({ ...e, key: `${e.kind}:${Math.round(e.t)}` }));
+  // What switched by itself: not while someone who came in was about (that is theirs, and told with them).
+  const lit = own.events.filter((e) => !entries.some((c) => e.t >= c.t - LAG && e.t <= c.end + LED));
+  return [...rest(out), ...rest(doors), ...entries, ...stir, ...lit, ...bad, ...blind].sort((a, b) => a.t - b.t).map((e) => ({ ...e, key: `${e.kind}:${Math.round(e.t)}` }));
 }
 
 const bare = (n) => cap(String(n).replace(/^(?:the|at the|at) /, ""));
@@ -268,8 +331,19 @@ const LONG = 48; // a caption longer than this is no headline
 const hour = (t, tz, o) => `${o?.now && midnight(Math.floor(t), tz) !== midnight(Math.floor(o.now), tz) ? `${local(t, tz).weekday.slice(0, 3)} ` : ""}${clock(t, tz, { ...o, ampm: !!o?.full })}`; // (full: "2:12 PM", on a line that holds a whole day)
 /** How long someone was inside, once it is over and worth a word: "2 h". */
 const stay = (e) => (!e.going && e.end - e.t >= 60 ? span(e.end - e.t) : "");
+/**
+ * What switched by itself, as it is said under its mark and when it is all there is: "The TV was on in the living room
+ * for 30 min", "Music played in the kitchen for 1 h", "Lights came on in the hall", "The porch light went off". brief:
+ * in a line with other things, no length.
+ */
+const turned = (e, brief = false) => {
+  const over = e.on && e.end !== null && e.end - e.t >= 60, run = over && !brief ? ` for ${span(e.end - e.t)}` : "";
+  if (e.lone) return `${cap(e.place)} ${!e.on ? "went off" : over ? `was on${run}` : "came on"}`;
+  if (e.what === "music") return `Music ${over ? "played" : "started"} ${e.place}${run}`;
+  return `${e.what === "tv" ? "The TV" : "Lights"} ${!e.on ? "went off" : over ? `${e.what === "tv" ? "was" : "were"} on` : "came on"} ${e.place}${run}`;
+};
 /** One thing that happened, in its own words. That someone came in is what is known: a caption does not say it for them. */
-export const words = (e, tz, o) => (e.kind === "entry" ? (e.going ? `Someone is inside, since ${hour(e.t, tz, o)}` : `Someone came in${stay(e) && ` for ${stay(e)}`}`) : e.words && e.words.length <= LONG ? cap(e.words.replace(/[.\s]+$/, "")) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? (e.old ? `A package ${e.place || "at the door"}` : "A package came") : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${e.more ? "more than " : ""}${span(e.end - e.t)}` : "Someone was seen");
+export const words = (e, tz, o) => (e.kind === "entry" ? (e.going ? `Someone is inside, since ${hour(e.t, tz, o)}` : `Someone came in${stay(e) && ` for ${stay(e)}`}`) : e.words && e.words.length <= LONG ? cap(e.words.replace(/[.\s]+$/, "")) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? (e.old ? `A package ${e.place || "at the door"}` : "A package came") : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "switch" ? turned(e) : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${e.more ? "more than " : ""}${span(e.end - e.t)}` : "Someone was seen");
 /**
  * The trip in one line: "All quiet." / "Someone rang." / "3 visits, a package." / "Someone came in for 2 h." Someone
  * inside now is the whole line, whatever else there was: "Someone is inside, since 10:02." (tz, o: for that hour.)
@@ -286,6 +360,13 @@ export function told(events, sure = true, tz, o) {
   bit(of("seen", "ring"), 4, (l) => (l.length === 1 ? "a visit" : `${l.length} visits`));
   bit(of("package"), 5, () => "a package");
   bit(of("door"), 3, (l) => { const how = l.some((d) => d.how === "opened") ? "opened" : "unlocked", names = new Set(l.map((d) => d.place)); return names.size > 1 ? `${names.size} doors ${how}` : `${bare(l[0].place).toLowerCase()} ${how}${times(l)}`; });
+  bit(of("switch"), 3.5, (l) => { // how long stands under its mark
+    if (new Set(l.map((e) => e.unit)).size > 1) return `${l.length} things switched`;
+    const e = l[0];
+    // One: in the past, so that it is not read as how things are ("the TV was on in the office"). Several: counted.
+    if (l.length === 1) return ((x) => x[0].toLowerCase() + x.slice(1))(turned(e, true));
+    return `${e.lone ? `${e.place} ${e.what === "lights" ? "switched" : "on"}` : e.what === "music" ? `music ${e.place}` : `${e.what === "tv" ? "TV on" : "lights switched"} ${e.place}`}${times(l)}`;
+  });
   bit(of("offline"), 6, (l) => `offline for ${l.some((g) => g.more) ? "more than " : ""}${span(l.reduce((sum, g) => sum + g.end - g.t, 0))}`);
   const say = (l) => cap(l.map((b) => b.text).join(", "));
   if (bits.length <= 3) return `${say(bits)}.`;
@@ -299,7 +380,7 @@ export function told(events, sure = true, tz, o) {
  */
 export function label(e, alone, tz, o) {
   // (What lay there already where the record begins: the day it begins, never its hour, which is only when the house was last read.)
-  const other = o?.now && midnight(Math.floor(e.t), tz) !== midnight(Math.floor(o.now), tz), at = e.old ? `before ${other ? local(e.t, tz).weekday.slice(0, 3) : hour(e.t, tz, o)}` : hour(e.t, tz, o), place = ["door", "motion", "danger", "offline"].includes(e.kind) ? "" : bare(e.place);
+  const other = o?.now && midnight(Math.floor(e.t), tz) !== midnight(Math.floor(o.now), tz), at = e.old ? `before ${other ? local(e.t, tz).weekday.slice(0, 3) : hour(e.t, tz, o)}` : hour(e.t, tz, o), place = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
   if (e.kind === "entry") return [at + (!alone && stay(e) ? ` · ${stay(e)}` : ""), (e.words && cap(e.words)) || place];
   return [at, alone ? place : (e.words && cap(e.words)) || (e.kind === "seen" && place) || words(e)];
 }

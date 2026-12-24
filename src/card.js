@@ -5,14 +5,14 @@
 // the browser from those (engine: world, usual, facts, say, next).
 import { clock, clockWord, hourOf, midnight, nextDay, since, wall } from "./clock.js";
 import { dayStart, fit, homeBand } from "./day.js";
-import { daysBefore, homeOf, keepUp, learnMoves, load, look, lookBack, noteRuns, present, recordings, shape, watched } from "./data.js";
+import { causes, daysBefore, homeOf, keepUp, learnMoves, load, look, lookBack, noteRuns, present, recordings, shape, watched } from "./data.js";
 import { band, upkeep } from "./facts.js";
 import { about, next, today } from "./next.js";
 import { cap, say, text, whenAt } from "./say.js";
 import { clean, inRooms } from "./options.js";
 import { code, Store } from "./store.js";
 import { STYLES } from "./styles.js";
-import { ends, gather, gone, happened, label, movement, told, trip, usualDay } from "./trip.js";
+import { ends, gather, gone, happened, label, movement, switched, switches, told, trip, usualDay } from "./trip.js";
 import { did, doing, isNight, outcome, patience, side, stepper, touch } from "./touch.js";
 import { caption, marks } from "./visits.js";
 import { ALARM, isOn } from "./world.js";
@@ -195,6 +195,7 @@ class SimpleStatusCard extends HTMLElement {
       read = r.past || r.none;
       // A reading that failed does not take the place of a home that was read: what is known of its days is kept.
       if (read || !this._world) {
+        if (this._world?.causes) r.world.causes = new Map(this._world.causes); // (whose doing a change was is asked once)
         let seen; const early = new Promise((ok) => { seen = ok; }), more = (this._looking = lookBack(hass, r.world, now, seen)); // (what only a trip needs)
         early.then(() => { if (this._looking === more) this._looking = null; }); // (from here on a room that moves is asked about by itself: see _outing)
         // Later, nothing on the screen goes away meanwhile: all of it is waited for. The first time only what may take
@@ -523,12 +524,19 @@ class SimpleStatusCard extends HTMLElement {
   /** The trip, if nobody is home (or somebody has just come back to something worth telling), and what happened in it. */
   _outing(now) {
     const w = this._world, seen = new Map();
-    const of = (t) => { let x = seen.get(t.from); if (!x) { const moved = movement(w, t); seen.set(t.from, (x = { moved, events: happened(w, t, moved) })); } return x; };
+    const of = (t) => { let x = seen.get(t.from); if (!x) { const moved = movement(w, t), own = switched(w, t); seen.set(t.from, (x = { moved, own, events: happened(w, t, moved, own) })); } return x; };
     // Back home: the newest time out that has something to tell and was not closed. (Closed is kept by when they came
     // back: where a long trip begins moves with every reading. Closing one closes those before it too.)
     let shut = 0; try { shut = +localStorage.getItem(SEEN) || 0; } catch (_) { /* told again */ }
     shut = Math.max(shut, this._shut || 0);
-    const tr = trip(w, now, (t) => t.to > shut + 60 && of(t).events.length > 0), { moved = null, events = [] } = tr ? of(tr) : {};
+    const tr = trip(w, now, (t) => t.to > shut + 60 && of(t).events.length > 0), { moved = null, own = null, events = [] } = tr ? of(tr) : {};
+    // Something switched in the empty house and nobody was asked yet whose doing it was: asked (once: see data.causes).
+    if (tr && !this._asking && this._past && !this._stale && this._hass.connected !== false && now - (this._askedAt || 0) > (this._askWait || 60) && switches(w, tr).some((c) => !w.causes?.has(c.key) && c.t <= now - 20)) {
+      this._askedAt = now;
+      const p = (this._asking = causes(this._hass, w, now));
+      p.then((found) => { if (this._asking === p) this._asking = null; this._askWait = found ? 60 : Math.min((this._askWait || 60) * 2, 1800); /* (a logbook that does not answer is asked less and less often) */ if (found && this._world === w) { this._drawn = null; this._refresh(); } });
+    }
+    this._own = own;
     // A room moves for the first time on this trip: its earlier days are read, to tell a pet's room from news (once: see data).
     if (moved?.ask.some((e) => !w.asked?.has(e)) && !this._looking && this._past && !this._stale && this._hass.connected !== false) {
       const p = (this._looking = daysBefore(this._hass, w, now));
@@ -759,7 +767,7 @@ class SimpleStatusCard extends HTMLElement {
     }
     if (said.later) h += `<li><em>·</em><b>For later</b><span>${this._bits(said.wait, live)}</span></li>`;
     if (said.usual) h += `<li class="usual"><em>≈</em><span>${esc(said.usual)}</span></li>`;
-    for (const n of this._trip ? this._moved?.notes || [] : []) h += `<li class="usual"><em>≈</em><span>${tied(esc(n))}</span></li>`; // movement that was left out of the trip, and why
+    for (const n of this._trip ? [...(this._moved?.notes || []), ...(this._own?.notes || [])] : []) h += `<li class="usual"><em>≈</em><span>${tied(esc(n))}</span></li>`; // movement that was left out of the trip, and why
     if (this._doubt === "starting") h += `<li class="usual"><em>?</em><span>Home Assistant is still starting.</span></li>`; // (why it only seems)
     // The history is not read (again) yet: it is being read, or it failed and is asked again, by itself and by a tap.
     // (A home that keeps none has nothing to wait for, and no row.)

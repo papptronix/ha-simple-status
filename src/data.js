@@ -2,7 +2,7 @@
 import { local, midnight } from "./clock.js";
 import { dayStart, homeBand } from "./day.js";
 import { moves } from "./next.js";
-import { movement, tales, trip, trips } from "./trip.js";
+import { movement, switches, tales, trip, trips } from "./trip.js";
 import { recorded } from "./visits.js";
 import { followed, known, reading, units, World } from "./world.js";
 
@@ -156,9 +156,56 @@ export async function lookBack(hass, world, now, seen = () => {}) {
     seen();
     const from = Math.min(far, ...day.map((t) => Math.max(t.from, dayStart(now, world.tz))));
     // (Only a start within a time out can end an outage that is told: one after everybody was home again is not asked about.)
+    if (await causes(hass, world, now)) more = true;
     world.gaps = tr || started(hass, from) ? await silences(hass, world, from, now, [...(tr ? [tr] : []), ...day].map((t) => [t.from, t.to])) : [];
     return more || world.gaps.length > 0;
   } catch (_) { return false; } finally { seen(); } // the trip is told without it
+}
+const WHOSE = "simple-status-causes", KEPT = 12 * 86400;
+const SOON = 20;   // the logbook writes a little after the change: what switched this short a while ago is asked about later
+const AROUND = 15; // what stands in the logbook this close to a change may tell whose doing it was
+const ACTED = 10;  // an automation, script or scene that ran this short a while before: its doing (a scene on a bridge switches the bulbs without a word of who asked)
+const ASKS = 40;   // moments asked about in one reading, the newest
+const ACT = /^(?:automation|script|scene)\./;
+/** Whose doing the changes of the last days were, as this device already learned it. */
+function stored(now) {
+  const m = new Map();
+  try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(WHOSE) || "{}"))) if (typeof v === "string" && +k.split("|").pop() > now - KEPT) m.set(k, v); } catch (_) { /* asked again */ }
+  return m;
+}
+/**
+ * Whose doing it was when something switched in the empty house (see trip.switches), into world.causes. The states do
+ * not tell it; the logbook does: who or what asked for a change stands with it there. One short question for each
+ * moment something switched (what switched together is asked about together), and each is asked once: the answer
+ * does not change, and is kept on this device. A change the logbook cannot be asked about stays without an answer,
+ * and is not told.
+ * -> whether anything was learned.
+ */
+export async function causes(hass, world, now) {
+  try {
+    const { tr, day } = outings(world, now), known = (world.causes ||= stored(now));
+    const need = [...(tr ? [tr] : []), ...day].flatMap((t) => switches(world, t)).filter((c, i, l) => !known.has(c.key) && c.t <= now - SOON && l.findIndex((x) => x.key === c.key) === i).sort((a, b) => a.t - b.t);
+    if (!need.length) return false;
+    const groups = [];
+    for (const c of need) { const g = groups[groups.length - 1]; if (g && c.t - g[0].t <= 20) g.push(c); else groups.push([c]); }
+    let learned = false;
+    await Promise.all(groups.slice(-ASKS).map(async (g) => {
+      const rows = await Promise.resolve().then(() => hass.callWS({ type: "logbook/get_events", start_time: iso(g[0].t - AROUND), end_time: iso(g[g.length - 1].t + AROUND) })).catch(() => null);
+      if (!Array.isArray(rows)) return;
+      for (const c of g) {
+        const near = rows.filter((r) => r && Number.isFinite(r.when) && Math.abs(r.when - c.t) <= AROUND), about = new Set(c.u.about || c.u.ents), mine = near.filter((r) => about.has(r.entity_id));
+        // Asked for: the row names a call, an automation, a script or a scene. A thing that only follows another (a TV made
+        // of its box and its speaker) names that other thing, which asks for nothing.
+        const asked = (r) => !!r.context_domain || (!!r.context_event_type && r.context_event_type !== "state_changed") || ACT.test(r.context_entity_id || "");
+        // Its doing: it ran shortly BEFORE the change, and was not itself set off by the thing (a rule that answers a TV coming on did not turn it on).
+        const acted = (r) => ACT.test(r.entity_id || "") && !(r.entity_id.startsWith("script.") && r.state === "off") && r.when >= c.t - ACTED && r.when <= c.t && !about.has(r.context_entity_id);
+        known.set(c.key, mine.some((r) => r.context_user_id) ? "app" : mine.some(asked) || near.some(acted) ? "ha" : "own");
+        learned = true;
+      }
+    }));
+    if (learned) try { localStorage.setItem(WHOSE, JSON.stringify(Object.fromEntries([...known].filter(([k]) => +k.split("|").pop() > now - KEPT)))); } catch (_) { /* not kept */ }
+    return learned;
+  } catch (_) { return false; }
 }
 /**
  * Has Home Assistant started since `from`? At a start it writes every state anew, so one that was last written

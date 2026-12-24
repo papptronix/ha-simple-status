@@ -9,6 +9,8 @@ export const BRIDGE = 12 * 3600; // back after a longer silence as it was before
 
 const DOOR = new Set(["door", "garage_door", "window", "opening"]);
 export const ALARM = new Set(["moisture", "smoke", "gas", "carbon_monoxide"]);
+export const SWITCHED = new Set(["lights", "light", "tv", "speaker"]); // what may switch in an empty house and be worth a word (see trip.switches)
+const ABOUT = new Set(["light", "switch", "fan", "media_player", "remote"]);
 const TROUBLE = new Set(["safety", "tamper", "problem"]);
 const SEEN = new Set(["motion", "occupancy", "presence"]);
 const COVERS = new Set(["garage", "door", "gate", "window"]);
@@ -156,6 +158,13 @@ export function units(home, opts = {}) {
   const moved = new Set(list.filter((u) => u.key.startsWith("binary_sensor.") && u.act).map((u) => u.act));
   list = list.filter((u) => !moved.has(u.key));
   for (const [a, ents] of rooms) list.push({ key: `lights:${a}`, kind: "lights", name: areas[a].name, area: a, ents, quiet: ents.every(quiet) });
+  // Whose doing a change of a light, a TV or a speaker was (see data.causes) is told by the thing itself, by what
+  // stands for it (a group, a room's lights as one: a bridge reports each bulb without a word of who asked) and by
+  // whatever else is switched in its room or is part of the same device.
+  for (const u of list) if (SWITCHED.has(u.kind)) {
+    const own = new Set(u.ents), devs = new Set(u.ents.map((e) => entities[e]?.device_id).filter(Boolean));
+    u.about = ids.filter((e) => ABOUT.has(e.split(".")[0]) && (own.has(e) || (members(e) || []).some((x) => own.has(x)) || (u.area && areaOf(e) === u.area) || devs.has(entities[e]?.device_id)));
+  }
 
   // Where a person is seen: the motion and presence sensors of each room.
   const motion = new Map();

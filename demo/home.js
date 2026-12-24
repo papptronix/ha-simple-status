@@ -224,7 +224,7 @@ export function makeHome(key = "A") {
         }
         return out;
       }
-      if (msg.type === "logbook/get_events") return log.filter((r) => msg.entity_ids.includes(r.entity_id));
+      if (msg.type === "logbook/get_events") return log.filter((r) => (msg.entity_ids ? msg.entity_ids.includes(r.entity_id) : r.when >= Date.parse(msg.start_time) / 1000 && r.when <= Date.parse(msg.end_time) / 1000));
       // Best Nest Camera's part, made up: a folder of names for each day, what was written about them, and drawn pictures in place of the recordings.
       if (ev.seen && msg.type === "media_source/browse_media") {
         const l = ev.seen.filter((x) => msg.media_content_id.endsWith(`/bestnest/${x.day}`));

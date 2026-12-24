@@ -101,7 +101,9 @@ lasts, "Someone is inside, since 10:02." A door and then movement is all it know
 sensors is told that a door opened. A dot stands for movement inside (not a robot at work, nor in a room that moved
 on three or more of the days the house stood empty, and on at least half of them: a pet's room is said once, under what
 was checked), for a leak or an alarm that came and went, and for the time Home Assistant itself was not running, when
-that began within the days that are read: "offline for more than 2 days". Touch one to see it large, and touch the large one to open its recording. A door left unlocked or a danger still
+that began within the days that are read: "offline for more than 2 days". And for what switched by itself in the
+empty house: a TV or music that started, lights that came on or went off, "The TV was on in the living room for 30 min."
+What an automation, a script or a scene did is left out, and so is what you did from the Home Assistant app. Touch one to see it large, and touch the large one to open its recording. A door left unlocked or a danger still
 comes first. Back home, **While you were out** stays for an hour, longer after a longer trip (about seven hours after a
 week away), or until you close it. A trip longer than the history (ten days, or what your recorder keeps) is told from
 where the history begins: "Away · more than 10 days".
@@ -198,6 +200,12 @@ moves:
   the ten days that are read still hold what it last said). A door or lock is
   said as what it was: "The front door was unlocked when it stopped answering at 11:31 PM." A light, TV, speaker or
   robot that stops answering just leaves the sentence: it was most likely switched off.
+- **What switched by itself** is what nobody asked Home Assistant for: a switch on the wall, a remote, the thing's
+  own app or timer, a TV woken by its streaming box. The logbook is asked whose doing each change was, once, in a
+  question of half a minute; a logbook that cannot be read tells nothing. A TV and the speaker under it are one, a
+  blink under a minute is nothing, and a thing that switches by itself more than three times, on three or more days,
+  is said once, under what was checked. What an automation switches more than ten seconds before the thing answers (a long fade, a slow TV)
+  can be taken for the thing's own.
 - **It is no alarm system.** It speaks only while it is on a screen. Keep your smoke and leak notifications.
 - **What counts as unusual:** something that was so at this hour on at most one of the last ten days, or that is on for
   much longer than it usually is. That needs seven days of history. Until then it goes by the plain rules: nobody
