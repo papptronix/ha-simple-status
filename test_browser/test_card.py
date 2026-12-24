@@ -301,7 +301,7 @@ def on_line(pg, i):
 def test_nobody_home_shows_the_trip_and_a_touched_picture_grows(page, engine):
     pg = page("E", engine=engine)
     top = pg.locator("simple-status-card .when").inner_text().upper()
-    assert "AWAY · 5 H 45 MIN" in top and "BACK ~5:30" in top
+    assert "AWAY · 5 H 45 MIN" in top and "CLEAR" in top and "BACK" not in top, "on a phone “Clear” stands where “Back ~5:30” was, until it is tapped"
     assert pg.locator("simple-status-card .ev img").count() == 3 and pg.locator("simple-status-card p.body").count() == 0
     assert shown(pg) == "2:12 Gardener raking by the fence"
     on_line(pg, 0)
@@ -489,6 +489,43 @@ def test_a_tv_that_goes_silent_when_it_is_turned_off_leaves_the_sentence_at_once
     assert "Living room TV off, 2:10." in pg.locator("simple-status-card .slot").inner_text()
     # Never “TV off” under “the TV has been on”: what is left is what the trip tells, in the past (it came on by itself in the empty house).
     assert said(pg) == "A package, the TV was on in the living room."
+
+
+@pytest.mark.parametrize("screen", SCREENS)
+def test_away_clear_puts_away_what_was_seen_and_keeps_it_as_small_dots(page, screen):
+    w, h = SCREENS[screen]
+    pg = page("E", width=w, height=h)
+    if w > h:
+        pg.add_style_tag(content=".wrap { max-width: none !important }")
+        pg.wait_for_timeout(400)
+    look = """() => { const r = card.shadowRoot, c = r.querySelector('ha-card').getBoundingClientRect(), box = (e) => { if (!e || getComputedStyle(e).display === 'none') return null; const x = e.getBoundingClientRect(); return [x.left, x.top, x.right, x.bottom]; };
+      return { card: [c.left, c.top, c.right, c.bottom], lamp: box(r.querySelector('.when .lamp')), pill: box(r.querySelector('.when .shut')), back: box(r.querySelector('.when .back')), marks: [...r.querySelectorAll('.line .ev')].map((e) => [e.classList.contains('old'), Math.round(e.getBoundingClientRect().width)]), pictures: r.querySelectorAll('.line .ev img').length, wide: document.documentElement.scrollWidth <= innerWidth }; }"""
+    was = pg.evaluate(look)
+    assert said(pg) == "2 visits, a package." and was["wide"]
+    assert was["pill"] and was["pill"][2] <= was["card"][2] - 12 and was["pill"][0] > was["card"][0] + 150, "the pill stands in the corner, inside the card"
+    assert was["pill"][3] - was["pill"][1] >= 26 and was["pill"][2] - was["pill"][0] >= 60, "large enough for a finger"
+    assert (was["back"] is not None) == (w > h), "beside it, when they are usually back: only where there is room for both"
+    if was["back"]:
+        assert was["back"][2] <= was["pill"][0] - 6
+    assert was["marks"] == [[False, 34]] * 3 and was["pictures"] == 3
+    pg.locator("simple-status-card .when .shut").click()
+    pg.wait_for_timeout(600)
+    now = pg.evaluate(look)
+    assert said(pg) == "All quiet." and now["wide"]
+    assert now["pill"] is None and now["back"] is not None and "BACK ~5:30" in pg.locator("simple-status-card .when").inner_text().upper()
+    assert now["marks"] == [[True, 9]] * 3 and now["pictures"] == 0, "what was seen is still on the line, small"
+    assert pg.locator("simple-status-card .slot .shot").count() == 0, "and nothing is shown by itself"
+    # Touched, a small dot shows what it was.
+    pg.locator("simple-status-card .line").focus()
+    pg.keyboard.press("ArrowLeft")
+    pg.wait_for_timeout(500)
+    assert shown(pg) == "2:12 Gardener raking by the fence" and said(pg) == "All quiet."
+    # It is kept: the page opened again says the same.
+    pg.reload()
+    pg.wait_for_selector("simple-status-card h1")
+    pg.wait_for_timeout(900)
+    assert said(pg) == "All quiet." and pg.locator("simple-status-card .line .ev.old").count() == 3
+    assert calls(pg) == []
 
 
 @pytest.mark.parametrize("size", [(390, 844), (951, 669)])

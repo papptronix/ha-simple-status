@@ -104,7 +104,8 @@ was checked), for a leak or an alarm that came and went, and for the time Home A
 that began within the days that are read: "offline for more than 2 days". And for what switched by itself in the
 empty house: a TV or music that started, lights that came on or went off, "The TV was on in the living room for 30 min."
 What an automation, a script or a scene did is left out, and so is what you did from the Home Assistant app. Touch one to see it large, and touch the large one to open its recording. A door left unlocked or a danger still
-comes first. Back home, **While you were out** stays for an hour, longer after a longer trip (about seven hours after a
+comes first. **Clear** in the corner puts away what you have seen: the sentence then tells only what is new ("All quiet."),
+and the line keeps the rest as small dots that still show their picture when touched. Back home, **While you were out** stays for an hour, longer after a longer trip (about seven hours after a
 week away), or until you close it. A trip longer than the history (ten days, or what your recorder keeps) is told from
 where the history begins: "Away · more than 10 days".
 

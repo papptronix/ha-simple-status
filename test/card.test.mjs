@@ -341,6 +341,68 @@ test("on a trip, what an automation switched is no mark, and a logbook that cann
   d.done();
 });
 
+test("away, “Clear” puts away what was seen: the sentence tells what is new, and the line keeps the rest as small dots", async () => {
+  const c = await open("E"), back = "lock.back_door", kit = "binary_sensor.kitchen_motion", key = (k) => { c.el.shadowRoot.parts[".line"].on.keydown({ key: k, preventDefault() {} }); frame(); };
+  const small = (el = c.el) => (marks(el).match(/class="ev bare old/g) || []).length, drawn = (el = c.el) => (marks(el).match(/class="ev/g) || []).length;
+  advance(5000);
+  assert.equal(heading(c.el), "2 visits, a package.");
+  assert.match(when(c.el), /^Away · 5 h 45 min.*Clear×$/);
+  const all = drawn();
+  assert.ok(all >= 2 && small() === 0 && /<img/.test(marks(c.el)));
+  tap(c.el, "seen"); frame(); advance(1000);
+  assert.equal(heading(c.el), "All quiet.");
+  assert.equal(said(c), "All quiet.", "and read aloud");
+  assert.equal(when(c.el), "Away · 5 h 45 minBack ~5:30", "nothing left to clear: when they are usually back stands there again");
+  assert.equal(small(), drawn(), "every mark is a small dot now");
+  assert.ok(drawn() >= 2 && !/<img/.test(marks(c.el)) && !/<i>/.test(marks(c.el)), "still there, without pictures or counts");
+  assert.equal(slot(c.el).replace(/<[^>]+>/g, "").trim(), "", "nothing is shown by itself");
+  // Another screen of this device knows it too.
+  const el = card(OPTIONS); el.hass = c.made.hass; frame(); await flush(); advance(1000);
+  assert.equal(heading(el), "All quiet.");
+  assert.ok(drawn(el) >= 2 && small(el) === drawn(el));
+  disconnect(el);
+  // By hand it is all still there: the newest first.
+  key("ArrowLeft");
+  assert.equal(slot(c.el).replace(/<[^>]+>/g, "").trim(), "2:12 Gardener raking by the fence", "with its picture");
+  assert.match(slot(c.el), /<img /);
+  assert.ok(small() === drawn() - 1 && /class="ev sel"|class="ev[^"]* sel"/.test(marks(c.el)), "the one that is held is large again");
+  assert.equal(heading(c.el), "All quiet.");
+  advance(61 * 1000);
+  assert.equal(slot(c.el).replace(/<[^>]+>/g, "").trim(), "", "and let go after a minute");
+  // Something new: it is the whole sentence, and can be cleared in its turn.
+  c.set(back, "unlocked"); advance(20 * 1000); c.set(back, "locked"); advance(1000);
+  assert.equal(heading(c.el), "Back door unlocked.");
+  assert.match(when(c.el), /Clear×$/);
+  assert.equal(drawn() - small(), 1);
+  // Someone who is inside is never put away.
+  c.set(back, "unlocked"); advance(20 * 1000); c.set(kit, "on"); await flush(); advance(1000);
+  assert.match(heading(c.el), /^Someone is inside, since /);
+  assert.doesNotMatch(when(c.el), /Clear/);
+  assert.deepEqual(c.calls, []);
+  c.done();
+});
+
+test("back home after “Clear”: only what came after it is told, and nothing new is no “While you were out”", async () => {
+  const back = "lock.back_door";
+  const c = await open("E");
+  advance(5000);
+  tap(c.el, "seen"); frame(); advance(1000);
+  c.set("person.sam", "home"); advance(2 * 60 * 1000);
+  assert.doesNotMatch(when(c.el), /While you were out/);
+  c.done();
+  const d = await open("E");
+  advance(5000);
+  tap(d.el, "seen"); frame(); advance(1000);
+  d.set(back, "unlocked"); advance(20 * 1000); d.set(back, "locked"); advance(10 * 60 * 1000);
+  d.set("person.sam", "home"); advance(2 * 60 * 1000);
+  assert.match(when(d.el), /^While you were out.*Close×$/);
+  assert.equal(heading(d.el), "Back door unlocked.");
+  assert.ok((marks(d.el).match(/class="ev bare old/g) || []).length >= 2, "what was cleared on the way is still on the line");
+  advance(1000); tap(d.el, "seen"); frame(); advance(1000);
+  assert.doesNotMatch(when(d.el), /While you were out/);
+  d.done();
+});
+
 test("on a trip, a lock that dies unlocked is still said, as what it was, and has no button", async () => {
   const c = await open("H");
   advance(5000);
@@ -381,7 +443,7 @@ const checked = (c) => { tap(c.el, "proof"); frame(); const t = top(c.el).replac
 test("more than ten days out: the header and the left end say so, the old parcel keeps its mark, and the cat's kitchen is said once", async () => {
   const c = await open("L");
   advance(1000);
-  assert.equal(when(c.el), "Away · more than 10 days");
+  assert.equal(when(c.el), "Away · more than 10 daysClear×", "and what happened can be put away");
   assert.equal(heading(c.el), "A visit, a package, offline for more than 2 days.");
   assert.match(c.el.shadowRoot.parts[".hours"].innerHTML, /<span class="first"[^>]*>since Sun<\/span>/);
   assert.equal((marks(c.el).match(/class="ev/g) || []).length, 3, "the parcel at the left end, the outage, the gardener");

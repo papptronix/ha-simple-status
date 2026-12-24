@@ -36,6 +36,7 @@ const starting = (h) => h?.config?.state === "NOT_RUNNING" || h?.config?.state =
 const PIC = 34, DOT = 9, CLEAR = 11.5; // px: a picture on the line, a dot, and how far from now the edge of a dot stays (the knob, its ring and a hair)
 const HOLD = 8000, BRIEF = 2500, LISTED = 600; // ms: the line lets go of the past after this long, sooner when it shows nothing to look at or press; s: a Best Nest home's recordings are listed again
 const SEEN = "simple-status-seen"; // the last "while you were out" that was closed, on this device
+const CLEARED = "simple-status-cleared"; // until when what happened while out was seen and put away ("Clear"), on this device
 const CAP = "--ha-view-sections-column-max-width";
 const LABEL = { theme: "Look", height: "Height", wide: "Use the whole width of the page", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what is started by hand every evening", hush: "Helper for “Fine tonight”", normal: "Helper for “Always fine”" };
 const HELP = { height: "A CSS length, such as 600px", wide: "For a page of its own on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as “Shut off the water” when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
@@ -359,7 +360,7 @@ class SimpleStatusCard extends HTMLElement {
         if (!this._world) return;
         const now = this._clock(), { start, end } = this._range(now), at = this._scrub ?? Math.round((now - start) / 300) * 300 + start;
         if (this._events.length && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { // on a trip: from one thing that happened to the next
-          const l = this._events, i = this._chosen(), to = l[Math.min(l.length - 1, Math.max(0, i + (e.key === "ArrowLeft" ? -1 : 1)))];
+          const l = this._events, i = this._chosen(), to = l[i < 0 ? l.length - 1 : Math.min(l.length - 1, Math.max(0, i + (e.key === "ArrowLeft" ? -1 : 1)))];
           e.preventDefault(); this._choose(to.key); return;
         }
         const to = e.key === "ArrowLeft" ? at - 900 : e.key === "ArrowRight" ? at + 900 : e.key === "Home" ? start : e.key === "End" ? end : null;
@@ -378,7 +379,7 @@ class SimpleStatusCard extends HTMLElement {
   /** What the line covers: the day, or the trip while nobody is home (and for a while after). */
   _range(now) { const tr = this._trip; if (tr) return { start: tr.from, end: tr.out ? Math.max(now, tr.to) : tr.to }; const start = this._dayStart(now); return { start, end: start + 86400 }; }
   /** The event the picture shows: the one touched, else someone who is inside now (what the sentence is about), else the newest that has a picture, else the newest. */
-  _chosen() { const l = this._events, i = this._pick === null ? -1 : l.findIndex((e) => e.key === this._pick), g = l.findIndex((e) => e.going); if (i >= 0 || g >= 0) return i >= 0 ? i : g; for (let j = l.length - 1; j >= 0; j--) if (this._picOf(l[j])) return j; return l.length - 1; }
+  _chosen() { const l = this._events, i = this._pick === null ? -1 : l.findIndex((e) => e.key === this._pick), g = l.findIndex((e) => e.going); if (i >= 0 || g >= 0) return i >= 0 ? i : g; for (let j = l.length - 1; j >= 0; j--) if (!l[j].cleared && this._picOf(l[j])) return j; for (let j = l.length - 1; j >= 0; j--) if (!l[j].cleared) return j; return -1; } // (what was put away is chosen only by hand)
   _choose(key) {
     const v = this._view;
     this._pick = key; this._scrub = null; v.sel = null; v.open = null; v.note = ""; v.more = null;
@@ -517,7 +518,7 @@ class SimpleStatusCard extends HTMLElement {
     slot.className = `slot${!s ? " none" : s.shot?.url ? (held ? " fill held" : " fill") : ""}`; // (held: a picture of the day line, which comes and goes under the finger: the page keeps its columns)
     // Read aloud when the sentence changes, not every minute; and that the house is not heard, once it is said on the screen.
     if (st) { if (this._dead()) this._set(root.querySelector(".aloud"), esc(`Not connected.${st.T ? ` Last heard from the house ${whenAt(st.T, Date.now() / 1000, w.tz, o)}.` : ""}`)); }
-    else if (live) this._set(root.querySelector(".aloud"), esc(seen ? told(this._events, !said.blind, w.tz, { ...o, now }) : text(said.hero)));
+    else if (live) this._set(root.querySelector(".aloud"), esc(seen ? told(this._news, !said.blind, w.tz, { ...o, now }) : text(said.hero)));
     if (away) this._tripLine(said, now, T, live, o); else this._line(said, nx, now, T, live, o);
   }
 
@@ -529,7 +530,12 @@ class SimpleStatusCard extends HTMLElement {
     // back: where a long trip begins moves with every reading. Closing one closes those before it too.)
     let shut = 0; try { shut = +localStorage.getItem(SEEN) || 0; } catch (_) { /* told again */ }
     shut = Math.max(shut, this._shut || 0);
-    const tr = trip(w, now, (t) => t.to > shut + 60 && of(t).events.length > 0), { moved = null, own = null, events = [] } = tr ? of(tr) : {};
+    // Away, what was seen can be put away ("Clear"): the sentence then tells what is new, and the line keeps the rest as small dots.
+    // (Someone who is inside now is never put away.)
+    let cleared = 0; try { cleared = +localStorage.getItem(CLEARED) || 0; } catch (_) { /* told again */ }
+    cleared = Math.max(cleared, this._cleared || 0);
+    const fresh = (e) => e.going || e.t > cleared;
+    const tr = trip(w, now, (t) => t.to > shut + 60 && of(t).events.some(fresh)), { moved = null, own = null } = tr ? of(tr) : {}, events = tr ? of(tr).events.map((e) => (fresh(e) ? e : { ...e, cleared: true })) : [];
     // Something switched in the empty house and nobody was asked yet whose doing it was: asked (once: see data.causes).
     if (tr && !this._asking && this._past && !this._stale && this._hass.connected !== false && now - (this._askedAt || 0) > (this._askWait || 60) && switches(w, tr).some((c) => !w.causes?.has(c.key) && c.t <= now - 20)) {
       this._askedAt = now;
@@ -544,7 +550,7 @@ class SimpleStatusCard extends HTMLElement {
     }
     this._moved = moved;
     if (tr?.out !== this._trip?.out || (tr?.out ? tr.from !== this._trip.from : tr?.to !== this._trip?.to)) { this._scrub = null; this._pick = null; this._held = null; this._trail = null; }
-    this._trip = tr; this._events = events;
+    this._trip = tr; this._events = events; this._news = events.filter((e) => !e.cleared);
   }
   /** The address of a picture of this Home Assistant, signed when it needs to be. "": not yet, or there is none. */
   _pic(p) {
@@ -564,11 +570,12 @@ class SimpleStatusCard extends HTMLElement {
 
   /** Nobody home, and nothing left to put right: what happened since, in one line, one picture and the trip. */
   _gone(said, nx, now, o) {
-    const w = this._world, v = this._view, tr = this._trip, l = this._events, i = this._chosen(), e = l[i], tz = w.tz;
-    const back = tr.out && nx.soon.find((s) => s.entity?.startsWith("person.") && s.t > now + 120 && usualDay(tr, s.t, now)), title = told(l, !said.blind, tz, { ...o, now }), one = this._stale ? null : this._one(said, now);
+    const w = this._world, v = this._view, tr = this._trip, l = this._events, news = this._news, i = this._chosen(), e = l[i], tz = w.tz;
+    const back = tr.out && nx.soon.find((s) => s.entity?.startsWith("person.") && s.t > now + 120 && usualDay(tr, s.t, now)), title = told(news, !said.blind, tz, { ...o, now }), one = this._stale ? null : this._one(said, now);
+    const clear = tr.out && news.length > 0 && !l.some((x) => x.going); // something to put away
     if (!one) v.sel = null;
-    let h = this._stale ? this._stood(false, o) : `<div class="when"><span class="lamp"></span>${tr.out ? esc(gone(tr)) : "While you were out"}${!tr.out ? `<em><button class="shut" data-act="seen">Close<b aria-hidden="true">×</b></button></em>` : back ? `<em>Back ~${esc(clock(about(back.t), tz, { ...o, ampm: false }))}</em>` : ""}</div>`;
-    h += `<h1 class="${l.length && title.length > 10 ? (title.length <= 24 ? "mid" : title.length > 34 ? "long" : "") : "big"}">${esc(title)}</h1>`;
+    let h = this._stale ? this._stood(false, o) : `<div class="when"><span class="lamp"></span>${tr.out ? esc(gone(tr)) : "While you were out"}${!tr.out || clear || back ? `<em>${back ? `<span class="back">Back ~${esc(clock(about(back.t), tz, { ...o, ampm: false }))}</span>` : ""}${!tr.out || clear ? `<button class="shut" data-act="seen">${tr.out ? "Clear" : "Close"}<b aria-hidden="true">×</b></button>` : ""}</em>` : ""}</div>`; // (on a narrow screen "Clear" takes the place of when they are back, until it is tapped)
+    h += `<h1 class="${news.length && title.length > 10 ? (title.length <= 24 ? "mid" : title.length > 34 ? "long" : "") : "big"}">${esc(title)}</h1>`;
     if (tr.out) {
       const row = (n) => said.look.rows.find((r) => r.name === n), heat = said.look.heat, lit = said.lit.length;
       // A word that can be touched is a button of its own; the rest of the row opens what was checked.
@@ -583,7 +590,7 @@ class SimpleStatusCard extends HTMLElement {
     }
     if (one) return [h, { say: `${this._name(one)} ${this._words(one)}`, keys: one.keys, step: one.step }];
     if (v.note) return [h, { say: "", keys: [] }];
-    return [h, e ? this._shot(e, l.length === 1, tz, o) : null];
+    return [h, e ? this._shot(e, news.length === 1 && !e.cleared, tz, o) : null];
   }
   _shot(e, alone, tz, o) {
     const [at, what] = label(e, alone, tz, { ...o, now: Date.now() / 1000 }), pic = this._picOf(e);
@@ -742,9 +749,9 @@ class SimpleStatusCard extends HTMLElement {
     const room = width - (tr.out ? 24 : 0), chosen = l.length ? this._chosen() : -1, ring = chosen >= 0 && l.length > 1 && live && (this._pick !== null || said.tone === "calm"), groups = gather(l.map((e) => share(e.t) * width), room, PIC);
     this._spots = [];
     for (const g of groups) {
-      const top = g.of.includes(chosen) ? chosen : g.of[g.of.length - 1], e = l[top], pic = this._picOf(e), n = g.of.length;
+      const news = g.of.filter((i) => !l[i].cleared), old = !news.length && !g.of.includes(chosen), top = g.of.includes(chosen) ? chosen : (news.length ? news : g.of)[(news.length ? news : g.of).length - 1], e = l[top], pic = old ? null : this._picOf(e), n = g.of.length, count = old ? 0 : news.length || n;
       g.of.forEach((i, k) => this._spots.push({ key: l[i].key, x: g.x + (n > 1 ? (k / (n - 1) - 0.5) * PIC : 0) }));
-      m += `<div class="ev${pic ? "" : " bare"}${!pic && g.of.some((i) => l[i].kind === "danger") ? " bad" : !pic && g.of.every((i) => l[i].kind === "offline") ? " hole" : ""}${ring && top === chosen ? " sel" : ""}" style="left:${g.x.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}${n > 1 ? `<i>${n}</i>` : ""}</div>`;
+      m += `<div class="ev${pic ? "" : " bare"}${old ? " old" : !pic && g.of.some((i) => l[i].kind === "danger") ? " bad" : !pic && g.of.every((i) => l[i].kind === "offline") ? " hole" : ""}${ring && top === chosen ? " sel" : ""}" style="left:${g.x.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}${count > 1 ? `<i>${count}</i>` : ""}</div>`;
     }
     this._set(root.querySelector(".marks"), m);
     const knob = root.querySelector(".knob");
@@ -798,7 +805,8 @@ class SimpleStatusCard extends HTMLElement {
     if (act === "again") { this._fails = 0; this._read(); return this._refresh(); }
     // What acts or hides a thing waits for the screen to settle.
     if (!this._settled(performance.now()) && !["word", "proof", "open", "less", "more"].includes(act)) return;
-    if (act === "seen") { this._shut = this._trip?.to || 0; try { localStorage.setItem(SEEN, String(this._shut)); } catch (_) { /* for this screen only */ } }
+    if (act === "seen" && this._trip?.out) { this._cleared = now; this._pick = null; try { localStorage.setItem(CLEARED, String(now)); } catch (_) { /* for this screen only */ } } // away: what was seen is put away, the trip goes on
+    else if (act === "seen") { this._shut = this._trip?.to || 0; try { localStorage.setItem(SEEN, String(this._shut)); } catch (_) { /* for this screen only */ } }
     else if (act === "event") { const e = this._scrub !== null ? this._marks.find((m) => m.key === this._held) : this._events[this._chosen()]; if (e) this._go(e.path); return; }
     else if (act === "proof") { v.open = v.open ? null : "checked"; v.sel = null; this._backSoon(); }
     else if (act === "word") {

@@ -14,7 +14,7 @@ button:focus-visible, .line:focus-visible { outline: 2px solid var(--ink); outli
 .aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .when { font-weight: 600; font-size: 12px; line-height: 1.2; letter-spacing: .12em; text-transform: uppercase; color: var(--soft); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; min-height: 14px; }
-.when em { font-style: normal; margin-left: auto; }
+.when em { font-style: normal; margin-left: auto; display: inline-flex; align-items: center; gap: 12px; } .when em:has(.shut) .back { display: none; }
 .lamp { flex: none; width: 9px; height: 9px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px var(--faint); }
 .lamp.note { background: var(--late); box-shadow: none; }
 .lamp.alarm { background: #fff; box-shadow: 0 0 0 5px rgba(255,255,255,.25); animation: pulse 1.2s infinite; }
@@ -74,6 +74,7 @@ button.go:active { transform: scale(.985); }
 .shot span { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px 11px; background: linear-gradient(transparent, rgba(0,0,0,.62)); color: #fff; font-size: 14px; font-weight: 500; line-height: 1.3; text-wrap: pretty; } .shot b { font-weight: 700; margin-right: 3px; }
 .line .ev { top: 19px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: var(--rule); box-shadow: 0 0 0 2.5px var(--bg); } .ev img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: 50% 35%; display: block; }
 .line .ev.bare { top: 29px; width: 14px; height: 14px; margin-left: -7px; background: var(--ink); } .line .ev.bad { background: var(--late); } .line .ev.hole { background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft), 0 0 0 2.5px var(--bg); }
+.line .ev.bare.old { top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; background: var(--soft); box-shadow: 0 0 0 2px var(--bg); } /* seen and put away: a small dot, still there to touch */
 .ev.sel { z-index: 1; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--ink); }
 .ev i { position: absolute; right: -5px; top: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--bg); font: 700 10.5px/16px -apple-system, system-ui, sans-serif; text-align: center; } .ev.bare i { right: -11px; top: -11px; }
 
@@ -113,6 +114,7 @@ button.go:active { transform: scale(.985); }
 }
 /* A wide card (an unfolded phone, a tablet): larger, and the button at the side a thumb is on. */
 @container (min-width: 560px) {
+  .when em:has(.shut) .back { display: inline; }
   .slot { align-self: flex-end; width: min(400px, 100%); } .slot.fill { align-self: stretch; width: 100%; max-height: 640px; } .slot.none { width: 0; }
   h1.mid { font-size: clamp(44px, 8.6cqi, 76px); } h1 { font-size: clamp(38px, 7.6cqi, 60px); } h1.big { font-size: clamp(64px, 14cqi, 116px); } h1.long { font-size: clamp(32px, 6.2cqi, 48px); }
   p.body { font-size: clamp(20px, 4cqi, 28px); } .clip { height: 190px; }

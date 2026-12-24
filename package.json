@@ -1,6 +1,6 @@
 {
   "name": "ha-simple-status",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "The state of your home as one sentence, one button and one line for the day.",
   "license": "MIT",
   "repository": "github:papptronix/ha-simple-status",
