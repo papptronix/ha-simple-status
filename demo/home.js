@@ -1,6 +1,6 @@
-// A made-up home for the demo page and the tests: Sam and Alex, six rooms, ten ordinary days, and eight moments.
+// A made-up home for the demo page and the tests: Sam and Alex, six rooms, ten ordinary days, and thirteen moments.
 // Nothing in here comes from a real house. It runs in a browser and in node.
-import { midnight } from "../src/clock.js";
+import { local, midnight } from "../src/clock.js";
 
 export const TZ = "America/Chicago";
 const H = 3600, DAY = 86400;
@@ -16,6 +16,10 @@ export const MOMENTS = {
   G: { now: at("2026-02-11T23:58:00Z"), title: "Back home", dark: true },                 // Wednesday 5:58 PM
   H: { now: at("2026-02-11T20:50:00Z"), title: "Out: a door left unlocked", dark: false }, // Wednesday 2:50 PM
   I: { now: at("2026-02-11T22:05:00Z"), title: "Out: a week away", dark: true },           // Wednesday 4:05 PM
+  J: { now: at("2026-02-11T20:50:00Z"), title: "Out: a lock that fell silent", dark: false }, // Wednesday 2:50 PM
+  K: { now: at("2026-02-11T07:30:00Z"), title: "A window open every night", dark: true },  // Wednesday 1:30 AM
+  L: { now: at("2026-02-11T22:05:00Z"), title: "Out: more than ten days", dark: false },   // Wednesday 4:05 PM
+  M: { now: at("2026-02-12T03:10:00Z"), title: "Home again: who came by today", dark: true }, // Wednesday 9:10 PM
 };
 
 const AREAS = { kitchen: "Kitchen", living_room: "Living room", hall: "Hall", garage: "Garage", bedroom: "Bedroom", office: "Office" };
@@ -50,6 +54,8 @@ const THINGS = {
   "sensor.house_power": ["House power", null, { unit_of_measurement: "W", device_class: "power" }, "412"],
   "sun.sun": ["Sun", null, {}, "above_horizon"],
 };
+// What only one moment has: a window that only a sensor sees, and a dishwasher that tells of its door.
+const EXTRA = { K: { "binary_sensor.bedroom_window": ["Bedroom window", "bedroom", { device_class: "window" }, "off"], "binary_sensor.dishwasher_door": ["Dishwasher door", "kitchen", { device_class: "door" }, "off"] } };
 /** The card's options for this home. */
 export const OPTIONS = {
   type: "custom:simple-status-card",
@@ -115,7 +121,7 @@ function moment(key, now, ev, log) {
     while (log.length && log[log.length - 1].when > now - 6 * H) log.pop(); // nobody has said good night yet
   }
   if (key === "C") { put("binary_sensor.package", now - 20 * 60, "on"); put("sensor.robot_progress", now - 60, "62"); }
-  if (key === "E" || key === "G" || key === "H") {
+  if (key === "E" || key === "G" || key === "H" || key === "J") {
     const t = (h) => midnight(now, TZ) + h * H;
     put("binary_sensor.package", t(12.7), "on");
     ev["sensor.camera_timeline"] = [[t(14.2), "4", { entries: [
@@ -125,32 +131,72 @@ function moment(key, now, ev, log) {
       { t: t(10.1), k: ["person"], n: "Garden", c: "No one visible", picture: "/demo/garden.svg" },
     ] }]];
   }
-  if (key === "I") { // six days out: a delivery, a leak that dried, a night without power, and somebody (or something) in the garage
-    const left = t0(now) - 6 * DAY + 9.6 * H, t = (day, h) => t0(now) - day * DAY + h * H;
+  if (key === "I") { // six days out: a delivery, a leak that dried, a night without power, a neighbour who came in, and somebody (or something) in the garage
+    const left = t0(now) - 6 * DAY + 9.6 * H, t = (day, h) => t0(now) - day * DAY + h * H, came = t(3, 15.25), min = (m) => came + m * 60;
     for (const [e, rows] of Object.entries(ev)) if (!e.startsWith("climate.")) ev[e] = rows.filter((r) => r[0] < left);
     put("binary_sensor.package", t(5, 12.7), "on");
     put("binary_sensor.kitchen_sink_leak", t(4, 15.2), "on"); put("binary_sensor.kitchen_sink_leak", t(4, 15.35), "off");
     ev["binary_sensor.garage_motion"].push([t(1, 11.3), "on"], [t(1, 11.35), "off"]);
+    // On Sunday afternoon the neighbour lets herself in by the back door, waters the plants in the kitchen and the living room, and locks up twenty minutes later.
+    for (const m of [0, 20]) { put("lock.back_door", min(m), "unlocked"); put("lock.back_door", min(m + 1), "locked"); }
+    ev["binary_sensor.kitchen_motion"].push([min(0.5), "on"], [min(2), "off"], [min(16), "on"], [min(17.5), "off"]);
+    ev["binary_sensor.living_room_motion"].push([min(4), "on"], [min(6), "off"], [min(11), "on"], [min(13), "off"]);
     ev["sensor.camera_timeline"] = [[t(2, 14.2), "4", { entries: [
       { t: t(2, 14.2), k: ["person"], n: "Garden", c: "Gardener raking by the fence", picture: "/demo/garden.svg", path: "/demo/?clip=4" },
+      { t: min(-1), k: ["person"], n: "Garden", c: "Neighbour with a watering can", picture: "/demo/neighbour.svg", path: "/demo/?clip=5" },
       { t: t(5, 12.69), k: ["ring", "person"], n: "Front door", c: "Driver leaving a box", picture: "/demo/driver.svg", path: "/demo/?clip=3" },
     ] }]];
     ev.down = [t(3, 1.2), t(3, 4.6)];
   }
-  if (key === "H") put("lock.back_door", t0(now) + 8.9 * H, "unlocked");
+  if (key === "L") { // three weeks out, of which ten days are read: a parcel from before them, a cat in the kitchen, three days without power
+    const left = now - 21 * DAY, t = (day, h) => t0(now) - day * DAY + h * H;
+    for (const [e, rows] of Object.entries(ev)) if (!e.startsWith("climate.")) ev[e] = rows.filter((r) => r[0] < left);
+    put("person.sam", left, "not_home"); put("person.alex", left + 60, "not_home");
+    put("binary_sensor.package", now - 12 * DAY, "on");
+    ev.down = [t(5, 1.2), t(2, 9)];
+    for (let d = 11; d >= 0; d--) for (const h of [11, 15, 20]) if (t(d, h) < now && (t(d, h) < ev.down[0] || t(d, h) > ev.down[1])) ev["binary_sensor.kitchen_motion"].push([t(d, h), "on"], [t(d, h) + 90, "off"]);
+    ev["sensor.camera_timeline"] = [[t(1, 14.2), "1", { entries: [{ t: t(1, 14.2), k: ["person"], n: "Garden", c: "Gardener raking by the fence", picture: "/demo/garden.svg", path: "/demo/?clip=4" }] }]];
+  }
+  if (key === "M") { // a home with Best Nest Camera, after a workday: its recordings of the whole day, of which its timeline lists those made while nobody was home
+    const t = (h) => t0(now) + h * H, back = (p) => ev[p].filter((r) => r[1] === "home").pop()[0], two = (n) => String(n).padStart(2, "0");
+    // [when, camera, what was seen, the zones of its picture, seconds, what was written about it, its picture, the camera as the timeline names it]
+    ev.seen = [
+      [t(10.4), "driveway", "person", "Street", 14, "Someone walking a dog past", "drive"],           // in the street: nobody's visit
+      [t(12.69), "front_door", "ring,person", "D-Porch", 24, "Courier ringing the bell", "driver", "Front door"],
+      [t(14.2), "garden", "person", "D-Lawn", 18, "Gardener raking by the fence", "garden", "Garden"],
+      [back("person.sam") - 100, "driveway", "person", "D-Drive", 20, "", "drive"],                      // Sam coming home
+      [back("person.alex") - 60, "driveway", "person", "D-Drive", 16, "", "drive"],                      // and Alex
+      [t(18.33), "garage_inside", "person", "-", 9, "", "drive"],                                        // indoors
+      [t(18.58), "front_door", "ring,person", "D-Porch", 16, "Neighbour with a watering can", "neighbour"],
+      [t(20.1), "side_gate", "person", "-", 9, "", "drive"],                                             // nothing was written about it
+    ].map(([at, cam, kinds, zones, len, said, pic, name]) => {
+      const l = local(at, TZ), day = `${l.y}-${two(l.mo)}-${two(l.d)}`;
+      return { t: at, cam, kinds: kinds.split(","), day, base: `${two(l.h)}${two(l.mi)}${two(l.s)}.${cam}.${kinds}.${zones}.0.${len}.m0`, said, pic, name };
+    });
+    const entries = ev.seen.filter((x) => x.name).map((x) => ({ t: x.t, k: x.kinds, n: x.name, c: x.said, s: x.cam, d: x.day, b: x.base, m: 0, look: null }));
+    ev["sensor.camera_timeline"] = [[t(14.2), String(entries.length), { entries }]];
+  }
+  if (key === "H" || key === "J") put("lock.back_door", t0(now) + 8.9 * H, "unlocked");
+  if (key === "J") put("lock.back_door", t0(now) + 13.2 * H, "unavailable"); // its battery died at 1:12 PM: what it last said still counts
   if (key === "D") put("binary_sensor.kitchen_sink_leak", now - 40, "on");
+  if (key === "K") { // the bedroom window is open from ten to seven every night, and tonight the dishwasher was left ajar
+    ev["binary_sensor.bedroom_window"] = [];
+    for (let k = 11; k >= 0; k--) ev["binary_sensor.bedroom_window"].push([t0(now) - k * DAY - 2 * H, "on"], [t0(now) - k * DAY + 7 * H, "off"]);
+    ev["binary_sensor.bedroom_window"] = ev["binary_sensor.bedroom_window"].filter((r) => r[0] <= now);
+    put("binary_sensor.dishwasher_door", now - 3 * H, "on");
+  }
 }
 
 /** The home at one of the moments, as Home Assistant would hand it to a card. */
 export function makeHome(key = "A") {
-  const { now, dark } = MOMENTS[key] || MOMENTS.A, { ev, log, start } = history(now);
+  const { now, dark } = MOMENTS[key] || MOMENTS.A, { ev, log, start } = history(now), things = { ...THINGS, ...(EXTRA[key] || {}) };
   moment(key, now, ev, log);
   const states = {}, entities = {}, areas = {};
   for (const [id, name] of Object.entries(AREAS)) areas[id] = { area_id: id, name };
-  for (const [e, [name, area, attrs, before]] of Object.entries(THINGS)) {
+  for (const [e, [name, area, attrs, before]] of Object.entries(things)) {
     const rows = ev[e] || [], last = rows[rows.length - 1];
     states[e] = { entity_id: e, state: last ? last[1] : before, attributes: { friendly_name: name, ...attrs, ...(last?.[2] || {}) }, last_changed: new Date((last ? last[0] : start - DAY) * 1000).toISOString(), last_updated: new Date((last ? last[0] : start - DAY) * 1000).toISOString() };
-    entities[e] = { entity_id: e, area_id: area, device_id: /robot/.test(e) ? "robot" : null, labels: [], hidden: false, entity_category: null, name: null, platform: "demo" };
+    entities[e] = { entity_id: e, area_id: area, device_id: /robot/.test(e) ? "robot" : null, labels: [], hidden: false, entity_category: null, name: null, platform: ev.seen && e === "sensor.camera_timeline" ? "best_nest" : "demo" };
   }
   const noon = midnight(now, TZ) + 12 * H, rise = noon - 5.3 * H, set = noon + 5.4 * H;
   states["sun.sun"].attributes = { friendly_name: "Sun", next_rising: new Date((rise > now ? rise : rise + DAY) * 1000).toISOString(), next_setting: new Date((set > now ? set : set + DAY) * 1000).toISOString() };
@@ -162,7 +208,7 @@ export function makeHome(key = "A") {
       if (msg.type === "history/history_during_period") {
         const from = Date.parse(msg.start_time) / 1000, to = Date.parse(msg.end_time) / 1000, out = {};
         for (const e of msg.entity_ids) {
-          const rows = ev[e] || [], before = rows.filter((r) => r[0] <= from).pop(), firstRow = msg.include_start_time_state === false ? null : before ? [from, before[1], before[2]] : THINGS[e] ? [from, THINGS[e][3], undefined] : null;
+          const rows = ev[e] || [], before = rows.filter((r) => r[0] <= from).pop(), firstRow = msg.include_start_time_state === false ? null : before ? [from, before[1], before[2]] : things[e] ? [from, things[e][3], undefined] : null;
           if (e === "sensor.house_power") { // a meter that speaks every four minutes, while Home Assistant runs
             out[e] = [];
             for (let t = Math.ceil(from / 240) * 240; t <= to; t += 240) if (!ev.down || t < ev.down[0] || t > ev.down[1]) out[e].push({ s: String(380 + (t / 240) % 90), lu: t });
@@ -171,14 +217,22 @@ export function makeHome(key = "A") {
           if (ev.down && !msg.minimal_response && ev.down[1] > from && ev.down[1] <= to) { // at a start everything reports anew
             const at = ev.down[1], all = [firstRow, ...rows.filter((r) => r[0] > from && r[0] <= to)].filter(Boolean), was = all.filter((r) => r[0] < at).pop();
             if (was) all.push([at + 2, was[1], was[2]]);
-            out[e] = all.sort((a, b) => a[0] - b[0]).map(([t, s, a]) => ({ s, a: { ...(THINGS[e]?.[2] || {}), ...(a || {}) }, lu: t }));
+            out[e] = all.sort((a, b) => a[0] - b[0]).map(([t, s, a]) => ({ s, a: { ...(things[e]?.[2] || {}), ...(a || {}) }, lu: t }));
             continue;
           }
-          out[e] = [firstRow, ...rows.filter((r) => r[0] > from && r[0] <= to)].filter(Boolean).map(([t, s, a]) => (msg.no_attributes ? { s, lu: t } : { s, a: { ...(THINGS[e]?.[2] || {}), ...(a || {}) }, lu: t }));
+          out[e] = [firstRow, ...rows.filter((r) => r[0] > from && r[0] <= to)].filter(Boolean).map(([t, s, a]) => (msg.no_attributes ? { s, lu: t } : { s, a: { ...(things[e]?.[2] || {}), ...(a || {}) }, lu: t }));
         }
         return out;
       }
       if (msg.type === "logbook/get_events") return log.filter((r) => msg.entity_ids.includes(r.entity_id));
+      // Best Nest Camera's part, made up: a folder of names for each day, what was written about them, and drawn pictures in place of the recordings.
+      if (ev.seen && msg.type === "media_source/browse_media") {
+        const l = ev.seen.filter((x) => msg.media_content_id.endsWith(`/bestnest/${x.day}`));
+        if (!l.length) throw new Error("Media directory does not exist.");
+        return { children: l.flatMap((x) => [`${x.base}.jpg`, `${x.base}.mp4`]).map((title) => ({ title })) };
+      }
+      if (ev.seen && msg.type === "best_nest/captions") return { captions: Object.fromEntries(ev.seen.filter((x) => x.said).map((x) => [`${x.day}/${x.base}`, x.said])) };
+      if (ev.seen && msg.type === "auth/sign_path") { const x = ev.seen.find((r) => msg.path.includes(`/${r.base}.`)); if (!x) throw new Error("not found"); return { path: `/demo/${x.pic}.svg?authSig=demo` }; }
       throw new Error(`unknown command ${msg.type}`);
     },
   };
@@ -196,7 +250,7 @@ export function act(states, domain, service, data, now) {
   if (to) for (const e of ids) set(e, to);
   if (domain === "vacuum" && service === "pause") for (const e of ids) set(e, "paused");
   if (domain === "media_player" && service === "media_play") for (const e of ids) set(e, "playing");
-  if (domain === "climate" && service === "set_temperature") for (const e of ids) set(e, out[e]?.state, { temperature: data.temperature });
+  if (domain === "climate" && service === "set_temperature") for (const e of ids) set(e, out[e]?.state, Object.fromEntries(["temperature", "target_temp_low", "target_temp_high"].filter((k) => data[k] !== undefined).map((k) => [k, data[k]]))); // (in Auto: its two targets)
   if (domain === "input_text" && service === "set_value") for (const e of ids) set(e, String(data.value));
   if (domain === "script" && service === "turn_on" && ids.includes("script.good_night")) {
     for (const e of Object.keys(out)) if (e.startsWith("light.") && e !== "light.bedroom") set(e, "off");

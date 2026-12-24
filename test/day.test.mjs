@@ -44,7 +44,9 @@ test("the thermostat steps as the home counts, and only where it can be set", ()
   assert.equal(c({ supported_features: 1, temperature: 70 }).step, 1);
   assert.equal(c({ supported_features: 1, temperature: 20 }, "heat", "°C").step, 0.5);
   assert.equal(c({ supported_features: 1, temperature: 20, target_temp_step: 0.1 }).step, 0.1);
-  assert.equal(c({ supported_features: 2, target_temp_low: 66, target_temp_high: 74, temperature: null }), null);
+  const two = c({ supported_features: 2, target_temp_low: 66, target_temp_high: 74, temperature: null });
+  assert.deepEqual([two.value, two.side], [66, "low"], "in Auto it has two targets, and one of them is stepped (thermostat.test.mjs)");
+  assert.equal(c({ supported_features: 1, target_temp_low: 66, target_temp_high: 74, temperature: null }), null, "two targets it does not take");
   assert.equal(c({ supported_features: 1, temperature: 70 }, "off"), null);
 });
 

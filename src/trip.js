@@ -1,79 +1,195 @@
 // An empty house is asked something else. Not "is all well?" but "what happened since we left?". This finds the trip
 // (from the last one leaving until now, or until somebody came back) and what the home saw in it: someone at a camera
-// or the bell, a package, a door that opened, movement inside, a leak that came and went, and when nothing was watching. Few words: the pictures and their place on the line say the rest.
+// or the bell, a package, a door that opened, movement inside, someone who came in (a door, then movement), a leak that
+// came and went, and when nothing was watching. Few words: the pictures and their place on the line say the rest.
 import { clock, local, midnight, nextDay, span } from "./clock.js";
 import { homeBand } from "./day.js";
 import { cap, DANGER } from "./say.js";
-import { ALARM } from "./world.js";
+import { ALARM, GRACE, norm } from "./world.js";
 
 const LEFT = 300;      // out for less than this is the bin, not a trip
 const WORTH = 900;     // a trip shorter than this is not told about afterwards
-const TOLD = 3600;     // how long "while you were out" stands after somebody is back
-const GOING = 120, COMING = 300; // the household itself, walking out and coming home, is no event
+const TOLD = 3600, LONGEST = 12 * 3600; // how long "while you were out" stands after somebody is back, at least and at most
+export const GOING = 120, COMING = 300; // the household itself, walking out and coming home, is no event
 const SAME = 300;      // seen again within this: the same visit
 const PARCEL = 600;    // a visit this close to a package brought it
 const STILL = 900;     // movement again within this: the same stretch
 const SETTLE = 300;    // a robot has parked, a hall has emptied: a sensor may lag this long
 const AGAIN = 3600;    // the same leak sensor again within this: the same leak
+const ENTER = 600;     // movement inside this soon after a door opened: someone came in by it
+const LAG = 60;        // a lock may tell a moment after the hall has seen them
+const SEEN = 300;      // seen at a camera this long before the door: the one who came in
+const LED = 1800;      // what moves this long after the last door of a visit is no longer the visitor's doing
+export const FLAP = /(?:^| )(?:flap|(?:cat|dog|pet)s? door)(?: |$)/; // a door of the pet's own, by its name: nobody comes in by it
+// A room's own door, by its name: no way into the house. (The list is never complete: what it misses is taken for a way in.)
+const INNER = /(?:^| )(?:bed ?room|bath ?room|toilet|wc|shower|nursery|pantry)(?: door)?$/;
+/** A way into the house: a lock, or a door that is no window, no flap of the pet's and no room's own door. */
+export const way = (u) => u.kind === "lock" || (u.kind === "door" && u.cls !== "window" && !FLAP.test(u.label || u.name) && !(u.plain && INNER.test(norm(u.label || u.name))));
+const EMPTY = 3 * 3600; // nobody home for this long of a day: a day the house stood empty
 
-/** -> { from, to, out: still out, open: when they left is not known } or null. */
-export function trip(w, now) {
-  if (!w.units.some((u) => u.kind === "person")) return null;
-  const bands = homeBand(w, w.start, now), last = bands[bands.length - 1], before = bands[bands.length - 2];
+/** The people of the home, the stretches of somebody home and nobody home as far as they are known, and one of the latter as a trip. null: nobody to tell of. */
+function away(w, now) {
+  const people = w.units.filter((u) => u.kind === "person");
+  if (!people.length) return null;
+  // When they left is not known where the record begins with them out: at the ten days that are read, or at the first
+  // that a recorder which keeps fewer knows of the one who was last to be out (as the corner of the screen takes it:
+  // see facts). The trip is then told from where anything at all is known, as "more than". (read: the home's past is
+  // in the world; without it nothing is claimed.)
+  const read = w.since < w.now;
+  const of = (b, out) => {
+    const last = people.map((u) => w.active(u, b.from)).reduce((x, y) => (y.since > x.since ? y : x)), open = b.from <= w.start + 1 || last.open;
+    const to = out ? now : b.to, from = open && read ? Math.min(to, Math.max(b.from, w.start, w.since)) : b.from;
+    return { from, to, out, open, least: open && read, far: open && read && from <= w.start + 1 };
+  };
+  return { people, bands: homeBand(w, w.start, now), of };
+}
+/**
+ * -> { from, to, out: still out, open: when they left is not known, least: ...and how long it has been at least is,
+ * far: ...and it is longer than the days that are read } or null.
+ * Nobody home for five minutes: that is the trip, whatever came before it. Back home, the newest time out of a
+ * quarter of an hour or more is told for an hour for each day it lasted: one after a workday, about seven after a
+ * week, twelve at most (and when how long it was is not known). tells(trip): whether this one has anything to tell
+ * and was not closed (see the card); one that has not leaves the screen to the one before it, so an errand after a
+ * week away does not take the week's place.
+ */
+export function trip(w, now, tells = () => true) {
+  const all = away(w, now), bands = all?.bands || [], last = bands[bands.length - 1];
   if (!last) return null;
-  if (last.out) return now - last.from >= LEFT ? { from: last.from, to: now, out: true, open: last.from <= w.start + 1 } : null;
-  const back = w.units.some((u) => u.kind === "person" && w.active(u, now).on === true); // (a phone that stopped answering is nobody coming home)
-  return back && before?.out && now - last.from < TOLD && last.from - before.from >= WORTH ? { from: before.from, to: last.from, out: false, open: before.from <= w.start + 1 } : null;
+  const { people, of } = all;
+  if (last.out && now - last.from >= LEFT) return of(last, true);
+  // (Out for a moment is the bin: what was told stays. And a phone that stopped answering is nobody coming home.)
+  if (!last.out && !people.some((u) => w.active(u, now).on === true)) return null;
+  for (let i = bands.length - (last.out ? 3 : 2); i >= 0 && now - bands[i].to < LONGEST; i -= 2) {
+    if (bands[i].to - bands[i].from < WORTH) continue;
+    const was = of(bands[i], false);
+    if (now - was.to < (was.far ? LONGEST : Math.min(LONGEST, Math.max(TOLD, (was.to - was.from) / 24))) && tells(was)) return was;
+  }
+  return null;
+}
+/** Every time out that may still be told as "while you were out", the newest first (see trip). None while nobody is home. */
+export function tales(w, now) { const out = []; trip(w, now, (t) => { out.push(t); return false; }); return out; }
+/**
+ * Every time out that reaches into [from, now], oldest first, each as trip() gives one. The day line keeps what
+ * happened in all of them, long after "while you were out" is closed or over. (Out for minutes is the bin.)
+ */
+export function trips(w, from, now) {
+  const all = away(w, now), l = all?.bands || [];
+  return l.filter((b, i) => b.out && b.to > from && (i < l.length - 1 || now - b.from >= LEFT)).map((b) => all.of(b, b === l[l.length - 1]));
 }
 
-const NOBODY = /^(?:no ?(?:one|body)|nothing|no person|empty)\b/i; // a camera that was wrong, by its own caption
+export const NOBODY = /^(?:no ?(?:one|body)|nothing|no person|empty)\b/i; // a camera that was wrong, by its own caption
 const list = (v) => (Array.isArray(v) ? v : typeof v === "string" ? [v] : []);
 const str = (v) => (typeof v === "string" ? v.trim() : "");
 /**
  * What a timeline sensor lists in its `entries`: [{ t (seconds), k: ["person" | "ring" | "open" | "unlock"], n: camera, c: caption,
  * picture, path, entity_id }]. Best Nest Camera names its files instead of a picture; the rest is the same.
+ * cam, file: which camera it was and which recording, where the entry says (see visits). wrong: also what the camera
+ * itself called nobody, marked `no`.
  */
-function noted(entries) {
+export function noted(entries, wrong = false) {
   const out = [];
   for (const e of list(entries)) {
     if (!e || typeof e !== "object" || !Number.isFinite(e.t)) continue;
     const k = list(e.k), kind = k.includes("ring") ? "ring" : k.includes("person") ? "seen" : k.includes("open") || k.includes("unlock") ? "door" : null;
     if (!kind) continue;
-    const c = str(e.c), wrong = NOBODY.test(c);
-    if (wrong && kind === "seen") continue;
-    const file = (n) => /^[\w.,-]+$/.test(str(n)), pics = [];
+    const c = str(e.c), no = NOBODY.test(c), file = (n) => /^[\w.,-]+$/.test(str(n)), pics = [], which = { cam: str(e.s), file: file(e.d) && file(e.b) ? `${e.d}/${e.b}` : "" };
+    if (no && kind === "seen") { if (wrong) out.push({ t: e.t, kind, no, ...which }); continue; }
     if (str(e.picture)) pics.push(str(e.picture));
     if (file(e.look)) pics.push(`/media/local/bestnest/.looks/${e.look}.webp`);
     if (file(e.d) && file(e.b)) pics.push(...(e.m ? [`/media/local/bestnest/${e.d}/${e.b}.webp`] : []), `/media/local/bestnest/${e.d}/${e.b}.jpg`);
     const path = str(e.path) || (str(e.s) && "look" in e ? `/best-nest?camera=${encodeURIComponent(e.s)}${file(e.d) && file(e.b) ? `&day=${e.d}&event=${encodeURIComponent(e.b)}` : ""}` : "");
-    out.push({ t: e.t, kind, place: str(e.n), words: wrong ? "" : c, pics, path, entity: str(e.entity_id) });
+    out.push({ t: e.t, kind, place: str(e.n), words: no ? "" : c, pics, path, entity: str(e.entity_id), ...which });
   }
   return out;
 }
 
+const at = (place) => `${/(?:stairs|stairway|staircase|landing|bridge)$/.test(place) ? "on" : "in"} ${place}`;
+/** Hits that follow each other closely are one stretch. */
+const stretches = (l) => l.slice().sort((a, b) => a.t - b.t).reduce((out, h) => {
+  const last = out[out.length - 1];
+  if (last && h.t - last.end < STILL) { last.end = Math.max(last.end, h.end); if (!last.places.includes(h.place)) last.places.push(h.place); } else out.push({ t: h.t, end: h.end, places: [h.place] });
+  return out;
+}, []);
 /**
- * Movement inside while nobody is home: [{ t, end, places }]. Not a robot at work. A home where something moves all the time
- * has a cat (or a guest): then it is no news, and nothing is said of it.
+ * Someone came in: a door that opened, and movement inside in the ten minutes after it. No more is known than that,
+ * and no less is asked: movement before the door is nobody coming in by it. It lasts until the house has been still
+ * for a quarter of an hour, and takes every door that opens meanwhile, and the movement of the minute before the door
+ * (see LAG). doors: [{ t }], hits: [{ t, end, on }], both in order; till: no movement is known of after this.
+ * -> [{ t, end, doors, hits }]
  */
-function movement(w, from, to) {
-  const robots = w.units.filter((u) => u.kind === "vacuum").map((u) => w.line(u)), out = [], hits = [];
-  const robot = (t) => robots.some((l) => l.some(([a, on], i) => on && t >= a - 60 && t < (l[i + 1]?.[0] ?? Infinity) + SETTLE));
-  for (const [e, place] of w.inside || []) w.series(e).forEach(([t, s], i, l) => { if (s === "on" && i && l[i - 1][1] === "off" && t >= from && t <= to && !robot(t)) hits.push({ t, end: l[i + 1]?.[0] ?? t, place }); });
-  for (const h of hits.sort((a, b) => a.t - b.t)) {
-    const last = out[out.length - 1];
-    if (last && h.t - last.end < STILL) { last.end = Math.max(last.end, h.end); if (!last.places.includes(h.place)) last.places.push(h.place); } else out.push({ t: h.t, end: h.end, places: [h.place] });
+function comings(doors, hits, till) {
+  const out = [], end = (h) => (h.on ? till : Math.min(till, h.end)); let cur = null, i = 0;
+  const grow = () => { for (; i < hits.length && hits[i].t - cur.end < STILL; i++) { cur.hits.push(hits[i]); cur.end = Math.max(cur.end, end(hits[i])); } };
+  for (const d of doors) {
+    if (cur && d.t - cur.end < STILL) { cur.doors.push(d); cur.end = Math.max(cur.end, d.t); grow(); continue; }
+    while (i < hits.length && hits[i].t < d.t - LAG) i++; // (what moved before it stays movement)
+    let j = i; while (j < hits.length && hits[j].t < d.t) j++;
+    if (j === hits.length || hits[j].t - d.t > ENTER) continue;
+    out.push((cur = { t: d.t, end: d.t, doors: [d], hits: [] })); grow();
   }
-  return out.length > 3 && out.length > (to - from) / 10800 ? [] : out;
+  return out;
 }
-/** Water, smoke or gas that a sensor told of: [{ t, place, cls, over: gone again }]. */
+const and = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}`);
+/**
+ * Movement inside while nobody is home, judged room by room. Not a robot at work. And not in a room that is a pet's:
+ * one that moved on three of the days the house stood empty, and on at least half of them, counted day by day from the
+ * oldest (the earlier days of this trip and earlier outings, the household's own going and coming left out, and never
+ * today: what is judged is no evidence for itself). Once that has been so the room stays a pet's for as long as those
+ * days are read, however quiet it is later: what was left out is not told after all. It is said once under what was
+ * checked. Until three such days are known a room that moves all the time is taken for one, each room by itself.
+ * Movement in any other room is always told. What a door led to on those days (see comings) is not the room's own, up
+ * to half an hour after the last door of that visit: a sitter who comes every day makes no room a pet's, and a dog
+ * that is about for hours after the walker has left still does.
+ * -> { hits: [{ t, end, place, on: not over yet }] in order, notes: what was left out and why, ask: the sensors of the rooms that moved (their earlier days are worth reading: see data) }
+ */
+export function movement(w, tr) {
+  const from = tr.from + SETTLE, to = tr.out ? tr.to : tr.to - COMING, robots = w.units.filter((u) => u.kind === "vacuum").map((u) => w.line(u));
+  // (A robot that stops answering in the middle of its work, out of reach in a far room, is at it for half an hour more.)
+  const robot = (t) => robots.some((l) => l.some(([a, on], i) => { const n = l[i + 1]; return on && t >= a - 60 && t < (!n ? Infinity : n[1] === null ? n[0] + GRACE : n[0]) + SETTLE; }));
+  /** When a sensor went on within these stretches ([from, to, ...], in order): [{ t, end, k: in which of them, on: and it has not gone off since }]. */
+  const hits = (l, spans) => {
+    const out = []; let k = 0;
+    l.forEach(([t, s], i) => { if (s !== "on" || !i || l[i - 1][1] !== "off") return; while (k < spans.length && spans[k][1] < t) k++; if (k < spans.length && t >= spans[k][0] && !robot(t)) out.push({ t, end: l[i + 1]?.[0] ?? t, k, on: i + 1 === l.length }); });
+    return out;
+  };
+  // When the house stood empty, as far as it is known, without the household's own going and coming.
+  const today = midnight(Math.floor(to), w.tz), empty = homeBand(w, w.start, to).filter((s) => s.out).map((s) => [s.from + SETTLE, s.to >= to ? to : s.to - COMING]);
+  const rooms = new Map(), tell = [], usual = [], often = [], ask = [];
+  for (const [e, place] of w.inside || []) rooms.set(place, [...(rooms.get(place) || []), e]);
+  // The comings of all the time the house stood empty (looked for once a room is judged): what moved in one of them
+  // is no movement of that room's own.
+  const opened = () => w.units.filter(way).flatMap((u) => w.line(u).filter(([t, on], i, l) => on && i && l[i - 1][1] === false && empty.some(([a, b]) => t >= a && t <= b)).map(([t]) => ({ t }))).sort((a, b) => a.t - b.t);
+  const all = () => [...rooms.values()].flat().flatMap((e) => hits(w.series(e), empty)).sort((a, b) => a.t - b.t);
+  let led = null;
+  const own = (h) => !(led ||= comings(opened(), all(), to)).some((c) => h.t >= c.t - LAG && h.t <= Math.min(c.end, c.doors[c.doors.length - 1].t + LED));
+  for (const [place, ents] of rooms) {
+    const lists = ents.map((e) => w.series(e)), mine = lists.flatMap((l) => hits(l, [[from, to]])).map((h) => ({ ...h, place }));
+    if (!mine.length) continue;
+    ask.push(...ents);
+    // The days before today on which it stood empty for three hours or more of what is known of this room, oldest first, and whether the room moved on each.
+    const since = Math.max(w.start, Math.min(...lists.map((l) => l[0]?.[0] ?? Infinity))), spans = [], days = [];
+    for (let d = midnight(Math.floor(since), w.tz), i = 0; d < today && i < 40; i++) {
+      const next = nextDay(d, w.tz), parts = empty.map(([a, b]) => [Math.max(a, d, since), Math.min(b, next), days.length]).filter(([a, b]) => b > a);
+      if (parts.reduce((sum, [a, b]) => sum + b - a, 0) >= EMPTY) { spans.push(...parts); days.push(false); }
+      d = next;
+    }
+    for (const h of lists.flatMap((l) => hits(l, spans)).filter(own)) days[spans[h.k][2]] = true;
+    let on = 0; const pets = days.some((moved, i) => { if (moved) on++; return on >= 3 && on * 2 >= i + 1; }), n = days.length < 3 ? stretches(mine).length : 0;
+    if (pets) usual.push(at(place)); else if (n > 3 && n > (to - from) / 10800) often.push(`${at(place)} ${n} times`); else tell.push(...mine);
+  }
+  const notes = [usual.length && `Movement ${and(usual)} is usual while nobody is home.`, often.length && `Movement ${and(often)}: taken for a pet.`].filter(Boolean);
+  return { hits: tell.sort((a, b) => a.t - b.t), notes, ask };
+}
+/**
+ * Water, smoke or gas that a sensor told of: [{ t, place, cls, over: gone again }]. Read from what the sensor said, its
+ * silences left out: one that fell silent wet is not over, one that came back dry, or fell silent dry, is.
+ */
 function dangers(w, from, to) {
   const out = [];
   for (const u of w.units) if (u.kind === "bad" && ALARM.has(u.cls)) {
     let last = null;
-    w.line(u).forEach(([t, on], i, l) => {
-      if (!on || !i || t < from || t > to) return;
-      const before = l[i - 1][1] === null ? l[i - 2]?.[1] : l[i - 1][1];
-      if (before !== false) return;
+    w.line(u).filter((r) => r[1] !== null).filter((r, i, l) => !i || l[i - 1][1] !== r[1]).forEach(([t, on], i, l) => {
+      if (!on || !i || t < from || t > to) return; // (the first row: wet already, when is not known)
       const over = l[i + 1]?.[1] === false && l.at(-1)[1] === false;
       if (last && t - last.end < AGAIN) { last.end = l[i + 1]?.[0] ?? to; last.over = over; return; }
       out.push((last = { t, end: l[i + 1]?.[0] ?? to, place: u.label === u.place ? `in ${u.place}` : `at ${u.label || u.name}`, cls: u.cls, over }));
@@ -82,23 +198,31 @@ function dangers(w, from, to) {
   return out;
 }
 
-/** What happened in the trip, oldest first: [{ t, kind, place, words, pics, path, key }]. */
-export function happened(w, tr) {
+/**
+ * What happened in the trip, oldest first: [{ t, kind, place, words, pics, path, key }]. moved: movement(), if it is at hand.
+ * kind "entry": someone came in, from t to end, by the door `place`; going: and the house has not been still since.
+ */
+export function happened(w, tr, moved = movement(w, tr)) {
   const from = tr.from + GOING, to = tr.out ? tr.to : tr.to - COMING, within = (t, end = to) => t >= from && t <= end;
   const all = noted(w.states[w.timeline]?.attributes?.entries), seen = w.timeline ? all : w.sightings || [], out = [];
   for (const e of seen.filter((x) => x.kind !== "door" && within(x.t, x.kind === "ring" ? tr.to : to)).sort((a, b) => a.t - b.t)) {
     const last = out[out.length - 1];
     if (last && e.t - last.end < SAME) { // the same person, seen by the next camera or a moment later
-      last.end = e.t; last.pics.push(...(e.pics || []));
+      last.end = e.t; last.pics.push(...(e.pics || [])); last.of.push(e);
       if (e.kind === "ring") last.kind = "ring";
       if (!last.words && e.words) { last.words = e.words; last.place = e.place; last.path = e.path; last.pics = [...(e.pics || []), ...last.pics]; }
-    } else out.push({ ...e, pics: [...(e.pics || [])], end: e.t });
+    } else out.push({ ...e, pics: [...(e.pics || [])], end: e.t, of: [e] }); // (of: what it was put together from)
   }
   const p = w.opts.package, came = p?.entity ? w.series(p.entity).filter(([t, s], i, l) => s === "on" && i > 0 && l[i - 1][1] === "off" && t >= from && t <= tr.to).pop() : null;
   if (came) {
     const by = out.filter((e) => came[0] - e.t <= PARCEL && e.t - came[0] <= 120).pop();
     if (by) { by.kind = "package"; by.path ||= p.path; if (!by.pics.length && p.camera) by.pics.push(p.camera); }
     else out.push({ t: came[0], kind: "package", place: p.where || "", words: "", pics: p.camera ? [p.camera] : [], path: p.path });
+  } else if (tr.open && p?.entity) {
+    // One that lay there already where the record begins, and still does: whether it came before they left is not
+    // known either. It keeps its mark, at the line's left end, and is not said to have come then.
+    const [state, since] = w.stateAt(p.entity, tr.from + 1);
+    if (state === "on" && w.stateAt(p.entity, tr.to)[1] === since) out.push({ t: tr.from, kind: "package", old: true, place: p.where || "", words: "", pics: p.camera ? [p.camera] : [], path: p.path });
   }
   const doors = [];
   for (const u of w.units) {
@@ -107,53 +231,93 @@ export function happened(w, tr) {
       if (!on || !i || l[i - 1][1] !== false || !within(t)) return;
       const name = u.label || u.name, shot = all.find((e) => e.kind === "door" && u.ents.includes(e.entity) && Math.abs(e.t - t) < 60);
       const twin = doors.find((d) => d.place === name && Math.abs(d.t - t) < PARCEL); // its lock and its contact are one door
-      if (twin) { twin.t = Math.min(twin.t, t); if (u.kind === "door") twin.how = "opened"; if (shot) { twin.pics = [...twin.pics, ...shot.pics]; twin.path ||= shot.path; } return; }
-      doors.push({ t, kind: "door", place: name, words: "", how: u.kind === "door" ? "opened" : "unlocked", pics: shot?.pics || [], path: shot?.path || "" });
+      if (twin) { twin.t = Math.min(twin.t, t); twin.way ||= way(u); if (u.kind === "door") twin.how = "opened"; if (shot) { twin.pics = [...twin.pics, ...shot.pics]; twin.path ||= shot.path; twin.of.push(shot); } return; }
+      doors.push({ t, kind: "door", place: name, words: "", how: u.kind === "door" ? "opened" : "unlocked", way: way(u), pics: shot?.pics || [], path: shot?.path || "", of: shot ? [shot] : [] });
     });
   }
-  const moved = movement(w, tr.from + SETTLE, to).map((m) => ({ ...m, kind: "motion", place: m.places.length > 1 ? `in ${m.places.length} rooms` : `${/(?:stairs|stairway|staircase|landing|bridge)$/.test(m.places[0]) ? "on" : "in"} ${m.places[0]}`, words: "", pics: [], path: "" }));
+  doors.sort((a, b) => a.t - b.t);
+  // Someone came in (see comings): the door, what moved after it and every door since are one thing, with a length.
+  // By a way into the house only: a window that opens, or a room's own door, is told as itself (a draught, the cat).
+  // Not in the first minutes after leaving. And not one that was still going on when somebody was home again and had
+  // begun in the quarter of an hour before: most likely they themselves, with a phone that took its time. Those are
+  // told as before, a door and movement.
+  const part = new Set(), entries = [];
+  for (const c of comings(doors.filter((d) => d.t >= tr.from + SETTLE && d.way), moved.hits, to)) {
+    const lasts = to - c.end < STILL;
+    if (!tr.out && lasts && to - c.t < STILL) continue;
+    // Who it was. Seen at a camera, or at the bell, in the five minutes before the door: the one who came in, and
+    // their picture and caption lead. Seen meanwhile by a camera in a room inside, at a door of it that opened later,
+    // or just after the house fell still: the same one. Anyone else seen or ringing meanwhile is somebody else, and
+    // a box that was left keeps its own mark.
+    const by = (e, a) => e.end >= a - SEEN && e.t <= a + SEEN, later = (e) => (w.indoors(e.place) && e.t > c.t && e.t <= (lasts ? to : c.end + SEEN)) || c.doors.slice(1).some((d) => by(e, d.t)) || (!lasts && e.end >= c.end && e.t <= c.end + SEEN);
+    const who = out.filter((e) => !part.has(e) && (e.kind === "seen" || e.kind === "ring") && ((e.end >= c.t - SEEN && e.t <= c.t + LAG) || (e.kind === "seen" && later(e))));
+    const lead = who.find((e) => e.words) || who[0], shown = [...(lead ? [lead] : []), ...who.filter((e) => e !== lead), ...c.doors];
+    for (const x of [...who, ...c.doors, ...c.hits]) part.add(x);
+    entries.push({ t: c.t, end: c.end, kind: "entry", going: tr.out && lasts, place: c.doors[0].place, words: lead?.words || "", pics: shown.flatMap((x) => x.pics), path: shown.find((x) => x.path)?.path || "", of: shown.flatMap((x) => x.of || []) });
+  }
+  const rest = (l) => l.filter((x) => !part.has(x));
+  const stir = stretches(rest(moved.hits)).map((m) => ({ ...m, kind: "motion", place: m.places.length > 1 ? `in ${m.places.length} rooms` : at(m.places[0]), words: "", pics: [], path: "" }));
   const bad = dangers(w, tr.from, tr.to).map((d) => ({ ...d, kind: "danger", words: "", pics: [], path: "" }));
-  const blind = (w.gaps || []).filter((g) => g.to > tr.from && g.from < tr.to).map((g) => ({ t: Math.max(g.from, tr.from), end: Math.min(g.to, tr.to), kind: "offline", place: "", words: "", pics: [], path: "" }));
-  return [...out, ...doors, ...moved, ...bad, ...blind].sort((a, b) => a.t - b.t).map((e) => ({ ...e, key: `${e.kind}:${Math.round(e.t)}` }));
+  const blind = (w.gaps || []).filter((g) => g.to > tr.from && g.from < tr.to).map((g) => ({ t: Math.max(g.from, tr.from), end: Math.min(g.to, tr.to), more: !!g.more, kind: "offline", place: "", words: "", pics: [], path: "" }));
+  return [...rest(out), ...rest(doors), ...entries, ...stir, ...bad, ...blind].sort((a, b) => a.t - b.t).map((e) => ({ ...e, key: `${e.kind}:${Math.round(e.t)}` }));
 }
 
 const bare = (n) => cap(String(n).replace(/^(?:the|at the|at) /, ""));
 const LONG = 48; // a caption longer than this is no headline
-export const words = (e) => (e.words && e.words.length <= LONG ? cap(e.words.replace(/[.\s]+$/, "")) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? "A package came" : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${span(e.end - e.t)}` : "Someone was seen");
-/** The trip in one line: "All quiet." / "Someone rang." / "3 visits, a package." */
-export function told(events, sure = true) {
+/** "10:02", and on another day than o.now which one: "Sat 10:02". */
+const hour = (t, tz, o) => `${o?.now && midnight(Math.floor(t), tz) !== midnight(Math.floor(o.now), tz) ? `${local(t, tz).weekday.slice(0, 3)} ` : ""}${clock(t, tz, { ...o, ampm: !!o?.full })}`; // (full: "2:12 PM", on a line that holds a whole day)
+/** How long someone was inside, once it is over and worth a word: "2 h". */
+const stay = (e) => (!e.going && e.end - e.t >= 60 ? span(e.end - e.t) : "");
+/** One thing that happened, in its own words. That someone came in is what is known: a caption does not say it for them. */
+export const words = (e, tz, o) => (e.kind === "entry" ? (e.going ? `Someone is inside, since ${hour(e.t, tz, o)}` : `Someone came in${stay(e) && ` for ${stay(e)}`}`) : e.words && e.words.length <= LONG ? cap(e.words.replace(/[.\s]+$/, "")) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? (e.old ? `A package ${e.place || "at the door"}` : "A package came") : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${e.more ? "more than " : ""}${span(e.end - e.t)}` : "Someone was seen");
+/**
+ * The trip in one line: "All quiet." / "Someone rang." / "3 visits, a package." / "Someone came in for 2 h." Someone
+ * inside now is the whole line, whatever else there was: "Someone is inside, since 10:02." (tz, o: for that hour.)
+ */
+export function told(events, sure = true, tz, o) {
   if (!events.length) return sure ? "All quiet." : "All seems quiet.";
-  if (events.length === 1) return `${words(events[0])}.`;
+  const one = events.length === 1 ? events[0] : events.find((e) => e.going);
+  if (one) return `${words(one, tz, o)}.`;
   const of = (...k) => events.filter((e) => k.includes(e.kind)), bits = [], times = (l) => (l.length > 1 ? ` ${l.length} times` : "");
   const bit = (list, rank, text) => { if (list.length) bits.push({ n: list.length, rank, text: text(list) }); }; // rank: what matters most, when not all can be said
   bit(of("danger"), 0, (l) => (l.length > 1 ? `${l.length} alarms` : `${DANGER[l[0].cls].toLowerCase()} ${l[0].place}`));
-  bit(of("motion"), 1, (l) => `motion inside${times(l)}`);
-  bit(of("seen", "ring"), 3, (l) => (l.length === 1 ? "a visit" : `${l.length} visits`));
-  bit(of("package"), 4, () => "a package");
-  bit(of("door"), 2, (l) => { const how = l.some((d) => d.how === "opened") ? "opened" : "unlocked", names = new Set(l.map((d) => d.place)); return names.size > 1 ? `${names.size} doors ${how}` : `${bare(l[0].place).toLowerCase()} ${how}${times(l)}`; });
-  bit(of("offline"), 5, (l) => `offline for ${span(l.reduce((sum, g) => sum + g.end - g.t, 0))}`);
+  bit(of("entry"), 1, (l) => `someone came in${times(l)}`); // (how long: under its mark)
+  bit(of("motion"), 2, (l) => `motion inside${times(l)}`);
+  bit(of("seen", "ring"), 4, (l) => (l.length === 1 ? "a visit" : `${l.length} visits`));
+  bit(of("package"), 5, () => "a package");
+  bit(of("door"), 3, (l) => { const how = l.some((d) => d.how === "opened") ? "opened" : "unlocked", names = new Set(l.map((d) => d.place)); return names.size > 1 ? `${names.size} doors ${how}` : `${bare(l[0].place).toLowerCase()} ${how}${times(l)}`; });
+  bit(of("offline"), 6, (l) => `offline for ${l.some((g) => g.more) ? "more than " : ""}${span(l.reduce((sum, g) => sum + g.end - g.t, 0))}`);
   const say = (l) => cap(l.map((b) => b.text).join(", "));
   if (bits.length <= 3) return `${say(bits)}.`;
   const first = [...bits].sort((a, b) => a.rank - b.rank).slice(0, 2); // the line shows them all
   return `${say(first)}, ${events.length - first[0].n - first[1].n} more.`;
 }
-/** Under a picture: when (on a longer trip also the day: o.now), and what the headline has not said already. */
+/**
+ * Under a picture: when (on a longer trip also the day: o.now; "before", for what was there already), and what the
+ * headline has not said already. Someone who came in: when, for how long, and who (by the camera's caption) or by which
+ * door: "Sat 10:00 · 2 h", "Front door".
+ */
 export function label(e, alone, tz, o) {
-  const day = o?.now && midnight(Math.floor(e.t), tz) !== midnight(Math.floor(o.now), tz) ? `${local(e.t, tz).weekday.slice(0, 3)} ` : "";
-  const at = day + clock(e.t, tz, { ...o, ampm: false }), place = ["door", "motion", "danger", "offline"].includes(e.kind) ? "" : bare(e.place);
+  // (What lay there already where the record begins: the day it begins, never its hour, which is only when the house was last read.)
+  const other = o?.now && midnight(Math.floor(e.t), tz) !== midnight(Math.floor(o.now), tz), at = e.old ? `before ${other ? local(e.t, tz).weekday.slice(0, 3) : hour(e.t, tz, o)}` : hour(e.t, tz, o), place = ["door", "motion", "danger", "offline"].includes(e.kind) ? "" : bare(e.place);
+  if (e.kind === "entry") return [at + (!alone && stay(e) ? ` · ${stay(e)}` : ""), (e.words && cap(e.words)) || place];
   return [at, alone ? place : (e.words && cap(e.words)) || (e.kind === "seen" && place) || words(e)];
 }
 
-/** What stands at the ends of the line, and the days between on a longer trip: [{ at (0 to 1), text }]. */
+/**
+ * What stands at the ends of the line, and the days between on a longer trip: [{ at (0 to 1), text }]. When they left
+ * is not known: nothing at the left end, or the day the ten days that are read begin ("since Sun"), and never an hour.
+ */
 export function ends(tr, tz, o) {
   const long = tr.to - tr.from > 20 * 3600, day = (t) => local(t, tz).weekday.slice(0, 3), at = (t) => `${long ? `${day(t)} ` : ""}${clock(t, tz, { ...o, ampm: false })}`;
-  const out = [{ at: 0, text: tr.open ? "" : at(tr.from) }, { at: 1, text: tr.out ? "now" : at(tr.to) }], days = (tr.to - tr.from) / 86400;
+  const out = [{ at: 0, text: !tr.open ? at(tr.from) : tr.far ? `since ${day(tr.from)}` : "" }, { at: 1, text: tr.out ? "now" : at(tr.to) }], days = (tr.to - tr.from) / 86400;
   if (days >= 1.5) for (let m = nextDay(midnight(tr.from, tz), tz), i = 0; m < tr.to && i < 40; m = nextDay(m, tz), i++) { const x = (m - tr.from) / (tr.to - tr.from); if (x > 0.24 && x < 0.86 && (days <= 5 || i % Math.ceil(days / 4) === 0)) out.push({ at: x, text: day(m + 3600) }); }
   return out;
 }
 /** The hour they are usually back is a guess for an ordinary day: once it has passed with nobody there, or on a longer trip, it says nothing. */
 export const usualDay = (tr, back, now) => now - tr.from < 20 * 3600 && back - 86400 <= tr.from;
-export const gone = (tr) => (tr.open ? "Away" : `Away · ${span(tr.to - tr.from)}`);
+/** "Away · 3 h"; when they left is not known, how long at least in whole days ("Away · more than 3 days"), or nothing. */
+export const gone = (tr) => (!tr.open ? `Away · ${span(tr.to - tr.from)}` : tr.least && tr.to - tr.from >= 86400 ? `Away · more than ${span(Math.floor((tr.to - tr.from) / 86400) * 86400)}` : "Away");
 
 /**
  * Pictures on the line that would cover each other stand as one with a count.

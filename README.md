@@ -71,22 +71,40 @@ Amber words need you. Underlined words are what is going on. Touch either and th
 | A robot vacuum | Pause, and Send home |
 | A package | Its picture, and the page you choose |
 
-Touch the word again, or wait a minute, to go back.
+Touch the word again, or wait a minute, to go back. A thermostat in Auto (heat/cool) has two targets: − and + move the
+one it is working on, or the nearer one while it rests, and the line above them says which: "heat to 68°".
+
+A room with its lights on is a word of its own: "the bedroom and the garage" are two, and behind "3 rooms" each name in
+the line over **Turn all off** is one. So is a door, lock or sensor that does not answer, a low battery and a camera
+that is offline: touched, each says what is known of it, and its name then opens its own page in Home Assistant.
 
 ### The day line
 
 It runs from 6 AM to 6 AM. It is **thick** while someone was home, **thin** while nobody was, and **amber** where something
 was left too long. The small circles ahead are what comes next. Drag it back to see what the card would have said then,
-and forward to see what is set to happen, or to start something you usually do later.
+and forward to see what is set to happen, or to start something you usually do later. A small dot behind now is
+everyone who came by or rang today, whoever was home, and what a time out told. The newest stands just behind now. Drag
+to a dot for its picture and one line about it, "Person at the front door" under "Earlier · 2:12 PM", and touch that to
+open the recording. A few seconds after you let go it is now again. With Best Nest Camera the dots are its recordings of the day, without the
+street, the cameras indoors and your own coming and going: for visits while you are home, turn on **Record also while
+someone is home** for the outside cameras in its options.
+
+<p align="center"><img src="docs/visits.png" alt="Simple Status at home in the evening, on three phones: “All is well.” with four small dots on the day line behind now; the line dragged to 6:34 PM, with the picture “Neighbour with a watering can”; and dragged to 2:12 PM, when nobody was home, with “Gardener raking by the fence”" width="800"></p>
 
 ### While nobody is home
 
 Five minutes after the last one leaves, the card tells the trip: how long you have been out, what happened, and whether the
 home is secure and safe. The line runs from when you left until now, with a small picture for everyone who came by or
-rang, a package, and any door that opened. A dot stands for movement inside (not a robot at work, nor a cat that moves all
-day), for a leak or an alarm that came and went, and for the hours Home Assistant itself was not running. Touch
-one to see it large, and touch the large one to open its recording. A door left unlocked or a danger still comes first. Back
-home, **While you were out** stays for an hour, or until you close it.
+rang, a package, and any door that opened. A door into the house that opens and movement inside in the ten minutes after it are one
+thing with a length, "Someone came in for 2 h.", with the picture of whoever was seen at the door just before; while it
+lasts, "Someone is inside, since 10:02." A door and then movement is all it knows of them, and a home without motion
+sensors is told that a door opened. A dot stands for movement inside (not a robot at work, nor in a room that moved
+on three or more of the days the house stood empty, and on at least half of them: a pet's room is said once, under what
+was checked), for a leak or an alarm that came and went, and for the time Home Assistant itself was not running, when
+that began within the days that are read: "offline for more than 2 days". Touch one to see it large, and touch the large one to open its recording. A door left unlocked or a danger still
+comes first. Back home, **While you were out** stays for an hour, longer after a longer trip (about seven hours after a
+week away), or until you close it. A trip longer than the history (ten days, or what your recorder keeps) is told from
+where the history begins: "Away · more than 10 days".
 
 It takes this from your cameras and doorbells that can tell a person: event entities (Nest, Ring and others) or person sensors
 (UniFi Protect, Frigate, Reolink and others). Pictures and captions come with
@@ -129,7 +147,7 @@ None are needed. The first nine are in the card's editor.
 | `low_battery` | Mention a battery at or under this percent. Without it: 15 |
 | `learn_moves` | `false` stops it from suggesting what you start by hand every evening |
 | `store` | Two text helpers, 255 characters long, that keep what you taught it for every device |
-| `night` | The hours when an open door is always worth a word: `[0, 6]` |
+| `night` | The hours when an open door is worth a word by itself: `[0, 6]` |
 | `locks`, `covers` | For a sensor that only sees a door: the lock or cover that moves it |
 | `motion` | More motion sensors for an area, by its name or id |
 | `protect` | While an entity is on, nothing in these areas (names or ids) is switched: a sleeping baby |
@@ -171,19 +189,37 @@ moves:
 ## Good to know
 
 - **It says only what it can know.** A door, lock or alarm that hasn't answered for two minutes is not called closed,
-  locked or quiet. Then it is "All seems well." instead of "All is well."
+  locked or quiet. Then it is "All seems well." instead of "All is well." The same while Home Assistant is still
+  starting, when everything it watches falls silent at once, and until your home's history has been read.
+- **Without a connection** the screen stays as it stood, in faded ink: "Not connected · last heard 10:50 PM". When
+  the connection is back, or the phone wakes, it reads your home again before it says anything new.
+- **What a silent thing last said still counts** when it is watched for safety. Smoke or water whose sensor then went
+  silent stays on red, with its button, until the sensor answers clear or you tap **It's handled** (and for as long as
+  the ten days that are read still hold what it last said). A door or lock is
+  said as what it was: "The front door was unlocked when it stopped answering at 11:31 PM." A light, TV, speaker or
+  robot that stops answering just leaves the sentence: it was most likely switched off.
 - **It is no alarm system.** It speaks only while it is on a screen. Keep your smoke and leak notifications.
 - **What counts as unusual:** something that was so at this hour on at most one of the last ten days, or that is on for
   much longer than it usually is. That needs seven days of history. Until then it goes by the plain rules: nobody
   home, the night for doors and locks, a danger.
+- **Open every night:** a window or door that only a sensor sees, open at this hour on at least seven of the last ten
+  nights, is said quietly under "All is well.": "The bedroom window is open, as usual at this hour." The same in an
+  empty house, when it was left open and stood open on the earlier days nobody was home. A lock, a garage door or a
+  gate is always said.
 - **What it takes for a door:** a cover or sensor whose type ("Show as" in its settings) is a door, window, gate or
-  garage door. A person without a phone or tracker isn't counted. A wet rain or plant sensor is no leak: put one it
+  garage door. A door sensor named after an appliance or a piece of furniture (the fridge, the dishwasher, a
+  cabinet, the mailbox) is no door of the house: it is only said when it is open much longer than it usually is.
+  A person without a phone or tracker isn't counted. A wet rain or plant sensor is no leak: put one it
   takes for a leak under `exclude`.
 - **What it switches:** only what a button names, only after a tap, and doors and locks only to close and lock them.
   It can also start a script or scene that you start by hand every evening, after you tap twice.
+- **While it works** the button says so: "Locking…", "Turning off…". All of a fix goes out at once, and what happened
+  is read from your home, not from the call: "Back door did not lock.", "The thermostat stayed at 70°." A thing that
+  never answers gives the button back after 12 to 45 seconds.
 - **How far along:** a robot needs a percent sensor on its own device; heating counts from where it began to warm.
 - **Screens:** phones, foldables (closed, open and sideways), tablets. On a wide one the button stands beside the sentence.
-- **The history** is what your recorder keeps. Entities left out of the recorder have no habits.
+- **The history** is what your recorder keeps. Entities left out of the recorder have no habits. A history that
+  could not be read is asked again by itself, and **Read it again** under what was checked asks at once.
 - The card speaks English.
 - Without HACS: copy `dist/ha-simple-status.js` to `/config/www/` and add `/local/ha-simple-status.js` as a JavaScript
   module resource.
@@ -195,7 +231,7 @@ is kept in that browser, or in two text helpers of your own if you name them und
 
 ## Development
 
-`npm ci`, then `npm test` for what it says, `npm run demo` for the card on a made-up home at eight moments, and
+`npm ci`, then `npm test` for what it says, `npm run demo` for the card on a made-up home at thirteen moments, and
 `npm run build && pytest test_browser` for the browser tests (`pip install pytest playwright pillow`, then
 `playwright install chromium webkit`). Commit `dist` with your change.
 

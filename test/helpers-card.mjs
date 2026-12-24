@@ -28,6 +28,8 @@ export function advance(ms) {
   clock.now += (end - clock.perf) / 1000; clock.perf = end;
   frame();
 }
+/** The screen sleeps for ms (a phone in a pocket): the clocks move on, no timer runs meanwhile, and what fell due fires once on waking. */
+export function sleep(ms) { clock.now += ms / 1000; clock.perf += ms; for (const t of timers.values()) if (t.at < clock.perf) t.at = clock.perf; }
 /** Let the promises settle (history read, service calls), then draw. */
 export async function flush() { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); frame(); }
 
@@ -82,7 +84,7 @@ export const slot = (el) => el.shadowRoot.parts[".slot"]?.innerHTML || "";
 export const buttons = (el) => [...slot(el).matchAll(/data-act="do"[^>]*>(.*?)<\/button>/g)].map((m) => m[1].replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)));
 export const button = (el) => buttons(el)[0] || null;
 /** The line over the buttons. */
-export const caption = (el) => (slot(el).match(/<div class="cap">(.*?)<\/div>/) || [])[1]?.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ") || "";
+export const caption = (el) => (slot(el).match(/<div class="cap(?: names)?">(.*?)<\/div>/) || [])[1]?.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ") || "";
 export const marks = (el) => el.shadowRoot.parts[".marks"]?.innerHTML || "";
 /** A tap on the button with these words. */
 export function press(el, label) { const i = buttons(el).indexOf(label); if (i < 0) throw new Error(`no button ${label}: ${buttons(el)}`); tap(el, "do", String(i)); }

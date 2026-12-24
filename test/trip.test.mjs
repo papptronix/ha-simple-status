@@ -190,15 +190,15 @@ test("on a longer trip a time says its day too", () => {
   assert.equal(label({ ...e, t: ago(2) + 0.37 }, true, "America/Chicago", { ...o, now: NOW + 0.81 })[0], "9:30");
 });
 
-/** A recorder that answers from rows, for a home that was off from `down` to `up` (hours ago). */
-function recorder({ down, up, every = 300, more = {} }) {
+/** A recorder that answers from rows, for a home that was off from `down` to `up` (hours ago), and restarted at each of `again`. */
+function recorder({ down, up, every = 300, more = {}, again = [] }) {
   const iso = (t) => new Date(t * 1000).toISOString(), H = 3600;
   const things = { "lock.a": "locked", "lock.b": "locked", "binary_sensor.door": "off", "light.x": "off", "binary_sensor.kit": "off", "person.a": "not_home", "sensor.power": "4" };
   const attrs = { "binary_sensor.door": { device_class: "door" }, "binary_sensor.kit": { device_class: "motion" }, "sensor.power": { unit_of_measurement: "W" } };
   const states = Object.fromEntries(Object.entries(things).map(([e, s]) => [e, { entity_id: e, state: s, attributes: { friendly_name: e, ...attrs[e] }, last_changed: iso(ago(up ?? 100)), last_updated: iso(NOW - 5) }]));
-  const rows = Object.fromEntries(Object.entries(things).map(([e, s]) => [e, [{ s, lu: ago(200) }, ...(up ? [{ s: "unavailable", lu: ago(up) - 20 }, { s, lu: ago(up) }] : [])]]));
-  rows["person.a"] = [{ s: "home", lu: ago(200) }, { s: "not_home", lu: ago(90) }, ...(up ? [{ s: "not_home", lu: ago(up) }] : [])];
-  rows["sensor.power"] = []; for (let t = ago(120); t < NOW; t += every) if (!up || t < ago(down) || t > ago(up)) rows["sensor.power"].push({ s: "4", lu: t });
+  const rows = Object.fromEntries(Object.entries(things).map(([e, s]) => [e, [{ s, lu: ago(200) }, ...[...(up ? [up] : []), ...again].flatMap((h) => [{ s: "unavailable", lu: ago(h) - 20 }, { s, lu: ago(h) }])]]));
+  rows["person.a"] = [{ s: "home", lu: ago(200) }, { s: "not_home", lu: ago(190) }, ...[...(up ? [up] : []), ...again].map((h) => ({ s: "not_home", lu: ago(h) }))];
+  rows["sensor.power"] = []; for (let t = ago(239); t < NOW; t += every) if (!up || t < ago(down) || t > ago(up)) rows["sensor.power"].push({ s: "4", lu: t });
   if (up) { rows["sensor.power"].push({ s: "5", lu: ago(up) - 40 }, { s: "6", lu: ago(up) - 10 }); rows["sensor.power"].sort((a, b) => a.lu - b.lu); } // it speaks before the rest
   Object.assign(rows, more);
   const asked = [];
@@ -221,7 +221,40 @@ test("the hours Home Assistant was not running are told, a restart is not", asyn
   assert.ok(l.length === 1 && Math.abs(l[0].to - ago(20)) < 60);
   assert.equal((await away(recorder({}))).said, "All quiet.");
   assert.equal((await away(recorder({ down: 23, up: 20, every: 7200 }))).said, "All quiet.", "a home that rarely speaks tells nothing by its silence");
-  assert.equal((await away(recorder({ down: 60, up: 20 }))).world.gaps.length, 0, "longer than was looked back: not claimed");
+});
+test("an outage that began within the days that are read is told at any length: past a day as “more than”, for it is looked for at a few distances only", async () => {
+  const day = await away(recorder({ down: 44.5, up: 20 }));
+  assert.equal(day.said, "The house was offline for 1 day.", "half an hour past the day: its beginning is still found");
+  assert.ok(Math.abs(day.world.gaps[0].from - ago(44.5)) <= 300 && !day.world.gaps[0].more);
+  for (const [down, said] of [[45.5, "more than 1 day"], [60, "more than 1 day"], [92, "more than 2 days"], [150, "more than 4 days"]]) {
+    const r = recorder({ down, up: 20 }), m = await away(r);
+    assert.equal(m.said, `The house was offline for ${said}.`, `${down - 20} h`);
+    assert.deepEqual([m.world.gaps[0].more, Math.abs(m.world.gaps[0].to - ago(20)) < 60], [true, true]);
+    assert.ok(r.asked.filter((q) => q.entity_ids.includes("sensor.power")).length <= 7, "a handful of small questions, however long it was");
+  }
+  // With other things that happened it is one of them: "offline for more than".
+  const e = (await away(recorder({ down: 92, up: 20, more: { "binary_sensor.kit": [{ s: "off", lu: ago(200) }, { s: "on", lu: ago(10) }, { s: "off", lu: ago(9.9) }] } }))).said;
+  assert.equal(e, "Motion inside, offline for more than 2 days.");
+  // An outage that ended before they left is not known of (starts are looked for in the trip only): an hour that was
+  // silent then does not make the one after it longer. Here: off for 20 h, on for 14 h in which they left, off for 26 h.
+  const power = []; for (let t = ago(239); t < NOW; t += 300) if ((t < ago(80) || t > ago(60)) && (t < ago(46) || t > ago(20))) power.push({ s: "4", lu: t });
+  const two = await away(recorder({ down: 46, up: 20, more: { "sensor.power": power, "person.a": [{ s: "home", lu: ago(200) }, { s: "not_home", lu: ago(50) }, { s: "not_home", lu: ago(20) }] } }));
+  assert.equal(two.said, "The house was offline for more than 1 day.");
+  assert.ok(Math.abs(two.world.gaps[0].from - ago(44)) < 60, "a day is known, and the hour before it; no more");
+  // A home that rarely speaks tells nothing by a long silence either, and nothing is claimed of the time before the ten days that are read.
+  assert.equal((await away(recorder({ down: 92, up: 20, every: 7200 }))).said, "All quiet.");
+  assert.equal((await away(recorder({ down: 239, up: 20 }))).said, "All quiet.");
+});
+test("an early outage is told however often Home Assistant restarted after it, and a restart costs one small question", async () => {
+  const later = [18, 16, 14, 12, 10, 8, 6, 4];
+  for (const n of [5, 6, 8]) assert.match((await away(recorder({ down: 23, up: 20, again: later.slice(0, n) }))).said, /^The house was offline for 3 h( 5 min)?\.$/, `${n} restarts after it`);
+  const r = recorder({ again: later }), m = await away(r), power = r.asked.filter((q) => q.entity_ids.includes("sensor.power"));
+  assert.equal(m.said, "All quiet.");
+  assert.equal(power.length, 8);
+  assert.ok(power.every((q) => Date.parse(q.end_time) - Date.parse(q.start_time) <= 30 * 60 * 1000), "half an hour before each, not two");
+  // A long outage, then one that restarted twice in five minutes: the second start is no outage of its own.
+  const twice = await away(recorder({ down: 92, up: 20, again: [19.95, 10] }));
+  assert.equal(twice.said, "The house was offline for more than 2 days.");
 });
 test("on a trip of days the movement of the first ones is read too, and an ordinary day reads no more than before", async () => {
   const kit = [{ s: "off", lu: ago(200) }, { s: "on", lu: ago(80) }, { s: "off", lu: ago(79.9) }];
@@ -238,6 +271,6 @@ test("on a trip of days the movement of the first ones is read too, and an ordin
 test("the demo's week away: everything the line can hold", async () => {
   const m = await at("I", { options: { timeline: "sensor.camera_timeline" } }); await lookBack(m.hass, m.world, m.now);
   const tr = trip(m.world, m.now), l = happened(m.world, tr);
-  assert.deepEqual(l.map((e) => e.kind), ["package", "danger", "offline", "seen", "motion"]);
-  assert.equal(told(l), "Water at the kitchen sink, motion inside, 3 more.");
+  assert.deepEqual(l.map((e) => e.kind), ["package", "danger", "offline", "entry", "seen", "motion"]);
+  assert.equal(told(l), "Water at the kitchen sink, someone came in, 4 more.");
 });

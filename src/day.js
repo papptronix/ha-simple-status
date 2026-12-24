@@ -1,6 +1,13 @@
 // What the day line draws: when somebody was home, and where the names of what comes next fit.
+import { midnight, wall } from "./clock.js";
 
-/** [from, to) in stretches of somebody home or nobody home: [{ from, to, out }]. Who cannot be told of is not "out". */
+/** Where the line begins: the last 6 AM at or before now. It runs for 24 hours from there. */
+export const dayStart = (now, tz) => { const day = midnight(now, tz), six = wall(day, 6 * 3600, tz); return six <= now ? six : wall(midnight(day - 7200, tz), 6 * 3600, tz); };
+
+/**
+ * [from, to) in stretches of somebody home or nobody home: [{ from, to, out }]. Who cannot be told of is not "out",
+ * unless it was a silence in the middle of being out (see World.through): that does not end an absence.
+ */
 export function homeBand(w, from, to) {
   const people = w.units.filter((u) => u.kind === "person");
   if (!(to > from)) return [];
@@ -9,7 +16,7 @@ export function homeBand(w, from, to) {
   for (const l of lines) for (const [t] of l) if (t > from && t < to) at.add(t);
   const out = [];
   for (const t of [...at].sort((a, b) => a - b)) {
-    const empty = people.every((u) => w.active(u, t).on === false), last = out[out.length - 1];
+    const empty = people.every((u) => w.through(u, t) === false), last = out[out.length - 1];
     if (last && last.out === empty) continue;
     if (last) last.to = t;
     out.push({ from: t, to, out: empty });

@@ -1,6 +1,6 @@
 // What a touched word offers: one thing's own line and the one or two buttons that go with it. The card has one place
 // for buttons; this is what stands there while a word is touched.
-import { clock, hourOf, since } from "./clock.js";
+import { clock, hourOf, silentFor, since } from "./clock.js";
 import { band } from "./facts.js";
 import { known } from "./world.js";
 
@@ -12,20 +12,31 @@ const bare = (n) => { const s = String(n).replace(/^the /, ""); return s.slice(0
 const call = (how, f, entity) => ({ how, key: f.u.key, entity, ask: how === "lock" || how === "close", name: f.u.label || f.u.name });
 const key = (how, f, entity, more) => { const c = call(how, f, entity); return { label: DO[how], calls: [c], ask: c.ask, ...more }; };
 
-/** The thermostat's target as something to step, or null when it cannot be set. */
-export function stepper(hass, entity) {
-  const s = hass.states?.[entity], a = s?.attributes || {};
-  if (!s || !known(s.state) || s.state === "off" || !(+a.supported_features & 1) || typeof a.temperature !== "number") return null;
-  const step = a.target_temp_step > 0 ? a.target_temp_step : hass.config?.unit_system?.temperature === "°C" ? 0.5 : 1;
-  return { entity, value: a.temperature, step, min: a.min_temp ?? -Infinity, max: a.max_temp ?? Infinity };
+/**
+ * The thermostat's target as something to step, or null when it cannot be set. In Auto (heat/cool) it has two and no
+ * single one: the one it is working on is stepped (the low one while heating, the high one while cooling, the nearer
+ * one while idle), or the side to `keep`, and never past the other. -> { entity, value, step, min, max, side, low, high }
+ */
+export function stepper(hass, entity, keep) {
+  const s = hass.states?.[entity], a = s?.attributes || {}, can = +a.supported_features || 0;
+  if (!s || !known(s.state) || s.state === "off") return null;
+  const step = a.target_temp_step > 0 ? a.target_temp_step : hass.config?.unit_system?.temperature === "°C" ? 0.5 : 1, min = a.min_temp ?? -Infinity, max = a.max_temp ?? Infinity;
+  if (can & 1 && typeof a.temperature === "number") return { entity, value: a.temperature, step, min, max };
+  const low = a.target_temp_low, high = a.target_temp_high, now = a.current_temperature;
+  if (!(can & 2) || typeof low !== "number" || typeof high !== "number") return null;
+  const on = keep === "low" || keep === "high" ? keep : a.hvac_action === "cooling" ? "high" : /heating$/.test(a.hvac_action) || typeof now !== "number" || now - low <= high - now ? "low" : "high";
+  return on === "low" ? { entity, value: low, step, min, max: Math.min(max, high), side: on, low, high } : { entity, value: high, step, min: Math.max(min, low), max, side: on, low, high };
 }
+/** Which of the two targets the minus and plus move, for the line over them: "heat to 68°". "": the thermostat has one. */
+export const side = (step, value = step?.value) => (step?.side ? `${step.side === "low" ? "heat" : "cool"} to ${value}°` : "");
 
 /**
- * -> { title, text, open: the entity whose own dialog the title opens, keys: [{ label, calls, ask, quiet, act }], step, picture }
- * or null when there is nothing (any more) to touch by that name.
+ * -> { title, text, open: the entity whose own dialog the title opens, keys: [{ label, calls, ask, quiet, act }], step, picture,
+ * words: the text as parts, where names in it can be touched themselves ({ t, k }) }
+ * or null when there is nothing (any more) to touch by that name. keep: the side of a thermostat in Auto to stay on.
  */
-export function touch(w, said, k, T, hass) {
-  const h12 = w.opts.h24 !== true, o = { h12 }, night = isNight(T, w.tz);
+export function touch(w, said, k, T, hass, keep) {
+  const h12 = w.opts.h24 !== true, o = { h12 }, night = isNight(T, w.tz), own = (e) => (/^[a-z_]+\.[a-z0-9_]+$/.test(e) ? e : null);
   const from = (f) => (f.atLeast ? "" : ` since ${since(f.since, T, w.tz, { h12, ampm: false })}`);
   if (k === "package") {
     const p = said.package;
@@ -36,10 +47,10 @@ export function touch(w, said, k, T, hass) {
     const text = a.alarm ? (a.until ? `silenced until ${clock(a.until, w.tz, o)}` : "marked as handled") : a.how === "hush" ? (a.until ? `left as it is until ${clock(a.until, w.tz, o)}` : "left as it is until it ends") : "normal here at this hour";
     return { title: bare(a.name), text, open: k, keys: [{ label: a.alarm ? "Show the alarm again" : "Flag it again", act: "flag", quiet: true }] };
   }
-  if (k === "lit") { // the lights that are on as usual, room by room
-    const l = said.lit || [], free = l.filter((u) => !(u.area && said.guarded?.has(u.area))), name = (u) => (u.place || u.label || u.name).replace(/^the /, ""), some = l.slice(0, 4).map(name);
+  if (k === "lit") { // the lights that are on as usual, room by room: each name is that room's own word (see below)
+    const l = said.lit || [], free = l.filter((u) => !(u.area && said.guarded?.has(u.area))), name = (u) => (u.place || u.label || u.name).replace(/^the /, ""), some = l.slice(0, 4), more = l.length > 4 ? ` and ${l.length - 4} more` : "";
     if (!l.length) return null;
-    return { title: "Lights", text: `${some.join(", ")}${l.length > 4 ? ` and ${l.length - 4} more` : ""}`, keys: free.length ? [{ label: free.length > 1 ? "Turn all off" : "Turn off", calls: free.map((u) => ({ how: "off", key: u.key, entity: u.key, ask: false, name: u.label || u.name })), ask: free.length > 1, quiet: true }] : [] };
+    return { title: "Lights", text: `${some.map(name).join(", ")}${more}`, words: [...some.flatMap((u, i) => [...(i ? [", "] : []), { t: name(u), k: u.key }]), ...(more ? [more] : [])], keys: free.length ? [{ label: free.length > 1 ? "Turn all off" : "Turn off", calls: free.map((u) => ({ how: "off", key: u.key, entity: u.key, ask: false, name: u.label || u.name })), ask: free.length > 1, quiet: true }] : [] };
   }
   if (k.startsWith("group:")) { // several of one kind: "music is playing in 3 rooms"
     const g = k.slice(6), fs = said.facts.filter((f) => f.group === g && f.tier === "going"), fix = fs.filter((f) => f.fix);
@@ -47,13 +58,28 @@ export function touch(w, said, k, T, hass) {
     const how = fix[0]?.fix[0], same = fix.filter((f) => f.fix[0] === how);
     return { title: g === "speaker" ? "Music" : g === "tv" ? "TVs" : bare(g), text: fs.map((f) => f.u.place.replace(/^the /, "") || f.u.name).join(", "), keys: same.length ? [{ label: `${DO[how]}${how === "dock" ? "" : " all"}`, calls: same.map((f) => call(how, f, f.fix[1])), ask: how === "lock" || how === "close" }] : [] };
   }
-  const f = said.facts.find((x) => x.u.key === k && x.tier !== "small"), u = w.byKey.get(k);
+  let f = said.facts.find((x) => x.u.key === k && x.tier !== "small");
+  const u = w.byKey.get(k);
   if (u?.kind === "climate") {
-    const r = w.climateAt(u, T), guarded = u.area && said.guarded?.has(u.area), step = guarded ? null : stepper(hass, k);
-    return { title: bare(u.name), text: known(r?.current) ? `${Math.round(r.current * 10) / 10}° now` : "", open: k, step, keys: [] };
+    const r = w.climateAt(u, T), guarded = u.area && said.guarded?.has(u.area), step = guarded ? null : stepper(hass, k, keep);
+    return { title: bare(u.name), text: known(r?.current) && Number.isFinite(+r.current) ? `${w.deg(r.current)}° now` : "", open: k, step, keys: [] };
   }
-  if (!f) return null;
-  const out = { title: f.group === "tv" && f.u.place ? "TV" : bare(f.u.label || f.u.name), text: `${f.u.place && f.group === "tv" ? `${f.u.place.replace(/^the /, "")}, ` : ""}${f.how || IS[f.group] || "on"}${from(f)}`, open: /^[a-z_]+\.[a-z0-9_]+$/.test(k) ? k : null, keys: [] };
+  // One room's lights that are on as usual: the same line as lights left on, its own "Turn off" in one tap, and
+  // nothing to teach. In a guarded room the line, and no button.
+  const lit = !f && (said.lit || []).find((x) => x.key === k), on = lit ? w.active(lit, T) : null;
+  if (on?.on) { const guarded = !!(lit.area && said.guarded?.has(lit.area)); f = { u: lit, tier: "going", group: "lit", since: on.since, atLeast: on.atLeast, fix: guarded ? null : ["off", lit.key], guarded }; }
+  if (!f) {
+    // What does not answer (a door, a lock, a leak or smoke sensor): since when, and no more. Nothing is offered:
+    // the house can do nothing about it; its own page is where its battery, its device and its settings are.
+    const b = (said.look?.blind || []).find((i) => i.u.key === k);
+    if (b) return { title: `${bare(b.u.label || b.u.name)}${b.u.kind === "bad" ? " sensor" : ""}`, text: `not answering ${silentFor(b.a.since, T, w.tz, o)}`, open: own(k), keys: [] };
+    // What can wait: a low battery, a camera that is offline.
+    const i = (said.upkeep || []).find((x) => x.entity === k);
+    return i ? { title: i.name, text: `${i.what}${i.since ? ` since ${since(i.since, T, w.tz, o)}` : ""}`, open: own(k), keys: [] } : null;
+  }
+  // (A door or lock that fell silent: when, and what it said last. Nothing is known of it since.)
+  const is = f.held !== undefined ? `not answering ${silentFor(f.held, T, w.tz, o)}; ${f.how || IS[f.group]} then` : `${f.how || IS[f.group] || "on"}${from(f)}`;
+  const out = { title: f.group === "tv" && f.u.place ? "TV" : bare(f.u.label || f.u.name), text: `${f.u.place && f.group === "tv" ? `${f.u.place.replace(/^the /, "")}, ` : ""}${is}`, open: own(k), keys: [] };
   const s = hass.states?.[k], feat = +s?.attributes?.supported_features || 0;
   if (f.guarded) out.text += "; not switched from here just now";
   else if (f.group === "tv") {
@@ -63,14 +89,17 @@ export function touch(w, said, k, T, hass) {
   } else if (f.group === "cleaning") {
     if (feat & 4) out.keys.push(key("pause", f, k));
     if (feat & 16) out.keys.push(key("dock", f, k, { quiet: out.keys.length > 0 }));
-  } else if (f.fix) out.keys.push(key(f.fix[0], f, f.fix[1]));
+  } else if (f.fix) out.keys.push(key(f.fix[0], f, f.fix[1], lit ? { quiet: true } : undefined)); // (as usual: nothing is wrong, the button is a quiet one)
   if (f.tier === "loose") {
-    if (!f.fix && !f.guarded) out.text += "; the house cannot do this one";
+    if (!f.fix && !f.guarded && f.held === undefined) out.text += "; the house cannot do this one";
     out.keys.push({ label: night ? "Fine tonight" : "Fine today", act: "fine", quiet: true, always: f.why === "away" ? "" : `Always fine ${BAND[band(hourOf(T, w.tz))]}` });
   }
   return out;
 }
 
+const DOING = { lock: "Locking", close: "Closing", off: "Turning off", pause: "Pausing", play: "Starting", stop: "Stopping", dock: "Sending home", shut: "Shutting off" };
+/** What a button says while the home does it: one fixed word for what it does, "Putting it right…" for a fix of several kinds. */
+export const doing = (calls) => `${calls.every((c) => c.how === calls[0].how) ? DOING[calls[0].how] : "Putting it right"}…`;
 const PAST = { lock: "locked", close: "closed", off: "off", pause: "paused", play: "playing", stop: "stopped", dock: "heading back", shut: "shut off" };
 const NOT = { lock: "did not lock", close: "did not close", off: "did not turn off", pause: "did not pause", play: "did not start", stop: "did not stop", dock: "did not turn back", shut: "is still open" };
 /** How long a thing may take before it is said not to have worked (seconds). */

@@ -13,7 +13,7 @@ def calls(pg):
 
 
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
-@pytest.mark.parametrize("moment, words", [("A", "All is well"), ("B", "unlocked"), ("C", "A package came"), ("D", "Water"), ("E", "2 visits, a package"), ("F", "All quiet"), ("G", "2 visits, a package"), ("H", "unlocked")])
+@pytest.mark.parametrize("moment, words", [("A", "All is well"), ("B", "unlocked"), ("C", "A package came"), ("D", "Water"), ("E", "2 visits, a package"), ("F", "All quiet"), ("G", "2 visits, a package"), ("H", "unlocked"), ("J", "stopped answering"), ("K", "All is well"), ("L", "a package"), ("M", "All is well")])
 def test_each_moment_is_one_sentence_and_nothing_sticks_out(page, engine, moment, words):
     pg = page(moment, engine=engine)
     assert words.lower() in said(pg).lower()
@@ -25,7 +25,7 @@ SCREENS = {"phone": (390, 844), "folded": (466, 678), "unfolded": (669, 951), "u
 
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
 @pytest.mark.parametrize("screen", SCREENS)
-@pytest.mark.parametrize("moment", "ABCDEFGH")
+@pytest.mark.parametrize("moment", "ABCDEFGHIJKLM")
 def test_nothing_is_cut_off_or_overlaps_on_any_screen(page, engine, screen, moment):
     w, h = SCREENS[screen]
     pg = page(moment, engine=engine, width=w, height=h)
@@ -74,6 +74,28 @@ def test_locking_up_asks_once_more_and_then_says_what_happened(page):
     assert "All is well" in said(pg)
 
 
+SLOW_LOCK = """() => { const h = hassNow(), was = h.callService; h.callService = async (d, s, data) => { if (d === 'lock') await new Promise((r) => setTimeout(r, 1500)); return was(d, s, data); }; }"""
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_the_button_says_what_it_is_doing_and_the_lights_are_off_while_the_lock_still_turns(page, engine):
+    pg = page("B", engine=engine)
+    pg.evaluate(SLOW_LOCK)
+    go, slot = pg.locator("simple-status-card button.go"), pg.locator("simple-status-card .slot")
+    go.click()
+    pg.wait_for_timeout(700)
+    go.click()
+    pg.wait_for_timeout(100)
+    assert go.inner_text() == "Putting it right…" and go.is_disabled(), "at once, before the house has answered"
+    pg.wait_for_timeout(600)
+    assert [c[:2] for c in calls(pg)] == [["light", "turn_off"]], "the lock has not answered yet"
+    assert go.inner_text() == "Locking…" and go.is_disabled() and "garage" not in said(pg) and "back door" in said(pg)
+    assert "Sent to the house" not in slot.inner_text() and pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    pg.wait_for_timeout(1500)
+    assert "Back door locked and garage lights off, 10:50." in slot.inner_text() and "All is well" in said(pg)
+    assert not any(b.is_disabled() for b in pg.locator("simple-status-card button.go").all())
+
+
 def test_a_double_tap_counts_once(page):
     pg = page("B")
     pg.locator("simple-status-card button.go").dblclick()
@@ -95,6 +117,43 @@ def test_a_touched_word_turns_the_button_into_its_control(page, engine):
     assert pg.locator("simple-status-card .slot").inner_text() == ""
 
 
+AUTO = """() => { const h = hassNow(), c = h.states['climate.home']; setHass({ ...h, states: { ...h.states, 'climate.home': { ...c, state: 'heat_cool', attributes: { ...c.attributes, supported_features: 386, temperature: null, target_temp_low: 70, target_temp_high: 76 } } } }); }"""
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_a_thermostat_in_auto_gets_the_same_minus_and_plus_and_the_line_says_which_side(page, engine):
+    pg = page("A", engine=engine)
+    pg.evaluate(AUTO)
+    pg.wait_for_timeout(600)
+    word, slot = pg.locator("simple-status-card p.body [data-k='climate.home']"), pg.locator("simple-status-card .slot")
+    assert word.inner_text() == "warming to 70°"
+    word.click()
+    pg.wait_for_timeout(600)
+    assert "68° now, heat to 70°" in slot.inner_text()
+    pg.locator("simple-status-card [data-act=more]").click()
+    pg.locator("simple-status-card [data-act=more]").click()
+    pg.wait_for_timeout(200)
+    assert "heat to 72°" in slot.inner_text() and pg.locator("simple-status-card .go.t").inner_text() == "72°"
+    pg.wait_for_timeout(1300)
+    assert calls(pg) == [["climate", "set_temperature", {"entity_id": "climate.home", "target_temp_low": 72, "target_temp_high": 76}]]
+    assert word.inner_text() == "warming to 72°" and pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_a_thermostat_that_takes_the_number_and_stays_where_it_was_is_said(page):
+    pg = page("A")
+    pg.evaluate("() => { const h = hassNow(); h.callService = async (d, s, data) => { h.calls.push([d, s, data]); }; }")  # accepted, and nothing changes
+    pg.locator("simple-status-card [data-k='climate.home']").click()
+    pg.wait_for_timeout(600)
+    pg.locator("simple-status-card [data-act=more]").click()
+    pg.locator("simple-status-card [data-act=more]").click()
+    number, slot = pg.locator("simple-status-card .go.t"), pg.locator("simple-status-card .slot")
+    pg.wait_for_timeout(6000)
+    assert number.inner_text() == "72°" and "stayed" not in slot.inner_text(), "on its way, for all the card knows"
+    pg.wait_for_timeout(6500)  # twelve seconds after the last tap
+    assert number.inner_text() == "70°" and "The thermostat stayed at 70°." in slot.inner_text()
+    assert len(calls(pg)) == 1
+
+
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
 def test_the_line_is_dragged_to_what_comes_and_back(page, engine):
     pg = page("A", engine=engine)
@@ -114,6 +173,121 @@ def test_the_line_is_dragged_to_what_comes_and_back(page, engine):
 
 def shown(pg):
     return pg.locator("simple-status-card .shot span").inner_text()
+
+
+def drag_to(pg, hour):
+    """A finger on the day line, dragged to this hour of the day and lifted there."""
+    box = pg.locator("simple-status-card .line").bounding_box()
+    x = lambda h: box["x"] + box["width"] * (h - 6) / 24
+    y = box["y"] + 36
+    pg.mouse.move(x(hour - 1.5), y)
+    pg.mouse.down()
+    pg.mouse.move(x(hour), y, steps=5)
+    pg.mouse.up()
+    pg.wait_for_timeout(600)
+
+
+def top(pg):
+    return pg.locator("simple-status-card .when").inner_text().upper()
+
+
+ASKED = """() => { const h = hassNow(), was = h.callWS; window.asked = []; setHass({ ...h, callWS: (m) => { window.asked.push(m.type); return was(m); } }); }"""
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("screen", ["phone", "folded", "small"])
+def test_at_home_the_line_keeps_who_came_by_and_the_finger_is_drawn_to_a_dot_for_its_picture(page, engine, screen):
+    w, h = SCREENS[screen]
+    pg = page("M", engine=engine, width=w, height=h)
+    card = "simple-status-card "
+    assert said(pg) == "All is well." and pg.locator(card + "button.go").count() == 0
+    # (On the narrowest screen the newest, standing clear of the knob, is one dot with the neighbour's: both are still found.)
+    assert pg.locator(card + ".dot.came").count() == (3 if screen == "small" else 4), "the courier and the gardener while they were out, the neighbour and someone at the side gate since"
+    assert pg.locator(card + ".ev").count() == 0 and pg.locator(card + "img").count() == 0, "dots at rest: no picture on the line"
+    newest, knob = pg.evaluate("""() => { const r = card.shadowRoot; return [Math.max(...[...r.querySelectorAll('.dot.came')].map((d) => d.getBoundingClientRect().right)), r.querySelector('.knob').getBoundingClientRect().left]; }""")
+    assert newest <= knob - 2, "the newest dot stands clear of the knob and its ring: it can be seen, and touched"
+    pg.evaluate(ASKED)
+    drag_to(pg, 18.45)  # 6:27 PM: the neighbour rang at 6:34, and the finger is drawn there
+    assert "EARLIER · 6:34 PM" in top(pg) and said(pg) == "All is well.", "the sentence counts no visits"
+    assert shown(pg) == "Neighbour with a watering can"
+    assert pg.locator(card + ".shot img").get_attribute("src") == "/demo/neighbour.svg?authSig=demo"
+    assert pg.evaluate("asked") == ["auth/sign_path"], "the one picture that is looked at"
+    boxes = pg.evaluate("""() => { const r = card.shadowRoot, b = (s) => { const x = r.querySelector(s).getBoundingClientRect(); return [x.left, x.top, x.right, x.bottom]; };
+      return { card: b('ha-card'), slot: b('.slot'), shot: b('.shot'), words: b('.shot span'), back: b('[data-act=now]'), line: b('.line'), wide: document.documentElement.scrollWidth <= innerWidth }; }""")
+    assert boxes["wide"] and boxes["slot"][3] <= boxes["line"][1] + 1 and boxes["back"][3] <= boxes["line"][1] + 1 and boxes["line"][3] <= boxes["card"][3]
+    assert boxes["shot"][3] - boxes["shot"][1] >= 100 and boxes["words"][3] <= boxes["shot"][3] + 1 and boxes["shot"][0] >= boxes["card"][0] and boxes["shot"][2] <= boxes["card"][2]
+    assert calls(pg) == []
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_on_a_wide_card_a_held_visit_moves_nothing_but_its_picture(page, engine):
+    pg = page("M", engine=engine, width=951, height=669)
+    pg.add_style_tag(content=".wrap{max-width:none!important}")  # (the demo's page keeps the card narrow)
+    pg.wait_for_timeout(600)
+    box = """(s) => { const r = card.shadowRoot.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }"""
+    drag_to(pg, 16.5)  # a past moment with nothing to look at
+    assert pg.locator("simple-status-card .shot").count() == 0
+    h1, who = pg.evaluate(box, "h1"), pg.evaluate(box, ".when em")
+    assert h1[2] - h1[0] > 500 and who[2] > 900, "two columns: the sentence on the left, who is home in the corner"
+    drag_to(pg, 18.45)  # the neighbour
+    assert shown(pg) == "Neighbour with a watering can"
+    h1_, who_, shot = pg.evaluate(box, "h1"), pg.evaluate(box, ".when em"), pg.evaluate(box, ".shot")
+    assert [h1_[0], h1_[2]] == [h1[0], h1[2]] and [who_[1], who_[2]] == [who[1], who[2]], "the sentence keeps its width and who is home its corner"
+    assert who_[3] <= shot[1], "and the picture stands under it"
+    assert shot[3] - shot[1] >= 200 and pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and calls(pg) == []
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_a_visit_that_is_held_stays_to_be_looked_at_and_then_the_card_is_back_at_now(page, engine):
+    pg = page("M", engine=engine)
+    card = "simple-status-card "
+    drag_to(pg, 16)
+    assert "EARLIER · 4:00 PM" in top(pg) and pg.locator(card + ".shot").count() == 0
+    pg.wait_for_timeout(2400)
+    assert "EARLIER" not in top(pg), "an ordinary past moment lets go after two and a half seconds, as before"
+    drag_to(pg, 18.6)
+    assert shown(pg) == "Neighbour with a watering can"
+    pg.wait_for_timeout(3000)
+    assert "EARLIER · 6:34 PM" in top(pg), "longer: there is a picture to look at"
+    pg.wait_for_timeout(5200)
+    assert "EARLIER" not in top(pg) and pg.locator(card + ".shot").count() == 0 and said(pg) == "All is well.", "and then it is now again"
+    assert calls(pg) == []
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_a_visit_that_is_held_opens_its_recording_and_one_nothing_was_written_about_says_where(page, engine):
+    pg = page("M", engine=engine)
+    drag_to(pg, 20.1)
+    assert shown(pg) == "Person at the side gate"
+    drag_to(pg, 16)
+    assert "EARLIER · 4:00 PM" in top(pg) and pg.locator("simple-status-card .shot").count() == 0, "between the dots: the home as it was, as before"
+    drag_to(pg, 14.3)
+    assert "EARLIER · 2:12 PM" in top(pg) and "NOBODY HOME" in top(pg)
+    assert shown(pg) == "Gardener raking by the fence"
+    pg.locator("simple-status-card .shot").click()
+    pg.wait_for_timeout(200)
+    assert "/best-nest?camera=garden&day=2026-02-11&event=141200.garden.person.D-Lawn.0.18.m0" in pg.evaluate("location.href") and calls(pg) == []
+    pg.locator("simple-status-card [data-act=now]").click()
+    pg.wait_for_timeout(300)
+    assert "EARLIER" not in top(pg) and pg.locator("simple-status-card .shot").count() == 0
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_closing_while_you_were_out_leaves_what_it_told_as_dots_on_the_day_line(page, engine):
+    pg = page("G", engine=engine)
+    card = "simple-status-card "
+    assert "WHILE YOU WERE OUT" in top(pg) and pg.locator(card + ".ev").count() == 3
+    pg.locator(card + "[data-act=seen]").click()
+    pg.wait_for_timeout(500)
+    assert "WHILE" not in top(pg) and said(pg) == "All is well."
+    assert pg.locator(card + ".ev").count() == 0 and pg.locator(card + ".dot.came").count() == 3 and pg.locator(card + ".dot.was:not(.came)").count() == 0
+    drag_to(pg, 12.6)
+    assert "EARLIER · 12:41 PM" in top(pg) and shown(pg) == "Driver leaving a box"
+    drag_to(pg, 14.2)
+    assert shown(pg) == "Gardener raking by the fence"
+    pg.locator(card + ".shot").click()
+    pg.wait_for_timeout(200)
+    assert pg.url.endswith("/demo/?clip=4") and calls(pg) == []
 
 
 def on_line(pg, i):
@@ -147,7 +321,7 @@ def test_a_week_away_a_leak_movement_and_the_hours_without_power_stand_on_the_li
     pg.wait_for_timeout(600)
     top = pg.locator("simple-status-card .when").inner_text().upper()
     assert "AWAY · 6 DAYS" in top and "BACK" not in top, "no guess about today on a trip of days"
-    assert said(pg) == "Water at the kitchen sink, motion inside, 3 more."
+    assert said(pg) == "Water at the kitchen sink, someone came in, 4 more."
     assert pg.locator("simple-status-card .seg.gap").count() == 1 and pg.locator("simple-status-card .ev.bad").count() == 1
     assert shown(pg) == "Mon 2:12 Gardener raking by the fence", "the newest picture, not the newest dot"
     slot = pg.locator("simple-status-card .slot")
@@ -157,8 +331,67 @@ def test_a_week_away_a_leak_movement_and_the_hours_without_power_stand_on_the_li
         pg.keyboard.press("ArrowLeft")
         pg.wait_for_timeout(450)
         seen.append(" ".join(slot.inner_text().split()))
-    assert seen[:3] == ["Sun 1:08 The house was offline for 3 h 30 min", "Sat 3:12 Water at the kitchen sink, now dry", "Fri 12:41 Driver leaving a box"]
+    # The neighbour, the back door she unlocked twice and what moved in two rooms are one mark: when, for how long, and who.
+    assert seen == ["Sun 3:15 · 20 min Neighbour with a watering can", "Sun 1:08 The house was offline for 3 h 30 min", "Sat 3:12 Water at the kitchen sink, now dry", "Fri 12:41 Driver leaving a box"]
+    assert pg.locator("simple-status-card .ev img[src='/demo/neighbour.svg']").count() == 1
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and calls(pg) == []
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("screen", ["phone", "folded", "small"])
+def test_a_door_and_then_movement_inside_is_someone_inside_on_every_phone(page, engine, screen):
+    w, h = SCREENS[screen]
+    pg = page("F", engine=engine, width=w, height=h)
+    assert said(pg) == "All quiet."
+    put = """(l) => { const h = hassNow(), at = new Date(Date.now()).toISOString(), states = { ...h.states }; for (const [e, s] of l) states[e] = { ...states[e], state: s, last_changed: at, last_updated: at }; setHass({ ...h, states }); }"""
+    pg.evaluate(put, [["lock.back_door", "unlocked"]])
+    pg.wait_for_timeout(300)
+    pg.evaluate(put, [["lock.back_door", "locked"]])
+    pg.wait_for_timeout(700)
+    assert said(pg) == "Back door unlocked.", "a door alone is a door"
+    pg.evaluate(put, [["binary_sensor.kitchen_motion", "on"]])
+    pg.wait_for_timeout(900)
+    assert said(pg) == "Someone is inside, since 11:20."
+    assert pg.locator("simple-status-card .ev").count() == 1, "the door and the movement are one mark"
+    assert " ".join(pg.locator("simple-status-card .slot").inner_text().split()) == "11:20 Back door"
+    boxes = pg.evaluate("""() => { const r = card.shadowRoot, b = (s) => { const x = r.querySelector(s).getBoundingClientRect(); return [x.left, x.top, x.right, x.bottom]; };
+      return { card: b('ha-card'), h1: b('h1'), slot: b('.slot'), line: b('.line'), wide: document.documentElement.scrollWidth <= innerWidth }; }""")
+    left, _, right, bottom = boxes["card"]
+    assert boxes["wide"] and boxes["h1"][0] >= left and boxes["h1"][2] <= right and boxes["slot"][3] <= boxes["line"][1] + 1 and boxes["line"][3] <= bottom
     assert calls(pg) == []
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_more_than_ten_days_out_says_so_and_the_cat_s_kitchen_is_said_once_under_what_was_checked(page, engine):
+    pg = page("L", engine=engine)
+    pg.wait_for_timeout(600)
+    top = pg.locator("simple-status-card .when").inner_text().upper()
+    assert "AWAY · MORE THAN 10 DAYS" in top and "BACK" not in top
+    assert said(pg) == "A visit, a package, offline for more than 2 days."
+    assert pg.locator("simple-status-card .hours .first").inner_text().upper() == "SINCE SUN", "the day the ten days begin, and no hour"
+    assert pg.locator("simple-status-card .seg.gap").count() == 1 and pg.locator("simple-status-card .ev").count() == 3
+    on_line(pg, 0)
+    assert shown(pg) == "before Sun A package at the front door", "it lay there before the record begins: not “came”, and no hour"
+    pg.locator("simple-status-card [data-act=proof]").first.click()
+    pg.wait_for_timeout(500)
+    shown_ = pg.locator("simple-status-card .screen").inner_text()
+    assert "Movement in the kitchen is usual while nobody is home." in shown_ and "Motion" not in said(pg), shown_
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and calls(pg) == []
+
+
+def test_a_phone_that_bounces_out_after_the_return_does_not_take_while_you_were_out_away(page):
+    pg = page("G")
+    sam = """(to) => { const h = hassNow(), p = h.states['person.sam']; setHass({ ...h, states: { ...h.states, 'person.sam': { ...p, state: to[0], last_changed: new Date(Date.now() - to[1] * 60000).toISOString() } } }); }"""
+    assert "WHILE YOU WERE OUT" in pg.locator("simple-status-card .when").inner_text().upper()
+    pg.evaluate(sam, ["not_home", 4])  # out again, four minutes ago: the phone lost its way, or the bins went out
+    pg.wait_for_timeout(700)
+    assert "WHILE YOU WERE OUT" in pg.locator("simple-status-card .when").inner_text().upper() and said(pg) == "2 visits, a package."
+    pg.evaluate("() => { const now = Date.now; Date.now = () => now() + 2 * 60000; card._tick(); }")  # two minutes on, six in all: nobody is home, and the screen says that
+    pg.wait_for_timeout(700)
+    assert "AWAY · 6 MIN" in pg.locator("simple-status-card .when").inner_text().upper()
+    pg.evaluate(sam, ["home", 0])
+    pg.wait_for_timeout(700)
+    assert "WHILE YOU WERE OUT" in pg.locator("simple-status-card .when").inner_text().upper() and pg.locator("simple-status-card .ev img").count() == 3
 
 
 def test_the_words_under_the_trip_s_headline_are_controls_too(page):
@@ -199,6 +432,62 @@ def test_a_loose_end_comes_before_the_pictures(page):
     pg.mouse.click(b["x"] + b["width"] - 1, b["y"] + 36)
     pg.wait_for_timeout(500)
     assert pg.locator("simple-status-card button.go").count() == 1
+
+
+def test_a_lock_that_fell_silent_unlocked_is_said_as_what_it_was_and_has_no_button(page):
+    pg = page("J")
+    assert said(pg) == "The back door was unlocked when it stopped answering at 1:12 PM."
+    assert "AWAY" in pg.locator("simple-status-card .when").inner_text().upper()
+    assert pg.locator("simple-status-card button.go").count() == 0
+    assert "This one needs a hand" in pg.locator("simple-status-card .slot").inner_text()
+    pg.locator("simple-status-card h1 [data-k='lock.back_door']").click()
+    pg.wait_for_timeout(600)
+    assert "not answering since 1:12 PM; unlocked then" in pg.locator("simple-status-card .slot").inner_text()
+    assert [b.inner_text() for b in pg.locator("simple-status-card button.go").all()] == ["Fine today"] and calls(pg) == []
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_a_window_open_every_night_is_no_loose_end_and_a_dishwasher_s_door_is_no_door(page, engine):
+    pg = page("K", engine=engine)
+    assert said(pg) == "All is well."
+    assert "The bedroom window is open, as usual at this hour." in pg.locator("simple-status-card p.body").inner_text()
+    assert pg.locator("simple-status-card button.go").count() == 0 and "note" not in pg.locator("simple-status-card .lamp").get_attribute("class")
+    pg.locator("simple-status-card [data-act=proof]").first.click()
+    pg.wait_for_timeout(500)
+    shown = pg.locator("simple-status-card .screen").inner_text()
+    assert "bedroom window open" in shown and "dishwasher" not in shown.lower(), shown
+    assert calls(pg) == []
+
+
+SILENT = """(e) => { const h = hassNow(); setHass({ ...h, states: { ...h.states, [e]: { ...h.states[e], state: 'unavailable', last_changed: new Date(Date.now()).toISOString() } } }); }"""
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_a_leak_whose_sensor_dies_wet_stays_red_with_its_button(page, engine):
+    pg = page("D", engine=engine)
+    pg.evaluate(SILENT, "binary_sensor.kitchen_sink_leak")
+    pg.evaluate("() => { const now = Date.now; Date.now = () => now() + 45 * 60000; card._tick(); }")  # three quarters of an hour later
+    pg.wait_for_timeout(600)
+    assert said(pg) == "Water at the kitchen sink."
+    assert "alarm" in pg.locator("simple-status-card ha-card").get_attribute("class")
+    assert "The sensor has not answered since 3:12 AM." in pg.locator("simple-status-card p.body").inner_text()
+    assert pg.locator("simple-status-card button.go").inner_text() == "Shut off the water" and calls(pg) == []
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_a_tv_that_goes_silent_when_it_is_turned_off_leaves_the_sentence_at_once(page):
+    pg = page("C")
+    tv = "media_player.living_room_tv"
+    pg.evaluate("""(e) => { const h = hassNow(); setHass({ ...h, states: { ...h.states, [e]: { ...h.states[e], state: 'on', last_changed: new Date(Date.now() - 30 * 60000).toISOString() } } }); }""", tv)
+    pg.wait_for_timeout(700)
+    go = pg.locator("simple-status-card button.go")
+    assert "The TV has been on in the living room" in said(pg) and go.inner_text() == "Turn off the TV"
+    pg.evaluate("(silent) => { const h = hassNow(); h.callService = async (d, s, data) => { h.calls.push([d, s, data]); eval(silent)(data.entity_id); }; }", SILENT)  # a stick powered by the TV: off, and gone
+    go.click()
+    pg.wait_for_timeout(900)
+    assert calls(pg) == [["media_player", "turn_off", {"entity_id": tv}]]
+    assert "Living room TV off, 2:10." in pg.locator("simple-status-card .slot").inner_text()
+    assert "TV" not in said(pg), "never “TV off” under “the TV has been on”"
 
 
 @pytest.mark.parametrize("size", [(390, 844), (951, 669)])
@@ -275,3 +564,128 @@ def test_the_card_knows_its_version_and_has_an_editor(page):
     assert pg.evaluate("window.customCards.find((c) => c.type === 'simple-status-card').name") == "Simple Status"
     version = json.load(open("package.json"))["version"]
     assert open("dist/ha-simple-status.js").read(80).startswith(f"/*! Simple Status {version} ")
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("width", [390, 320])
+def test_not_connected_the_card_stands_where_it_last_heard_the_house_and_reads_before_it_speaks_again(page, engine, width):
+    pg = page("B", engine=engine, width=width)
+    before = said(pg)
+    assert pg.locator("simple-status-card button.go").inner_text() == "Lock up, lights off"
+    pg.evaluate("setHass({ ...hassNow(), connected: false })")
+    pg.wait_for_timeout(400)
+    when = pg.locator("simple-status-card .when")
+    assert "Not connected" not in when.text_content(), "a blink of the connection flashes no warning"
+    assert pg.locator("simple-status-card .slot button").count() == 0, "nothing can be sent"
+    pg.wait_for_timeout(3200)
+    assert when.text_content() == "Not connected · last heard 10:50 PM"
+    assert said(pg) == before
+    assert "then" in pg.locator("simple-status-card ha-card").get_attribute("class").split()
+    assert float(pg.evaluate("getComputedStyle(card.shadowRoot.querySelector('h1')).opacity")) < 1, "the faded ink of an earlier moment"
+    assert pg.locator("simple-status-card .top [data-act=word]").count() == 0 and pg.locator("simple-status-card p.why").count() == 0
+    assert pg.locator("simple-status-card .aloud").text_content() == "Not connected. Last heard from the house at 10:50 PM."
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    # Connected again: read first, then live, with the button.
+    pg.evaluate("setHass({ ...hassNow(), connected: true })")
+    pg.wait_for_selector("simple-status-card button.go")
+    assert pg.locator("simple-status-card button.go").inner_text() == "Lock up, lights off"
+    assert "then" not in (pg.locator("simple-status-card ha-card").get_attribute("class") or "").split()
+    assert "10:50" in when.text_content() and "Not connected" not in when.text_content()
+    assert calls(pg) == []
+
+
+def test_a_history_that_could_not_be_read_seems_well_and_is_read_again_at_a_tap(page):
+    pg = page("A")
+    assert said(pg) == "All is well."
+    # The connection comes back, and the recorder does not answer its questions.
+    pg.evaluate("""() => { const h = hassNow(); window.asks = h.callWS;
+      setHass({ ...h, connected: false });
+      setHass({ ...h, connected: true, callWS: (m) => (m.type.startsWith('history/') ? Promise.reject(new Error('timeout')) : window.asks(m)) }); }""")
+    pg.wait_for_function("card.shadowRoot.querySelector('h1').textContent === 'All seems well.'")
+    assert "then" not in (pg.locator("simple-status-card ha-card").get_attribute("class") or "").split(), "not faded for good"
+    pg.wait_for_timeout(500)
+    pg.locator("simple-status-card [data-act=proof]").first.click()
+    pg.wait_for_timeout(500)
+    shown = pg.locator("simple-status-card .screen").inner_text()
+    assert "The home’s history could not be read. Read it again" in " ".join(shown.split()), shown
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    pg.evaluate("() => { hassNow().callWS = window.asks; }")
+    pg.locator("simple-status-card [data-act=again]").click()
+    pg.wait_for_function("card.shadowRoot.querySelector('h1').textContent === 'All is well.'")
+    assert "history" not in pg.locator("simple-status-card .screen").inner_text()
+
+
+OFF = """(e) => { const h = hassNow(); setHass({ ...h, states: { ...h.states, [e]: { ...h.states[e], state: 'off', last_changed: new Date(Date.now()).toISOString() } } }); }"""
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("width", [390, 320])
+def test_the_rooms_behind_3_rooms_are_words_with_a_finger_s_height_and_each_turns_off_alone(page, engine, width):
+    pg = page("A", engine=engine, width=width)
+    body, cap, go = pg.locator("simple-status-card p.body"), pg.locator("simple-status-card .cap"), pg.locator("simple-status-card button.go")
+    body.locator("[data-k=lit]").click()
+    pg.wait_for_timeout(600)
+    assert " ".join(cap.inner_text().split()) == "Lights hall, kitchen, living room" and go.inner_text() == "Turn all off"
+    names = cap.locator("button.n")
+    assert [n.inner_text() for n in names.all()] == ["hall", "kitchen", "living room"]
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    # A name is 20 px high: a tap just over or under it still counts, as on the other buttons of this line,
+    # and no further than half way to a name on the next line.
+    b = names.nth(1).bounding_box()
+    assert b["height"] < 24
+    reach = pg.evaluate("""() => { const r = card.shadowRoot, n = r.querySelector('.cap button.n'), a = getComputedStyle(n, '::after'); return [n.getBoundingClientRect().height - 2 * parseFloat(a.top), parseFloat(getComputedStyle(r.querySelector('.cap')).lineHeight)]; }""")
+    assert 28 <= reach[0] <= reach[1], reach
+    pg.mouse.click(b["x"] + b["width"] / 2, b["y"] - 4)
+    pg.wait_for_timeout(600)
+    assert " ".join(cap.inner_text().split()).startswith("Kitchen lights on since ") and go.inner_text() == "Turn off"
+    go.click()
+    pg.wait_for_timeout(900)
+    assert calls(pg) == [["light", "turn_off", {"entity_id": ["light.kitchen"]}]], "one tap, and only that room"
+    assert "Kitchen lights off, 7:40." in pg.locator("simple-status-card .slot").inner_text()
+    # Two rooms are left: each is named in the sentence, and is a word of its own there.
+    assert " ".join(body.inner_text().split()).endswith("Lights are on in the hall and the living room.")
+    assert [w.inner_text() for w in body.locator("[data-k^='lights:']").all()] == ["hall", "living room"]
+    body.locator("[data-k='lights:living_room']").click()
+    pg.wait_for_timeout(600)
+    assert " ".join(cap.inner_text().split()).startswith("Living room lights on since ") and go.inner_text() == "Turn off"
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and len(calls(pg)) == 1
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_a_lock_that_does_not_answer_is_a_word_and_its_name_opens_its_own_page(page, engine):
+    pg = page("A", engine=engine)
+    pg.evaluate(SILENT, "lock.back_door")
+    pg.evaluate("() => { const now = Date.now; Date.now = () => now() + 40 * 60000; card._tick(); }")  # forty minutes later
+    pg.wait_for_timeout(600)
+    assert said(pg) == "All seems well."
+    word, slot = pg.locator("simple-status-card p.body [data-k='lock.back_door']"), pg.locator("simple-status-card .slot")
+    assert word.inner_text() == "back door" and "The back door has not answered since 7:40 PM." in " ".join(pg.locator("simple-status-card p.body").inner_text().split())
+    word.click()
+    pg.wait_for_timeout(600)
+    assert " ".join(slot.inner_text().split()) == "Back door not answering since 7:40 PM" and pg.locator("simple-status-card button.go").count() == 0
+    slot.locator("[data-act=open]").click()
+    assert pg.evaluate("window.lastMoreInfo") == "lock.back_door"
+    # In what was checked the same name is the same word.
+    pg.locator("simple-status-card [data-act=proof]").first.click()
+    pg.wait_for_timeout(500)
+    row = pg.locator("simple-status-card .list [data-k='lock.back_door']")
+    assert row.inner_text() == "back door" and "back door not answering" in " ".join(pg.locator("simple-status-card .list").inner_text().split())
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and calls(pg) == []
+
+
+def test_what_can_wait_is_a_word_too_a_battery_and_a_camera_each_with_its_own_page(page):
+    pg = page("B", width=466, height=678)
+    pg.locator("simple-status-card [data-act=proof]").first.click()
+    pg.wait_for_timeout(500)
+    later = pg.locator("simple-status-card .list li", has_text="For later")
+    assert " ".join(later.inner_text().split()) == "· For later Back door battery 8 % · Side camera offline since 3:00 PM"
+    later.locator("[data-k='sensor.back_door_battery']").click()
+    pg.wait_for_timeout(600)
+    slot = pg.locator("simple-status-card .slot")
+    assert " ".join(slot.inner_text().split()) == "Back door battery 8 %"
+    slot.locator("[data-act=open]").click()
+    assert pg.evaluate("window.lastMoreInfo") == "sensor.back_door_battery"
+    later.locator("[data-k='camera.side']").click()
+    pg.wait_for_timeout(600)
+    assert " ".join(slot.inner_text().split()) == "Side camera offline since 3:00 PM"
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and calls(pg) == []

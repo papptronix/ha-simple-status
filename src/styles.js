@@ -52,7 +52,9 @@ p.body b { font-weight: 500; color: var(--ink); }
 .slot { margin: 0 0 14px; } .slot.none { margin: 0; }
 .cap { display: flex; align-items: baseline; gap: 12px; font-size: 13.5px; line-height: 1.4; color: var(--soft); margin: 0 2px 9px; }
 .cap b, .cap button { color: var(--ink); font-weight: 600; } .cap > button { margin-left: auto; white-space: nowrap; padding: 6px 0; margin-block: -6px; }
-.cap .u { border-bottom: 1.5px dotted var(--faint); border-radius: 0; }
+.cap .u { border-bottom: 1.5px dotted var(--faint); border-radius: 0; position: relative; } .cap .u::after { content: ""; position: absolute; inset: -10px 0; }
+/* A name in the line that is a word itself ("hall, kitchen"): as it was read, and a finger's height to hit. */
+.cap .n { font-weight: inherit; white-space: nowrap; line-height: 1.4; } .cap .n::after { inset: -4.5px -2px; } .cap.names { line-height: 2.2; } /* (lines of names stand as far apart as a name can be hit: one on the next line is not under the finger that meant this one) */
 .row { display: flex; gap: 8px; }
 .go { flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 14px; border-radius: 19px; background: var(--btn); color: var(--btnink); font-weight: 600; font-size: 17px; line-height: 1.15; transition: transform .12s, opacity .2s; }
 button.go:active { transform: scale(.985); }
@@ -96,7 +98,7 @@ button.go:active { transform: scale(.985); }
 .list li b { font: 500 16px/1.3 ui-serif, "New York", Georgia, serif; color: var(--ink); }
 .list li em { font-style: normal; color: var(--ink); opacity: .55; font-size: 13px; }
 .list li.no em, .list li.no b { opacity: 1; color: var(--late); }
-.list .u { color: var(--ink); border-bottom: 1.5px dotted var(--faint); border-radius: 0; }
+.list .u { color: var(--ink); border-bottom: 1.5px dotted var(--faint); border-radius: 0; position: relative; } .list .u::after { content: ""; position: absolute; inset: -8px 0; }
 .list .usual { grid-template-columns: 20px 1fr; }
 .list li.pick { display: block; padding: 0; } .list .pick .row { display: block; width: 100%; padding: 9px 0; } .list .pick b, .list .pick span { display: block; } .list .pick span { font-size: 13.5px; } .list .pick .sel b { color: var(--late); }
 
@@ -122,7 +124,7 @@ button.go:active { transform: scale(.985); }
 @container (min-width: 760px) {
   .wide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 34%); grid-template-rows: 1fr; column-gap: 40px; margin-bottom: 6px; }
   .wide .grow { display: none; } .wide .slot { align-self: end; width: auto; } .wide .slot.fill { align-self: stretch; margin-top: 0; }
-  .wide:has(.slot.fill) { grid-template-columns: minmax(0, 1fr) minmax(320px, 46%); } .wide:has(.slot.fill) .when em { position: static; }
+  .wide:has(.slot.fill:not(.held)) { grid-template-columns: minmax(0, 1fr) minmax(320px, 46%); } .wide:has(.slot.fill:not(.held)) .when em { position: static; } .wide .slot.fill.held { margin-top: 28px; } /* (a picture held on the day line moves nothing: it stands under who is home) */
   .wide:has(.slot.none) { grid-template-columns: 1fr; }
   h1 { font-size: clamp(36px, 6cqi, 60px); } h1.mid { font-size: clamp(38px, 5.6cqi, 66px) !important; } h1.big { font-size: clamp(64px, 12cqi, 116px); } h1.long { font-size: clamp(30px, 5cqi, 48px); }
   p.body { font-size: clamp(20px, 3.4cqi, 28px); }

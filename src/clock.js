@@ -79,6 +79,8 @@ export function span(sec) {
 }
 export const ago = (sec) => (sec < 45 ? (sec < 10 ? "just now" : `${Math.round(sec / 5) * 5} seconds ago`) : `${span(sec)} ago`);
 
+/** Since when a thing has been silent, as the end of a sentence: "since 1:11 PM", "since yesterday 1:11 PM", "since Saturday", "for 9 days". */
+export const silentFor = (T, now, tz, o) => { const s = since(T, now, tz, o); return / ago$/.test(s) ? `for ${s.slice(0, -4)}` : `since ${s}`; };
 /** A moment as seen from now: "1:11 PM", "yesterday 1:11 PM", "Saturday". */
 export function since(T, now, tz, o) {
   const days = Math.round((midnight(now, tz) - midnight(T, tz)) / 86400);
