@@ -14,7 +14,7 @@ import { report, standing } from "./report.js";
 import { code, Store } from "./store.js";
 import { STYLES } from "./styles.js";
 import { ends, gather, gone, happened, label, movement, switched, switches, told, trip, usualDay } from "./trip.js";
-import { did, doing, isNight, outcome, patience, side, stepper, touch } from "./touch.js";
+import { bedStep, did, doing, isNight, outcome, patience, side, stepper, touch } from "./touch.js";
 import { caption, marks } from "./visits.js";
 import { ALARM, isOn } from "./world.js";
 
@@ -39,7 +39,7 @@ const HOLD = 8000, BRIEF = 2500, LISTED = 600; // ms: the line lets go of the pa
 const SEEN = "simple-status-seen"; // the last "while you were out" that was closed, on this device
 const CLEARED = "simple-status-cleared"; // until when what happened while out was seen and put away ("Clear"), on this device
 const CAP = "--ha-view-sections-column-max-width";
-const LABEL = { theme: "Look", height: "Height", wide: "Use the whole width of the page", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what is started by hand every evening", hush: "Helper for “Fine tonight”", normal: "Helper for “Always fine”" };
+const LABEL = { theme: "Look", height: "Height", wide: "Use the whole width of the page", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for “Fine tonight”", normal: "Helper for “Always fine”" };
 const HELP = { height: "A CSS length, such as 600px", wide: "For a page of its own on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as “Shut off the water” when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
 
 class SimpleStatusCard extends HTMLElement {
@@ -496,7 +496,8 @@ class SimpleStatusCard extends HTMLElement {
     // not been read (again). Without a recorder there is nothing to wait for: the plain rules, and "is".
     if (!st) this._doubt = starting(hass) ? "starting" : (!this._past && !this._none) || this._owed ? "unread" : "";
     const said = say(w, Math.min(T, now), { live, alone: !!this._trip?.out, inside: live && this._events.some((e) => e.going), teach: this._teach, upkeep: live ? upkeep(homeOf(hass), this._found, w.opts) : [], doubt: this._doubt, past: this._past });
-    const nx = next(w, now, { schedule: w.opts.schedule, found: this._moves || [], skip: this._teach.skip, h12 });
+    // (Whose habits: this screen's own person's, where they have some. Nothing is offered in a room that is guarded.)
+    const nx = next(w, now, { schedule: w.opts.schedule, found: this._moves || [], skip: this._teach.skip, h12, me: hass.user?.id || null, kept: (e) => { const a = this._found?.areaOf(e); return !!a && said.guarded.has(a); } });
     if (live) this._said = said;
     const away = this._trip, seen = away && live && said.tone === "calm"; // a loose end or a danger comes first
     this._next = nx;
@@ -704,10 +705,12 @@ class SimpleStatusCard extends HTMLElement {
     let say = v.note ? (s.after ? "" : esc(v.note)) : armed?.does ? esc(cap(armed.does)) : s.say, link = v.note ? v.more : s.link; // (in danger a note stands once, in the line under the button)
     let h = s.picture ? this._picture(s.picture) : "";
     if (s.shot) h = `<button class="shot" data-act="event"${s.shot.open ? "" : " disabled"}><img src="${esc(s.shot.url)}" data-pic="${esc(s.shot.id)}" alt=""><span>${s.shot.at ? `<b>${esc(s.shot.at)}</b> ` : ""}${esc(s.shot.what)}</span></button>`;
-    if (say || link) h += `<div class="cap${/class="u n"/.test(say || "") ? " names" : ""}"><span>${tied(say || "")}</span>${link ? `<button data-act="${esc(link[0])}" data-k="${esc(link[2] || "")}">${esc(link[1])}</button>` : ""}</div>`;
-    if (s.step) { const t = this._temp(s.step); h += `<div class="row"><button class="go quiet s" data-act="less" aria-label="Cooler">−</button><span class="go quiet t" aria-live="polite">${t}°</span><button class="go quiet s" data-act="more" aria-label="Warmer">+</button></div>`; }
+    // A key that stands as a quiet word at the end of the line (a bed's "Turn off"), where no other word stands: the row under it stays one row.
+    const li = link ? -1 : s.keys.findIndex((k) => k.link), lk = s.keys[li], busy = lk && this._doing(lk);
+    if (say || link || lk) h += `<div class="cap${/class="u n"/.test(say || "") ? " names" : ""}"><span>${tied(say || "")}</span>${link ? `<button data-act="${esc(link[0])}" data-k="${esc(link[2] || "")}">${esc(link[1])}</button>` : lk ? `<button data-act="do" data-k="${li}"${busy || off ? " disabled" : ""}>${esc(busy || lk.label)}</button>` : ""}</div>`;
+    if (s.step) { const t = this._temp(s.step), air = s.step.air; h += `<div class="row"><button class="go quiet s" data-act="less" aria-label="${air ? "Less air" : "Cooler"}">−</button><span class="go quiet t" aria-live="polite">${t}${air ? " %" : "°"}</span><button class="go quiet s" data-act="more" aria-label="${air ? "More air" : "Warmer"}">+</button></div>`; }
     // A button whose work is under way says so itself ("Locking…"), and is not pressed again until the home has answered.
-    if (s.keys.length) h += `<div class="row">${s.keys.map((k, i) => { const a = k === armed, at = this._doing(k); return `<button class="go${k.quiet ? " quiet" : ""}${a ? " armed" : ""}" data-act="do" data-k="${i}"${at || off ? " disabled" : ""}>${esc(at || (a ? (k.move ? "Tap again to start" : `Tap again to ${lower(k.label)}`) : k.label))}</button>`; }).join("")}</div>`;
+    if (s.keys.some((k) => k !== lk)) h += `<div class="row">${s.keys.map((k, i) => { if (k === lk) return ""; const a = k === armed, at = this._doing(k); return `<button class="go${k.quiet ? " quiet" : ""}${a ? " armed" : ""}" data-act="do" data-k="${i}"${at || off ? " disabled" : ""}>${esc(at || (a ? (k.move ? "Tap again to start" : `Tap again to ${lower(k.label)}`) : k.label))}</button>`; }).join("")}</div>`;
     if (s.after) h += `<div class="does">${v.note ? `${esc(v.note)} ` : ""}${s.after}</div>`;
     return h;
   }
@@ -876,6 +879,7 @@ class SimpleStatusCard extends HTMLElement {
       const on = u.ents.filter((x) => isOn(x, hass.states[x]?.state));
       return on.length ? hass.callService("light", "turn_off", { entity_id: on }) : Promise.resolve();
     }
+    if (c.how === "off" && e.startsWith("climate.")) return (hass.states[e]?.attributes?.hvac_modes || []).includes("off") ? hass.callService("climate", "set_hvac_mode", { entity_id: e, hvac_mode: "off" }) : hass.callService("climate", "turn_off", { entity_id: e });
     if (c.how === "off") return hass.callService("media_player", "turn_off", { entity_id: e });
     if (c.how === "pause" && e.startsWith("vacuum.")) return hass.callService("vacuum", "pause", { entity_id: e });
     if (c.how === "pause") return hass.callService("media_player", "media_pause", { entity_id: e });
@@ -960,34 +964,40 @@ class SimpleStatusCard extends HTMLElement {
 
   // The thermostat: each tap moves the number, and what it stands at a moment after the last tap is sent. The number
   // asked for is shown until the thermostat's own target moves.
-  _temp(step) { const t = this._view.temp; return t && t.entity === step.entity && t.side === step.side && !(t.sent && step.value !== t.from) ? t.value : step.value; }
+  _temp(step) { const t = this._view.temp; return t && t.entity === step.entity && t.side === step.side && t.air === !!step.air && !(t.sent && step.value !== t.from) ? t.value : step.value; }
+  /** The number as the thing itself has it now: a thermostat's target, a bed's degrees or its air. */
+  _stepNow(t) { return this._world.byKey.get(t.entity)?.kind === "bed" ? bedStep(this._hass, t.entity, t.side) : stepper(this._hass, t.entity, t.side); }
   _step(by) {
     const v = this._view, s = this._one(this._said, Date.now() / 1000)?.step;
     if (!s || this._hass.connected === false || this._stale) return;
-    const value = Math.round(Math.min(s.max, Math.max(s.min, this._temp(s) + by * s.step)) * 100) / 100, was = v.temp && v.temp.entity === s.entity && v.temp.side === s.side ? v.temp : null;
+    const value = Math.round(Math.min(s.max, Math.max(s.min, this._temp(s) + by * s.step)) * 100) / 100, was = v.temp && v.temp.entity === s.entity && v.temp.side === s.side && v.temp.air === !!s.air ? v.temp : null;
     clearTimeout(v.temp?.timer);
     // asked: the number last sent, which may still be on its way to a thermostat that reads as before.
-    v.temp = { entity: s.entity, side: s.side, value, asked: was?.sent ? was.value : was?.asked, at: performance.now(), timer: setTimeout(() => this._sendTemp(), 900) };
+    v.temp = { entity: s.entity, side: s.side, air: !!s.air, value, asked: was?.sent ? was.value : was?.asked, at: performance.now(), timer: setTimeout(() => this._sendTemp(), 900) };
     this._refresh();
   }
   _sendTemp() {
     const v = this._view, t = v.temp, hass = this._hass;
     if (!t || t.sent) return;
     clearTimeout(t.timer); t.sent = true;
-    const s = stepper(hass, t.entity, t.side), lost = () => { if (v.temp !== t) return; clearTimeout(t.timer); v.temp = null; this._note("That did not reach the thermostat."); };
-    if (!s || s.side !== t.side) return lost(); // switched off, or silent, since the tap
+    const what = this._world.byKey.get(t.entity)?.kind === "bed" ? "bed" : "thermostat", sign = t.air ? " %" : "°";
+    const s = this._stepNow(t), lost = () => { if (v.temp !== t) return; clearTimeout(t.timer); v.temp = null; this._note(`That did not reach the ${what}.`); };
+    if (!s || s.side !== t.side || !!s.air !== t.air) return lost(); // switched off, silent, or doing something else, since the tap
     if (s.value === t.value && (t.asked === undefined || t.asked === t.value)) { v.temp = null; return this._refresh(); } // it is there already
     t.from = s.value;
     // In Auto the two targets go together, as thermostats take them.
     const to = t.side ? { target_temp_low: t.side === "low" ? t.value : s.low, target_temp_high: t.side === "high" ? t.value : s.high } : { temperature: t.value };
-    Promise.resolve().then(() => hass.callService("climate", "set_temperature", { entity_id: t.entity, ...to })).catch(lost);
+    // A bed's air goes by the name the bed has for that much of it ("45%").
+    const air = t.air && (hass.states[t.entity]?.attributes?.fan_modes || []).find((m) => parseInt(m, 10) === t.value);
+    if (t.air && !air) return lost();
+    Promise.resolve().then(() => (t.air ? hass.callService("climate", "set_fan_mode", { entity_id: t.entity, fan_mode: air }) : hass.callService("climate", "set_temperature", { entity_id: t.entity, ...to }))).catch(lost);
     // Sent is not done: twelve seconds after the last tap the thermostat's own target says whether it took the number.
     // (Whether or not the call has answered by then: one that never does holds nothing up.)
     t.timer = setTimeout(() => {
       if (v.temp !== t) return;
-      const now = stepper(this._hass, t.entity, t.side);
+      const now = this._stepNow(t);
       v.temp = null;
-      if (now && now.side === t.side && now.value === t.from && now.value !== t.value) this._note(`The thermostat stayed at ${now.value}°.`); else this._refresh();
+      if (now && now.side === t.side && !!now.air === t.air && now.value === t.from && now.value !== t.value) this._note(`The ${what} stayed at ${now.value}${sign}.`); else this._refresh();
     }, Math.max(0, 12000 - (performance.now() - t.at)));
   }
   /**
@@ -999,7 +1009,9 @@ class SimpleStatusCard extends HTMLElement {
     if (!m || hass.connected === false || this._stale || !hass.states[entity]) return;
     const d = entity.split(".")[0], press = d === "button" || d === "input_button", x = { move: entity, last: Math.max(0, ...m.runs), until: performance.now() + 12000 }; // (last: its newest start so far)
     v.armed = null; v.note = ""; v.more = null; v.waits.push(x);
-    Promise.resolve().then(() => (d === "script" || d === "scene" ? hass.callService(d, "turn_on", { entity_id: entity }) : press ? hass.callService(d, "press", { entity_id: entity }) : hass.callService("homeassistant", "turn_on", { entity_id: entity })))
+    // (A player that can play is set playing: what it held last. One that is off, or cannot, is switched on.)
+    const play = d === "media_player" && hass.states[entity].state !== "off" && (+hass.states[entity].attributes?.supported_features || 0) & 16384;
+    Promise.resolve().then(() => (d === "script" || d === "scene" ? hass.callService(d, "turn_on", { entity_id: entity }) : press ? hass.callService(d, "press", { entity_id: entity }) : play ? hass.callService("media_player", "media_play", { entity_id: entity }) : hass.callService("homeassistant", "turn_on", { entity_id: entity })))
       .then(() => { const now = Date.now() / 1000, runs = (this._moves || []).find((o) => o.entity === entity)?.runs; x.done = true; if (runs && !runs.some((r) => Math.abs(r - now) < 5)) runs.push(now); }, () => { x.failed = true; })
       .then(() => { this._checkWait(); this._refresh(); });
     this._refresh();

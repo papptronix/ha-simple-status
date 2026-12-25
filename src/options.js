@@ -56,6 +56,7 @@ export function clean(c) {
     schedule: (Array.isArray(c.schedule) ? c.schedule : []).map((s) => entry(s, list)).filter(Boolean),
     moves: Object.fromEntries(Object.entries(map(c.moves)).filter(([, v]) => typeof v === "string" || (v && typeof v.say === "string"))), learn_moves: c.learn_moves !== false,
     store: typeof map(c.store).hush === "string" && typeof map(c.store).normal === "string" ? { hush: c.store.hush, normal: c.store.normal } : null,
+    beds: c.beds === false ? false : list(c.beds), // more beds than are found by themselves; false: none is one
     water_valve: typeof c.water_valve === "string" && /^(valve|switch)\./.test(c.water_valve) ? c.water_valve : "",
     low_battery: Number.isFinite(+c.low_battery) && c.low_battery !== null && c.low_battery !== "" ? +c.low_battery : 15,
     wide: c.wide === true,

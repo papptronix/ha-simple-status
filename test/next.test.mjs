@@ -2,8 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { at, daily, NOW, tiny } from "./helpers.mjs";
-import { about, moves, next, planned, usual } from "../src/next.js";
-import { learnMoves } from "../src/data.js";
+import { about, mine, moves, next, planned, usual } from "../src/next.js";
+import { learnMoves, startable } from "../src/data.js";
 import { clean } from "../src/options.js";
 import { text } from "../src/say.js";
 
@@ -176,4 +176,103 @@ test("N4: “usually back around” only when that is within the next hours, nev
   const noon = NOW + 12 * H; // Wednesday 11:30 AM, still out since Tuesday morning
   const day = out(noon, left);
   assert.deepEqual(next(day.world, noon, { h12: true }).first, { say: "Alex is usually back", at: "around 5:30", entity: "person.alex" });
+});
+
+// ---- Habits from everything a person does by hand ---------------------------------------------------------------
+/** A thing's own change in the log: by a person in the app (domain: the service that was called), unless more says otherwise. */
+const turn = (entity, day, hour, state = "on", more = {}) => ({ when: MID - day * DAY + hour * H, entity_id: entity, state, context_id: `${entity}-${day}-${hour}`, context_user_id: "u1", context_domain: entity.split(".")[0], context_service: "turn_on", ...more });
+
+test("a thing switched on by hand at about the same time is a move too: a switch, a player set playing, a blind opened", () => {
+  const rows = [];
+  for (let d = 1; d <= 8; d++) {
+    rows.push(turn("switch.coffee", d, 6.75), turn("switch.coffee", d, 7.5, "off"));
+    rows.push(turn("media_player.radio", d, 7, "playing"), turn("media_player.radio", d, 7.6, "paused"));
+    rows.push(turn("cover.blind", d, 7.2, "open"), turn("cover.blind", d, 21, "closed"));
+    rows.push(turn("fan.attic", d, 14, "on", { context_user_id: undefined, context_event_type: "automation_triggered", context_source: "time" })); // the clock
+    rows.push(turn("light.porch", d, 18, "on", { context_domain: "script" }));                                                                 // a script the person ran switched it
+    rows.push(turn("switch.heater", d, 22, "off"));                                                                                             // switched off every night: nothing to start
+    rows.push(turn("input_boolean.guests", d, 9, "on", { context_domain: "homeassistant" }));                                                  // the generic "turn on"
+  }
+  const found = moves(rows, TZ, {}, () => false, span, (e) => ({ "switch.coffee": "Coffee maker" }[e] || null));
+  assert.deepEqual(found.map((m) => [m.entity, m.name, m.at / H, m.days, m.hands]), [["switch.coffee", "Coffee maker", 6.75, 8, 8], ["media_player.radio", "radio", 7, 8, 8], ["cover.blind", "blind", 7.2, 8, 8], ["input_boolean.guests", "guests", 9, 8, 8]]);
+});
+
+test("a thing switched on and off again within the minute was a slip of the finger, not a start", () => {
+  const rows = [];
+  for (let d = 1; d <= 8; d++) rows.push(turn("switch.lamp", d, 20), turn("switch.lamp", d, 20.01, "off")); // 36 seconds
+  assert.deepEqual(moves(rows, TZ, {}, () => false, span), []);
+  for (let d = 1; d <= 8; d++) rows.push(turn("switch.lamp", d, 20.05)); // ...and then on for good
+  assert.deepEqual(moves(rows, TZ, {}, () => false, span).map((m) => [m.entity, m.days, m.hands]), [["switch.lamp", 8, 8]]);
+  // A thing that drops off the network for a moment did not switch off.
+  const drop = [];
+  for (let d = 1; d <= 8; d++) drop.push(turn("switch.pump", d, 8), turn("switch.pump", d, 8.005, "unavailable"));
+  assert.equal(moves(drop, TZ, {}, () => false, span).length, 1);
+});
+
+test("whose habit: a thing that is plainly somebody else's is not offered on this screen", () => {
+  const rows = [];
+  for (let d = 1; d <= 8; d++) {
+    rows.push(turn("switch.alex_lamp", d, 22, "on", { context_user_id: "u2" }));
+    rows.push(turn("switch.kettle", d, 7, "on", { context_user_id: d % 2 ? "u1" : "u2" }));
+    rows.push(start("script.good_night", d, 22.5, { context_user_id: "u2" }));
+  }
+  rows.push(turn("switch.alex_lamp", 3, 22.1, "on", { context_user_id: "u1" })); // once, as a favour
+  const found = moves(rows, TZ, {}, () => false, span);
+  assert.deepEqual(found.find((m) => m.entity === "switch.alex_lamp").by, { u2: 8, u1: 1 });
+  const seen = (me) => mine(found, me).map((m) => m.entity.split(".")[1]);
+  assert.deepEqual(seen("u1"), ["kettle", "good_night"], "not the lamp; a script is the household's, as before");
+  assert.deepEqual(seen("u2"), ["kettle", "alex_lamp", "good_night"]);
+  assert.deepEqual(seen(null), ["kettle", "alex_lamp", "good_night"], "a screen of nobody's: everything");
+  assert.deepEqual(seen("u3"), ["good_night"], "someone who started neither: only what is the household's");
+  // usual() asks the same.
+  const near = (me) => usual(found, MID + 21.8 * H, TZ, { me }).map((m) => m.entity);
+  assert.deepEqual(near("u1"), ["script.good_night"]); assert.deepEqual(near("u2"), ["switch.alex_lamp", "script.good_night"]);
+});
+
+test("nothing is offered that is on already, or that stands in a room where nothing is switched", () => {
+  const m = tiny({ areas: { den: "Den" }, now: T0, things: { "person.sam": ["Sam", null, {}, "home", T0 - H], "switch.lamp": ["Den lamp", "den", {}, "off"], "media_player.radio": ["Radio", "den", { device_class: "speaker" }, "idle"], "script.night": ["Night", null, {}, "off"] } });
+  const found = [{ entity: "switch.lamp", name: "Den lamp", at: 20.2 * H, days: 8, of: 10, runs: [], by: {}, hands: 8 }, { entity: "media_player.radio", name: "Radio", at: 20.3 * H, days: 8, of: 10, runs: [], by: {}, hands: 8 }, { entity: "script.night", name: "Night", at: 20.4 * H, days: 8, of: 10, runs: [], by: {}, hands: 8 }];
+  const offered = (states = {}, more = {}) => { for (const [e, s] of Object.entries(states)) m.world.states[e] = { ...m.world.states[e], state: s }; return next(m.world, T0 + 0.2 * H, { found, ...more }).soon.filter((x) => x.kind === "usual").map((x) => x.entity).concat(next(m.world, T0 + 0.2 * H, { found, ...more }).offer?.entity || []); };
+  assert.deepEqual(new Set(offered()), new Set(["switch.lamp", "media_player.radio", "script.night"]));
+  assert.deepEqual(new Set(offered({ "switch.lamp": "on", "media_player.radio": "playing", "script.night": "on" })), new Set(["script.night"]), "a script that runs can still be started");
+  assert.deepEqual(new Set(offered({ "switch.lamp": "off", "media_player.radio": "paused" }, { kept: (e) => e === "switch.lamp" })), new Set(["media_player.radio", "script.night"]));
+});
+
+test("what habits are learned from: what a person may switch on, never a way into the house, a device's setting or a part of a bed", () => {
+  const m = tiny({
+    areas: { den: "Den", garage: "Garage" }, device: { "light.strip": "strip", "light.strip_1": "strip", "light.strip_2": "strip", "climate.bed": "bed", "fan.bed": "bed" }, devices: { strip: { name: "Strip" }, bed: { name: "Bed" } }, platform: { "media_player.account": "spotify" },
+    options: { exclude: ["switch.virtual_*"], water_valve: "switch.water", locks: { "binary_sensor.side_door": "switch.side_latch" } },
+    things: {
+      "switch.coffee": ["Coffee maker", "den", {}, "off"], "input_boolean.guests": ["Guests", null, {}, "off"], "fan.attic": ["Attic fan", null, {}, "off"], "humidifier.den": ["Humidifier", "den", {}, "off"],
+      "media_player.radio": ["Radio", "den", {}, "idle"], "media_player.account": ["Account", null, {}, "idle"], "cover.blind": ["Den blind", "den", { device_class: "blind" }, "closed"],
+      "light.den": ["Den lamp", "den", {}, "off"], "light.all": ["All lights", null, { entity_id: ["light.den"] }, "off"], "light.strip": ["Strip", "den", {}, "off"], "light.strip_1": ["Strip segment 1", "den", {}, "off"], "light.strip_2": ["Strip segment 2", "den", {}, "off"],
+      "cover.garage": ["Garage door", "garage", { device_class: "garage" }, "closed"], "cover.gate": ["Drive gate", null, {}, "closed"], "lock.front": ["Front door", null, {}, "locked"],
+      "switch.water": ["Main water", null, {}, "on"], "switch.side_latch": ["Side latch", null, {}, "off"], "binary_sensor.side_door": ["Side door", null, { device_class: "lock" }, "off"],
+      "climate.bed": ["Bed", "den", { hvac_modes: ["off", "heat"] }, "off"], "fan.bed": ["Bed blower", "den", {}, "off"], "cover.roof": ["Roof window", "den", { device_class: "window" }, "closed"],
+      "switch.virtual_1": ["Virtual", null, {}, "off"], "switch.led": ["Indicator light", null, {}, "off"], "switch.hidden": ["Hidden", null, {}, "off"], "climate.home": ["Thermostat", null, {}, "heat"], "sensor.x": ["X", null, {}, "1"],
+    },
+  });
+  m.home.entities["switch.led"].entity_category = "config"; m.home.entities["switch.hidden"].hidden = true;
+  const hass = { states: m.home.states, entities: m.home.entities };
+  assert.deepEqual(startable(hass, m.opts, m.found).sort(), ["cover.blind", "fan.attic", "humidifier.den", "input_boolean.guests", "light.all", "light.den", "light.strip", "media_player.radio", "switch.coffee"]);
+});
+
+test("learned from the home's log: a switch by its own name, and only once per six hours", async (t) => {
+  const kept = new Map();
+  globalThis.localStorage = { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => kept.set(k, String(v)) };
+  t.after(() => { delete globalThis.localStorage; });
+  const rows = [];
+  for (let d = 1; d <= 8; d++) rows.push(turn("switch.coffee", d, 6.75), turn("switch.coffee", d, 7.5, "off"), turn("light.kitchen", d, 17), turn("light.desk_lamp", d, 19));
+  let asked = 0;
+  const hass = {
+    config: { time_zone: TZ }, entities: {},
+    states: { "switch.coffee": { state: "off", attributes: { friendly_name: "Coffee maker" } }, "lock.front": { state: "locked", attributes: {} }, "light.kitchen": { state: "off", attributes: { friendly_name: "Kitchen", entity_id: ["light.k1", "light.k2"] } }, "light.desk_lamp": { state: "off", attributes: { friendly_name: "Desk lamp", entity_id: ["light.d1"] } } },
+    callWS: async (q) => { asked++; assert.deepEqual(q.entity_ids, ["switch.coffee", "light.kitchen", "light.desk_lamp"]); return rows; },
+  };
+  const found = { excluded: () => false, units: [], cls: () => undefined };
+  const got = await learnMoves(hass, clean({}), found, T0, null);
+  assert.deepEqual(got.map((x) => [x.entity, x.name, x.days, x.by]), [["switch.coffee", "Coffee maker", 8, { u1: 8 }], ["light.kitchen", "Kitchen lights", 8, { u1: 8 }], ["light.desk_lamp", "Desk lamp", 8, { u1: 8 }]], "a light called after its room alone says what it is");
+  assert.deepEqual((await learnMoves(hass, clean({}), found, T0 + 60, null)).map((x) => [x.entity, x.by]), [["switch.coffee", { u1: 8 }], ["light.kitchen", { u1: 8 }], ["light.desk_lamp", { u1: 8 }]], "kept, with whose it is");
+  assert.equal(asked, 1);
+  assert.deepEqual(await learnMoves(hass, clean({ learn_moves: false }), found, T0, null), []);
 });

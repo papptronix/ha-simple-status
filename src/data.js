@@ -1,7 +1,7 @@
 // Between Home Assistant and the engine: read the last days once, then keep up with every change.
 import { local, midnight } from "./clock.js";
 import { dayStart, homeBand } from "./day.js";
-import { moves } from "./next.js";
+import { begun, moves } from "./next.js";
 import { movement, switches, tales, trip, trips } from "./trip.js";
 import { recorded } from "./visits.js";
 import { followed, known, reading, units, World } from "./world.js";
@@ -78,7 +78,7 @@ function build(hass, opts, now, found, { main, seen, warm, caught } = {}) {
   const history = {}, climate = {};
   for (const part of [main, seen]) for (const [e, rows] of Object.entries(part || {})) if (Array.isArray(rows)) history[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lc ?? r.lu, r.s]);
   for (const [e, rows] of Object.entries(warm || {})) if (Array.isArray(rows)) climate[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lu, reading(r.a)]);
-  const world = new World(found, { history, states: hass.states, now, start: now - DAYS * 86400, tz: hass.config?.time_zone, opts, climate, unit: hass.config?.unit_system?.temperature });
+  const world = new World(found, { history, states: hass.states, now, start: now - DAYS * 86400, tz: hass.config?.time_zone, opts, climate, unit: hass.config?.unit_system?.temperature, me: hass.user?.id || null });
   world.sightings = []; world.gaps = []; world.recorded = [];
   caughtBy(world, caught);
   return world;
@@ -341,23 +341,51 @@ export function watched(found, opts) {
   return { ids: [...new Set([...ids, ...motion])], also: [...also] };
 }
 
+const THINGS = new Set(["switch", "input_boolean", "fan", "humidifier", "media_player", "cover"]);
+/**
+ * What a person may switch on by hand besides scripts and scenes, for the card to learn habits from: switches, lights
+ * (a room's own, and groups of them), fans, players, blinds. Never a way into the house (a lock, a garage door, a gate
+ * or a door that moves, the main water valve), never a device's setting, nothing the card leaves out.
+ */
+export function startable(hass, opts, found) {
+  const st = hass.states || {}, reg = hass.entities || {};
+  const never = new Set([opts.water_valve, ...Object.values(opts.locks || {}), ...Object.values(opts.covers || {}), ...(found.units || []).filter((u) => u.kind === "door" || u.kind === "lock").flatMap((u) => [u.key, u.act])].filter(Boolean));
+  const lights = new Set((found.units || []).filter((u) => u.kind === "lights" || u.kind === "light").flatMap((u) => u.ents));
+  // A bed is never switched on from here: nor is any part of its device (a bed's blower is a fan of its own).
+  const beds = new Set((found.units || []).filter((u) => u.kind === "bed").map((u) => reg[u.key]?.device_id).filter(Boolean));
+  return Object.keys(st).filter((e) => {
+    const d = e.split(".")[0], r = reg[e];
+    if (r?.hidden || r?.entity_category || found.excluded(e) || never.has(e) || beds.has(r?.device_id)) return false;
+    if (d === "light") return lights.has(e) || Array.isArray(st[e].attributes?.entity_id); // not a lamp's parts or a strip's segments
+    if (!THINGS.has(d)) return false;
+    if (d === "cover") return !["garage", "door", "gate"].includes(found.cls(e));
+    return !(d === "media_player" && r?.platform === "spotify"); // it plays wherever its person is
+  });
+}
+
 const CACHE = "simple-status-moves", FRESH = 6 * 3600;
 /**
- * The household's own moves, learned from the activity log (scripts, scenes and what the options name).
+ * The household's own moves, learned from the activity log: scripts, scenes, what the options name, and whatever else
+ * a person may switch on by hand (startable).
  * The log is large, so what was learned is kept in this browser for six hours.
  * since: the oldest moment the home's history reaches (world.since). The recorder may keep fewer than ten days, and
  * "on 4 of the last 10 nights" must count only the nights the log still holds.
  */
 export async function learnMoves(hass, opts, found, now, since = null) {
   const named = opts.moves && typeof opts.moves === "object" ? opts.moves : {};
-  const ids = Object.keys(hass.states || {}).filter((e) => (/^(script|scene)\./.test(e) || e in named) && !found.excluded(e) && !hass.entities?.[e]?.hidden);
+  const things = new Set(startable(hass, opts, found));
+  const ids = Object.keys(hass.states || {}).filter((e) => (/^(script|scene)\./.test(e) || e in named || things.has(e)) && !found.excluded(e) && !hass.entities?.[e]?.hidden);
   if (opts.learn_moves === false || !ids.length) return [];
   const sig = `${ids.length}|${JSON.stringify(named)}|${hass.config?.time_zone}`;
   try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); if (c && c.sig === sig && now >= c.at && now - c.at < FRESH && Array.isArray(c.found)) return made(c.found, hass); } catch (_) { /* read it again */ }
   // A log that cannot be read is an error, not "no moves": the card then keeps what it learned before and asks again later.
   const rows = await hass.callWS({ type: "logbook/get_events", start_time: iso(now - DAYS * 86400), end_time: iso(now), entity_ids: ids });
   const from = Math.max(now - DAYS * 86400, Number.isFinite(since) && since < now ? since : -Infinity);
-  const nameOf = (e) => { const n = hass.states?.[e]?.attributes?.friendly_name; return typeof n === "string" && n.trim() ? n.trim() : null; }; // the log's rows for scenes and switches carry no name
+  // (The log's rows for scenes and switches carry no name. A light called after its room alone says what it is: "Kitchen lights".)
+  const nameOf = (e) => {
+    const s = hass.states?.[e], n = typeof s?.attributes?.friendly_name === "string" ? s.attributes.friendly_name.trim() : "";
+    return !n ? null : e.startsWith("light.") && !/(?:^|\s)(?:lights?|lamps?|lanterns?|chandeliers?|sconces?|spots?|strips?|bulbs?)(?:\s|$)/i.test(n) ? `${n} ${Array.isArray(s.attributes.entity_id) ? "lights" : "light"}` : n;
+  };
   const out = moves(Array.isArray(rows) ? rows : [], hass.config?.time_zone, named, (e) => found.excluded(e), { from, to: now }, nameOf);
   try { localStorage.setItem(CACHE, JSON.stringify({ sig, at: now, found: out.map((m) => ({ ...m, runs: m.runs.filter((t) => t > now - 2 * 86400) })) })); } catch (_) { /* not kept */ }
   return made(out, hass);
@@ -367,7 +395,7 @@ export async function learnMoves(hass, opts, found, now, since = null) {
 function lastRun(s, entity) {
   if (!s) return null;
   const d = entity.split(".")[0];
-  const iso = d === "script" ? s.attributes?.last_triggered : d === "scene" || d === "button" || d === "input_button" ? s.state : s.state === "on" ? s.last_changed : null;
+  const iso = d === "script" ? s.attributes?.last_triggered : d === "scene" || d === "button" || d === "input_button" ? s.state : begun(d, s.state) ? s.last_changed : null;
   const t = typeof iso === "string" ? Date.parse(iso) / 1000 : NaN;
   return Number.isFinite(t) ? t : null;
 }

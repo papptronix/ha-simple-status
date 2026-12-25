@@ -1,4 +1,4 @@
-// Simple Status 0.7.2 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.8.0 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -278,8 +278,11 @@ function planned(schedule, states, T, tz, within = 24 * 3600) {
   return out.filter((x, i) => !i || out[i - 1].say !== x.say || x.t - out[i - 1].t > 3600);
 }
 var byHand = (r) => r.context_event_type === "automation_triggered" ? /^state of event\./.test(r.context_source || "") : !!r.context_user_id;
+var STARTED = /* @__PURE__ */ new Set(["script", "scene", "button", "input_button"]);
+var BEGUN = { media_player: (s) => s === "playing" || s === "on", cover: (s) => s === "open" || s === "opening" };
+var begun = (d, s) => BEGUN[d] ? BEGUN[d](s) : s === "on";
 function moves(rows, tz, names = {}, skip = () => false, span2 = null, nameOf = () => null) {
-  const hand = /* @__PURE__ */ new Map(), runs = /* @__PURE__ */ new Map(), first = /* @__PURE__ */ new Map();
+  const hand = /* @__PURE__ */ new Map(), runs = /* @__PURE__ */ new Map(), first = /* @__PURE__ */ new Map(), who = /* @__PURE__ */ new Map();
   const list2 = (rows || []).filter((r) => r && r.entity_id && Number.isFinite(r.when)).sort((a, b) => a.when - b.when);
   if (!list2.length) return [];
   const from = Number.isFinite(span2?.from) ? span2.from : list2[0].when, to = Number.isFinite(span2?.to) ? span2.to : midnight(list2[list2.length - 1].when - EARLY, tz) + EARLY + DAY + 7200;
@@ -289,8 +292,15 @@ function moves(rows, tz, names = {}, skip = () => false, span2 = null, nameOf = 
     if (!m.has(e)) m.set(e, []);
     m.get(e).push(t);
   };
+  const later = /* @__PURE__ */ new Map(), slip = /* @__PURE__ */ new Set();
+  for (let i = list2.length - 1; i >= 0; i--) {
+    const r = list2[i], d = r.entity_id.split(".")[0], n = later.get(r.entity_id);
+    if (!STARTED.has(d) && begun(d, r.state) && n && !begun(d, n.state) && n.state !== "unavailable" && n.state !== "unknown" && n.when - r.when < 60) slip.add(r);
+    later.set(r.entity_id, r);
+  }
   for (const r of list2) {
     const e = r.entity_id, d = e.split(".")[0];
+    if (slip.has(r)) continue;
     let started2, direct;
     if (d === "script") {
       started2 = r.message === "started";
@@ -299,12 +309,18 @@ function moves(rows, tz, names = {}, skip = () => false, span2 = null, nameOf = 
       started2 = r.state !== void 0 && r.state !== "unavailable" && r.state !== "unknown";
       direct = started2 && !!r.context_user_id && r.context_domain === "scene";
     } else {
-      started2 = d === "button" || d === "input_button" ? r.state !== void 0 && r.state !== "unavailable" && r.state !== "unknown" : r.state === "on";
+      started2 = d === "button" || d === "input_button" ? r.state !== void 0 && r.state !== "unavailable" && r.state !== "unknown" : begun(d, r.state);
       direct = started2 && !!r.context_user_id && (r.context_domain === d || r.context_domain === "homeassistant");
     }
     if (!started2 || skip(e)) continue;
     add(runs, e, r.when);
-    if (direct && byHand(r)) add(hand, e, r.when);
+    if (direct && byHand(r)) {
+      add(hand, e, r.when);
+      if (r.context_user_id) {
+        if (!who.has(e)) who.set(e, {});
+        who.get(e)[r.context_user_id] = (who.get(e)[r.context_user_id] || 0) + 1;
+      }
+    }
   }
   const out = [];
   for (const [entity, every] of hand) {
@@ -327,17 +343,23 @@ function moves(rows, tz, names = {}, skip = () => false, span2 = null, nameOf = 
     const days = new Set(tod.filter(([s]) => apart(s, best.c) <= NEAR).map(([s, day]) => occasion(s, day, best.at)).filter((o) => could.has(o))).size, of = could.size;
     if (days < 3 || days < 0.3 * of || best.inside < 0.6 * tod.length) continue;
     const given = names[entity], name = (typeof given === "string" ? given : given?.say) || nameOf(entity) || rowName(list2, entity);
-    out.push({ entity, name: String(name), does: typeof given === "object" && given?.does || "", at: best.at, days, of, runs: runs.get(entity) || [] });
+    out.push({ entity, name: String(name), does: typeof given === "object" && given?.does || "", at: best.at, days, of, runs: runs.get(entity) || [], by: who.get(entity) || {}, hands: every.length });
   }
   return out.sort((a, b) => a.at - b.at);
 }
 var rowName = (rows, entity) => rows.find((r) => r.entity_id === entity && r.name)?.name || entity.split(".")[1].replace(/_/g, " ");
-function usual(found, T, tz, { before = 3 * 3600, after = NEAR, skip = {} } = {}) {
+var mine = (found, me) => {
+  const all = found || [], own = (m) => m.by?.[me] || 0;
+  if (!me) return all;
+  return all.filter((m) => STARTED.has(m.entity.split(".")[0]) || own(m) >= 2 || Object.values(m.by || {}).reduce((a, b) => a + b, 0) - own(m) <= (m.hands || 0) / 2);
+};
+function usual(found, T, tz, { before = 3 * 3600, after = NEAR, skip = {}, on = () => false, me = null } = {}) {
   const base = midnight(T - EARLY, tz), out = [];
-  for (const m of found || []) {
+  for (const m of mine(found, me)) {
     const t = wall(base, m.at, tz);
     if (m.runs.some((r) => r >= wall(base, EARLY, tz) && r <= T)) continue;
     if (skip[m.entity] === dayNo(T, tz)) continue;
+    if (on(m.entity)) continue;
     if (t - T <= before && T - t <= after) out.push({ ...m, t, kind: "usual" });
   }
   return out.sort((a, b) => a.t - b.t);
@@ -360,8 +382,12 @@ function when(t, T, tz, h12) {
   const c = clockWord(t, tz, { h12, ampm: far || other });
   return other && !/midnight|noon/.test(c) ? `${c} tomorrow` : c;
 }
-function next(w, T, { schedule, found, skip, h12 = true } = {}) {
-  const set = planned(schedule, w.states, T, w.tz), hab = usual(found, T, w.tz, { skip });
+function next(w, T, { schedule, found, skip, h12 = true, me = null, kept: kept2 = () => false } = {}) {
+  const on = (e) => {
+    const d = e.split(".")[0], s2 = w.states?.[e]?.state;
+    return !STARTED.has(d) && begun(d, s2) || kept2(e);
+  };
+  const set = planned(schedule, w.states, T, w.tz), hab = usual(found, T, w.tz, { skip, on, me });
   const soon = [...set, ...hab.filter((m) => m.t > T).map((m) => ({ t: m.t, kind: "usual", say: inSentence(m.name), entity: m.entity, days: m.days, of: m.of }))];
   for (const p of w.units.filter((u) => u.kind === "person" && w.active(u, T).on === false)) {
     const r = usualReturn(w, p, T);
@@ -478,6 +504,11 @@ var inside = (n) => {
 };
 var KIND = "water (?:leak )?(?:sensor|detector|alarm)(?: \\d+)?|water leak|flood(?: sensor| detector| alarm)?(?: \\d+)?|(?:fire|heat) (?:sensor|detector|alarm)(?: \\d+)?|leak|leaking|moisture|smoke|carbon monoxide|co|gas|detected|(?:sensor|detector|alarm)(?: \\d+)?|status";
 var WHICH = /^(?:upstairs|downstairs|upper|lower|main|front|back|rear|left|right|north|south|east|west|top|bottom|inner|outer|(?:first|second|third|ground) floor)$/;
+var BED_BY = /* @__PURE__ */ new Set(["bedjet", "eight_sleep", "sleepme_thermostat"]);
+var BED = "beds?|bedjet|mattress(?: pad| topper| cover)?|blankets?|bett|betten|matratze|heizdecke|w\xE4rmeunterbett|lit|matelas|surmatelas|cama|colch\xF3n|colchon|letto|materasso|matras|deken";
+var NO_BED = "rooms?|thermostat|ac|a c|air ?con(?:ditioner)?|hvac|heat ?pump|heater|radiator|mini ?split|floor|zimmer|heizung|klima|chambre|chauffage|clim|habitaci\xF3n|calefacci\xF3n|camera|stanza|kamer|verwarming";
+var AIRS = /* @__PURE__ */ new Set(["cool", "dry", "fan_only"]);
+var airs = (state, a) => AIRS.has(state) && Array.isArray(a?.fan_modes) && a.fan_modes.length > 1 && a.fan_modes.every((m) => /^\d+ ?%$/.test(m));
 var glob = (g2) => new RegExp("^" + g2.split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
 var matcher = (globs) => {
   const rx = (globs || []).map(glob);
@@ -547,6 +578,13 @@ function units(home, opts = {}) {
   const stands = (e) => !(members(e) || []).some((x) => x !== e && ok(x));
   const tvRooms = new Set(ids.filter((e) => e.startsWith("media_player.") && cls(e) === "tv" && ok(e)).map(areaOf).filter(Boolean));
   const unit = (key2, kind, nm, area, ents, more) => out.push({ key: key2, kind, name: nm, area, ents, quiet: ents.every(quiet2), ...more });
+  const bedIds = new Set(Array.isArray(opts.beds) ? opts.beds : []);
+  const bed = (e, n) => opts.beds !== false && (bedIds.has(e) || BED_BY.has(entities[e]?.platform) || has(n, BED) && !has(n, NO_BED));
+  const people2 = ids.filter((e) => e.startsWith("person.")).map((e) => [e, norm(name(e)).split(" ")[0]]).filter(([, f]) => f.length > 1);
+  const whose2 = (n) => {
+    const l = people2.filter(([, f]) => has(n, `${f}|${f}\u2019s|${f}s`));
+    return l.length === 1 ? l[0][0] : null;
+  };
   for (const e of ids) {
     if (!ok(e)) continue;
     const d = e.split(".")[0], at2 = states[e].attributes || {}, n = norm(name(e));
@@ -574,6 +612,7 @@ function units(home, opts = {}) {
       if (c === "receiver" && a && tvRooms.has(a)) unit(e, "speaker", name(e), a, [e], { cls: c, play: true });
       else unit(e, c === "tv" || c === "receiver" ? "tv" : "speaker", name(e), a, [e], { cls: c });
     } else if (d === "valve" && e === opts.water_valve) continue;
+    else if (d === "climate" && bed(e, n)) unit(e, "bed", name(e), a, [e], { person: whose2(n) });
     else if (d === "climate" || d === "vacuum" || d === "valve") unit(e, d, name(e), a, [e], d === "vacuum" ? { progress: progress(e) } : {});
     else if (d === "person" && Array.isArray(at2.device_trackers) && !at2.device_trackers.length && !known(states[e].state)) continue;
     else if (d === "person") unit(e, "person", name(e), null, [e]);
@@ -616,6 +655,11 @@ function units(home, opts = {}) {
       const a = areaName(u.area);
       if (short2 && a && n.startsWith(a + " ") && !/^(door|gate|window|lock|deadbolt)s?$/.test(n.slice(a.length + 1))) n = n.slice(a.length + 1);
       return the(n);
+    }
+    if (u.kind === "bed") {
+      const mates = list2.filter((x) => x.kind === "bed");
+      if (u.person && mates.filter((x) => x.person === u.person).length === 1) return `${name(u.person).trim().split(/\s+/)[0]}\u2019s bed`;
+      return mates.length === 1 ? "the bed" : the(n);
     }
     if (u.kind === "lights") return the(`${n} lights`);
     if (u.kind === "light") return the(n + (has(n, "light|lamp|lights") ? "" : " light"));
@@ -692,8 +736,8 @@ var World = class {
    * found: units(); history: { entity: [[t, state], ...] } oldest first; states: the live states; now: seconds.
    * start: how far back the history goes (what is before it is unknown). unit: "°C" where the home counts so.
    */
-  constructor(found, { history: history2 = {}, states = {}, now, start, tz, opts = {}, climate = {}, unit }) {
-    Object.assign(this, { ...found, states, now, start: start ?? now, tz, opts, climate, celsius: unit === "\xB0C" });
+  constructor(found, { history: history2 = {}, states = {}, now, start, tz, opts = {}, climate = {}, unit, me = null }) {
+    Object.assign(this, { ...found, states, now, start: start ?? now, tz, opts, climate, celsius: unit === "\xB0C", me });
     this.raw = /* @__PURE__ */ new Map();
     this._clean = /* @__PURE__ */ new Map();
     this._line = /* @__PURE__ */ new Map();
@@ -972,6 +1016,18 @@ var World = class {
     if (s && T >= this.now - 120) return reading(s.attributes);
     return null;
   }
+  /** Is this the bed of whoever looks at this screen: "your bed". */
+  mine(u) {
+    return !!this.me && !!u.person && this.states[u.person]?.attributes?.user_id === this.me;
+  }
+  /**
+   * A bed at T: what it is doing (its mode), and the number it is set to. The number only for now (the past keeps
+   * modes, not numbers), and not in a mode that only moves air. -> { mode, target: degrees or null }
+   */
+  bedAt(u, T) {
+    const mode = this.stateAt(u.key, T)[0], s = this.states[u.key], t = s?.attributes?.temperature;
+    return { mode, target: T >= this.now - 120 && s?.state === mode && !airs(mode, s.attributes) && typeof t === "number" ? t : null };
+  }
   /** A reading as it is said, the same wherever it stands: whole degrees, and half ones where the home counts in °C. */
   deg(x) {
     return this.celsius ? Math.round(x * 2) / 2 : Math.round(x);
@@ -1032,7 +1088,7 @@ function facts(w, T, { live = false, teach = {} } = {}) {
       if (rare(d())) return lasted >= minLast;
       return uncommon(d()) && everRare(w, u, a.since + minLast, T);
     };
-    const begun = keeps && w.resumed(u, a.since) || a.since, gone2 = away2 && T - Math.max(begun, sinceAway ?? begun) >= 300;
+    const begun2 = keeps && w.resumed(u, a.since) || a.since, gone2 = away2 && T - Math.max(begun2, sinceAway ?? begun2) >= 300;
     const empty = (minLast) => gone2 && d().days < ENOUGH && T - Math.max(a.since, sinceAway ?? a.since) >= minLast;
     const run2 = usualRun(w, u), long = run2 !== null && lasted > Math.max(2 * run2, 900);
     const add = (tier, group, more) => {
@@ -1066,7 +1122,7 @@ function facts(w, T, { live = false, teach = {} } = {}) {
         continue;
       }
       const wont = !!u.plain && (gone2 ? a.since <= sinceAway + 300 && mostly(emptyLike(w, u, T, sinceAway), 3) : night && mostly(d()));
-      const why = gone2 && !wont ? "away" : away2 && T - begun < 300 ? "" : night && !wont ? "night" : stays(1800) ? "rare" : long ? "long" : "";
+      const why = gone2 && !wont ? "away" : away2 && T - begun2 < 300 ? "" : night && !wont ? "night" : stays(1800) ? "rare" : long ? "long" : "";
       const raw = k === "lock" && u.key.startsWith("lock.") ? w.stateAt(u.key, held === void 0 ? T : held - 1e-3)[0] : null;
       const how = raw === "jammed" ? "jammed" : ["locking", "unlocking", "opening"].includes(raw) ? "not locked" : "";
       add(why ? "loose" : "going", k === "lock" ? "unlocked" : "open", { why, fix: held !== void 0 ? null : k === "lock" ? can.lock(u) : can.door(u), run: run2, ...how ? { how } : {}, ...wont && !why ? { wont } : {} });
@@ -1084,6 +1140,9 @@ function facts(w, T, { live = false, teach = {} } = {}) {
     } else if (k === "climate") {
       const r = w.climateAt(u, T), gap = r && known(r.target) && known(r.current) ? r.target - r.current : NaN, least = w.celsius ? 0.5 : 1;
       if (r && (r.action === "heating" && gap >= least || r.action === "cooling" && gap <= -least)) out.push({ ...fact, tier: "going", group: r.action, target: Math.round(r.target * 10) / 10, current: w.deg(r.current) });
+    } else if (k === "bed") {
+      const off = (w.states[u.key]?.attributes?.hvac_modes || []).includes("off") || feat(u.key) & 128;
+      out.push({ ...fact, tier: "going", group: "bed", why: "", fix: off ? ["off", u.key] : null, ...w.bedAt(u, T) });
     } else if (k === "vacuum") {
       const back = w.stateAt(u.key, T)[0] === "returning";
       add("going", back ? "returning" : "cleaning", { why: "", fix: back ? null : can.vacuum(u) });
@@ -1113,7 +1172,8 @@ function upkeep(home, found, opts = {}) {
 }
 
 // src/say.js
-var ORDER = ["unlocked", "open", "running", "lit", "tv", "speaker", "heating", "cooling", "cleaning", "returning"];
+var ORDER = ["unlocked", "open", "running", "lit", "bed", "tv", "speaker", "heating", "cooling", "cleaning", "returning"];
+var BED2 = { heat: "warming", cool: "cooling", dry: "drying", fan_only: "airing" };
 var STATE = { unlocked: ["unlocked", "locked"], open: ["open", "closed"], lit: ["on", "off"], tv: ["on", "off"], speaker: ["playing", "off"], running: ["running", "off"] };
 var VERB = { lock: "Lock", close: "Close", off: "Turn off", pause: "Pause", stop: "Stop", dock: "Send home" };
 var SHORT = { unlocked: "lock up", open: "close up", lit: "lights off", tv: "TV off", speaker: "music off", running: "water off" };
@@ -1189,6 +1249,13 @@ function clause(w, group, fs, m) {
       return [X("lights"), ` are${why ? "" : still} on in ${where}${why}`];
     }
     return [...and(fs.map((f) => named(f.u, m))), ` ${n === 1 && fs[0].u.kind === "light" && !several(fs[0].u) ? "is" : "are"}${still} on`];
+  }
+  if (group === "bed") {
+    if (n > 2) return [X(`${n} beds`), " are on"];
+    const l = fs.slice().sort((a2, b2) => w.mine(b2.u) - w.mine(a2.u)), own = (f) => w.mine(f.u) ? "your bed" : f.u.label || f.u.name;
+    const is = (f) => f.target !== null ? " at " : " ", word = (f) => X(f.target !== null ? `${w.deg(f.target)}\xB0` : BED2[f.mode] || "on", f);
+    const [a, b] = l, more = !b ? [] : /’s bed$/.test(own(b)) ? [`, ${own(b).slice(0, -4)}${b.target !== null ? "" : " is"}${is(b)}`, word(b)] : [` and ${own(b)} is${is(b)}`, word(b)];
+    return [`${own(a)} is${is(a)}`, word(a), ...more];
   }
   if (group === "tv") {
     if (n === 1) return fs[0].u.place ? ["the ", X("TV", fs[0]), ` is${still} on in ${fs[0].u.place}`] : [X(fs[0].u.name, fs[0]), ` is${still} on`];
@@ -1591,8 +1658,8 @@ function movement(w, tr) {
   let led = null;
   const own = (h) => !(led ||= comings(opened(), all(), to)).some((c) => h.t >= c.t - LAG && h.t <= Math.min(c.end, c.doors[c.doors.length - 1].t + LED));
   for (const [place, ents] of rooms) {
-    const lists = ents.map((e) => w.series(e)), mine2 = lists.flatMap((l) => hits(l, [[from, to]])).map((h) => ({ ...h, place }));
-    if (!mine2.length) continue;
+    const lists = ents.map((e) => w.series(e)), mine3 = lists.flatMap((l) => hits(l, [[from, to]])).map((h) => ({ ...h, place }));
+    if (!mine3.length) continue;
     ask.push(...ents);
     const since2 = Math.max(w.start, Math.min(...lists.map((l) => l[0]?.[0] ?? Infinity))), spans = [], days = [];
     for (let d = midnight(Math.floor(since2), w.tz), i = 0; d < today2 && i < 40; i++) {
@@ -1608,10 +1675,10 @@ function movement(w, tr) {
     const pets = days.some((moved, i) => {
       if (moved) on++;
       return on >= 3 && on * 2 >= i + 1;
-    }), n = days.length < 3 ? stretches(mine2).length : 0;
+    }), n = days.length < 3 ? stretches(mine3).length : 0;
     if (pets) usual2.push(at(place));
     else if (n > 3 && n > (to - from) / 10800) often.push(`${at(place)} ${n} times`);
-    else tell.push(...mine2);
+    else tell.push(...mine3);
   }
   const notes = [usual2.length && `Movement ${and2(usual2)} is usual while nobody is home.`, often.length && `Movement ${and2(often)}: taken for a pet.`].filter(Boolean);
   return { hits: tell.sort((a, b) => a.t - b.t), notes, ask };
@@ -1646,8 +1713,8 @@ function switched(w, tr) {
   const list2 = switches(w, tr), who = judged(w, list2), own = list2.filter((c) => who.get(c.key) === "own");
   const events = [], often = [];
   for (const u of new Set(own.map((c) => c.u))) {
-    const mine2 = own.filter((c) => c.u === u), lit = u.kind.startsWith("light"), ons = mine2.filter((c) => c.on);
-    const tell = mine2.filter((c) => c.on || !ons.some((o) => o.end !== null && Math.abs(o.end - c.t) < 2));
+    const mine3 = own.filter((c) => c.u === u), lit = u.kind.startsWith("light"), ons = mine3.filter((c) => c.on);
+    const tell = mine3.filter((c) => c.on || !ons.some((o) => o.end !== null && Math.abs(o.end - c.t) < 2));
     const where = u.place || "", name = (u.label || u.name || "").replace(/^the /, "");
     const what = lit ? "lights" : u.kind === "tv" ? "tv" : "music";
     const place = lit ? u.kind === "lights" && where ? `in ${where}` : `the ${name}` : where ? `in ${where}` : `the ${name}`;
@@ -1953,7 +2020,7 @@ function build(hass, opts, now, found, { main, seen: seen2, warm, caught } = {})
   const history2 = {}, climate = {};
   for (const part of [main, seen2]) for (const [e, rows] of Object.entries(part || {})) if (Array.isArray(rows)) history2[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lc ?? r.lu, r.s]);
   for (const [e, rows] of Object.entries(warm || {})) if (Array.isArray(rows)) climate[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lu, reading(r.a)]);
-  const world = new World(found, { history: history2, states: hass.states, now, start: now - DAYS * 86400, tz: hass.config?.time_zone, opts, climate, unit: hass.config?.unit_system?.temperature });
+  const world = new World(found, { history: history2, states: hass.states, now, start: now - DAYS * 86400, tz: hass.config?.time_zone, opts, climate, unit: hass.config?.unit_system?.temperature, me: hass.user?.id || null });
   world.sightings = [];
   world.gaps = [];
   world.recorded = [];
@@ -2060,10 +2127,10 @@ async function whose(hass, world, now) {
       const rows = await Promise.resolve().then(() => hass.callWS({ type: "logbook/get_events", start_time: iso(g2[0].t - AROUND), end_time: iso(g2[g2.length - 1].t + AROUND) })).catch(() => null);
       if (!Array.isArray(rows)) return;
       for (const c of g2) {
-        const near = rows.filter((r) => r && Number.isFinite(r.when) && Math.abs(r.when - c.t) <= AROUND), about2 = new Set(c.u.about || c.u.ents), mine2 = near.filter((r) => about2.has(r.entity_id));
+        const near = rows.filter((r) => r && Number.isFinite(r.when) && Math.abs(r.when - c.t) <= AROUND), about2 = new Set(c.u.about || c.u.ents), mine3 = near.filter((r) => about2.has(r.entity_id));
         const asked = (r) => !!r.context_domain || !!r.context_event_type && r.context_event_type !== "state_changed" || ACT.test(r.context_entity_id || "");
         const acted = (r) => ACT.test(r.entity_id || "") && !(r.entity_id.startsWith("script.") && r.state === "off") && r.when >= c.t - ACTED && r.when <= c.t && !about2.has(r.context_entity_id);
-        known2.set(c.key, mine2.some((r) => r.context_user_id) ? "app" : mine2.some(asked) || near.some(acted) ? "ha" : "own");
+        known2.set(c.key, mine3.some((r) => r.context_user_id) ? "app" : mine3.some(asked) || near.some(acted) ? "ha" : "own");
         learned = true;
       }
     }));
@@ -2192,11 +2259,27 @@ function watched(found, opts) {
   }
   return { ids: [.../* @__PURE__ */ new Set([...ids, ...motion])], also: [...also] };
 }
+var THINGS = /* @__PURE__ */ new Set(["switch", "input_boolean", "fan", "humidifier", "media_player", "cover"]);
+function startable(hass, opts, found) {
+  const st = hass.states || {}, reg = hass.entities || {};
+  const never = new Set([opts.water_valve, ...Object.values(opts.locks || {}), ...Object.values(opts.covers || {}), ...(found.units || []).filter((u) => u.kind === "door" || u.kind === "lock").flatMap((u) => [u.key, u.act])].filter(Boolean));
+  const lights = new Set((found.units || []).filter((u) => u.kind === "lights" || u.kind === "light").flatMap((u) => u.ents));
+  const beds = new Set((found.units || []).filter((u) => u.kind === "bed").map((u) => reg[u.key]?.device_id).filter(Boolean));
+  return Object.keys(st).filter((e) => {
+    const d = e.split(".")[0], r = reg[e];
+    if (r?.hidden || r?.entity_category || found.excluded(e) || never.has(e) || beds.has(r?.device_id)) return false;
+    if (d === "light") return lights.has(e) || Array.isArray(st[e].attributes?.entity_id);
+    if (!THINGS.has(d)) return false;
+    if (d === "cover") return !["garage", "door", "gate"].includes(found.cls(e));
+    return !(d === "media_player" && r?.platform === "spotify");
+  });
+}
 var CACHE = "simple-status-moves";
 var FRESH = 6 * 3600;
 async function learnMoves(hass, opts, found, now, since2 = null) {
   const named2 = opts.moves && typeof opts.moves === "object" ? opts.moves : {};
-  const ids = Object.keys(hass.states || {}).filter((e) => (/^(script|scene)\./.test(e) || e in named2) && !found.excluded(e) && !hass.entities?.[e]?.hidden);
+  const things = new Set(startable(hass, opts, found));
+  const ids = Object.keys(hass.states || {}).filter((e) => (/^(script|scene)\./.test(e) || e in named2 || things.has(e)) && !found.excluded(e) && !hass.entities?.[e]?.hidden);
   if (opts.learn_moves === false || !ids.length) return [];
   const sig = `${ids.length}|${JSON.stringify(named2)}|${hass.config?.time_zone}`;
   try {
@@ -2207,8 +2290,8 @@ async function learnMoves(hass, opts, found, now, since2 = null) {
   const rows = await hass.callWS({ type: "logbook/get_events", start_time: iso(now - DAYS * 86400), end_time: iso(now), entity_ids: ids });
   const from = Math.max(now - DAYS * 86400, Number.isFinite(since2) && since2 < now ? since2 : -Infinity);
   const nameOf = (e) => {
-    const n = hass.states?.[e]?.attributes?.friendly_name;
-    return typeof n === "string" && n.trim() ? n.trim() : null;
+    const s = hass.states?.[e], n = typeof s?.attributes?.friendly_name === "string" ? s.attributes.friendly_name.trim() : "";
+    return !n ? null : e.startsWith("light.") && !/(?:^|\s)(?:lights?|lamps?|lanterns?|chandeliers?|sconces?|spots?|strips?|bulbs?)(?:\s|$)/i.test(n) ? `${n} ${Array.isArray(s.attributes.entity_id) ? "lights" : "light"}` : n;
   };
   const out = moves(Array.isArray(rows) ? rows : [], hass.config?.time_zone, named2, (e) => found.excluded(e), { from, to: now }, nameOf);
   try {
@@ -2220,7 +2303,7 @@ async function learnMoves(hass, opts, found, now, since2 = null) {
 function lastRun(s, entity) {
   if (!s) return null;
   const d = entity.split(".")[0];
-  const iso2 = d === "script" ? s.attributes?.last_triggered : d === "scene" || d === "button" || d === "input_button" ? s.state : s.state === "on" ? s.last_changed : null;
+  const iso2 = d === "script" ? s.attributes?.last_triggered : d === "scene" || d === "button" || d === "input_button" ? s.state : begun(d, s.state) ? s.last_changed : null;
   const t = typeof iso2 === "string" ? Date.parse(iso2) / 1e3 : NaN;
   return Number.isFinite(t) ? t : null;
 }
@@ -2312,6 +2395,8 @@ function clean(c) {
     moves: Object.fromEntries(Object.entries(map(c.moves)).filter(([, v]) => typeof v === "string" || v && typeof v.say === "string")),
     learn_moves: c.learn_moves !== false,
     store: typeof map(c.store).hush === "string" && typeof map(c.store).normal === "string" ? { hush: c.store.hush, normal: c.store.normal } : null,
+    beds: c.beds === false ? false : list2(c.beds),
+    // more beds than are found by themselves; false: none is one
     water_valve: typeof c.water_valve === "string" && /^(valve|switch)\./.test(c.water_valve) ? c.water_valve : "",
     low_battery: Number.isFinite(+c.low_battery) && c.low_battery !== null && c.low_battery !== "" ? +c.low_battery : 15,
     wide: c.wide === true,
@@ -2594,7 +2679,7 @@ p.body b { font-weight: 500; color: var(--ink); }
 /* The one place for buttons, always just above the line. */
 .slot { margin: 0 0 14px; } .slot.none { margin: 0; }
 .cap { display: flex; align-items: baseline; gap: 12px; font-size: 13.5px; line-height: 1.4; color: var(--soft); margin: 0 2px 9px; }
-.cap b, .cap button { color: var(--ink); font-weight: 600; } .cap > button { margin-left: auto; white-space: nowrap; padding: 6px 0; margin-block: -6px; }
+.cap b, .cap button { color: var(--ink); font-weight: 600; } .cap > button { margin-left: auto; white-space: nowrap; padding: 6px 0; margin-block: -6px; } .cap > button:disabled { color: var(--soft); }
 .cap .u { border-bottom: 1.5px dotted var(--faint); border-radius: 0; position: relative; } .cap .u::after { content: ""; position: absolute; inset: -10px 0; }
 /* A name in the line that is a word itself ("hall, kitchen"): as it was read, and a finger's height to hit. */
 .cap .n { font-weight: inherit; white-space: nowrap; line-height: 1.4; } .cap .n::after { inset: -4.5px -2px; } .cap.names { line-height: 2.2; } /* (lines of names stand as far apart as a name can be hit: one on the next line is not under the finger that meant this one) */
@@ -2704,6 +2789,13 @@ function stepper(hass, entity, keep) {
   const on = keep === "low" || keep === "high" ? keep : a.hvac_action === "cooling" ? "high" : /heating$/.test(a.hvac_action) || typeof now !== "number" || now - low <= high - now ? "low" : "high";
   return on === "low" ? { entity, value: low, step, min, max: Math.min(max, high), side: on, low, high } : { entity, value: high, step, min: Math.max(min, low), max, side: on, low, high };
 }
+function bedStep(hass, entity, keep) {
+  const s = hass.states?.[entity], a = s?.attributes || {};
+  if (!s || !known(s.state) || s.state === "off") return null;
+  if (!airs(s.state, a)) return stepper(hass, entity, keep);
+  const all = a.fan_modes.map((m) => parseInt(m, 10)).sort((x, y) => x - y), value = parseInt(a.fan_mode, 10);
+  return (+a.supported_features || 0) & 8 && Number.isFinite(value) ? { entity, value, step: all[1] - all[0] || 5, min: all[0], max: all[all.length - 1], air: true } : null;
+}
 var side = (step, value = step?.value) => step?.side ? `${step.side === "low" ? "heat" : "cool"} to ${value}\xB0` : "";
 function touch(w, said, k, T, hass, keep) {
   const h12 = w.opts.h24 !== true, o = { h12 }, night = isNight(T, w.tz), own = (e) => /^[a-z_]+\.[a-z0-9_]+$/.test(e) ? e : null;
@@ -2722,6 +2814,10 @@ function touch(w, said, k, T, hass, keep) {
     if (!l.length) return null;
     return { title: "Lights", text: `${some.map(name).join(", ")}${more}`, words: [...some.flatMap((u2, i) => [...i ? [", "] : [], { t: name(u2), k: u2.key }]), ...more ? [more] : []], keys: free.length ? [{ label: free.length > 1 ? "Turn all off" : "Turn off", calls: free.map((u2) => ({ how: "off", key: u2.key, entity: u2.key, ask: false, name: u2.label || u2.name })), ask: free.length > 1, quiet: true }] : [] };
   }
+  if (k === "group:bed") {
+    const fs = said.facts.filter((f2) => f2.group === "bed"), name = (f2) => (w.mine(f2.u) ? "your bed" : f2.u.label || f2.u.name).replace(/^the /, "");
+    return fs.length ? { title: "Beds", text: fs.map(name).join(", "), words: fs.flatMap((f2, i) => [...i ? [", "] : [], { t: name(f2), k: f2.u.key }]), keys: [] } : null;
+  }
   if (k.startsWith("group:")) {
     const g2 = k.slice(6), fs = said.facts.filter((f2) => f2.group === g2 && f2.tier === "going"), fix = fs.filter((f2) => f2.fix);
     if (!fs.length) return null;
@@ -2730,6 +2826,11 @@ function touch(w, said, k, T, hass, keep) {
   }
   let f = said.facts.find((x) => x.u.key === k && x.tier !== "small");
   const u = w.byKey.get(k);
+  if (u?.kind === "bed") {
+    if (!f) return null;
+    const name = w.mine(u) ? "your bed" : u.label || u.name;
+    return { title: bare2(name), text: `${BED2[f.mode] || "on"}${from(f)}`, open: own(k), step: bedStep(hass, k, keep), keys: f.fix ? [{ label: DO.off, calls: [{ how: "off", key: k, entity: f.fix[1], ask: false, name }], ask: false, quiet: true, link: true }] : [] };
+  }
   if (u?.kind === "climate") {
     const r = w.climateAt(u, T), guarded = u.area && said.guarded?.has(u.area), step = guarded ? null : stepper(hass, k, keep);
     return { title: bare2(u.name), text: known(r?.current) && Number.isFinite(+r.current) ? `${w.deg(r.current)}\xB0 now` : "", open: k, step, keys: [] };
@@ -2772,6 +2873,7 @@ function did(c, w, states) {
   const s = states[c.entity]?.state, u = w.byKey.get(c.key);
   if (c.how === "lock") return s === "locked";
   if (c.how === "close" || c.how === "shut") return s === "closed" || s === "off";
+  if (c.how === "off" && u?.kind === "bed") return s === "off";
   if (c.how === "off") return u && (u.kind === "lights" || u.kind === "light") ? u.ents.every((e) => states[e]?.state !== "on") : ["off", "standby", "unavailable"].includes(s);
   if (c.how === "pause") return s !== "playing" && s !== "cleaning";
   if (c.how === "play") return s === "playing";
@@ -2786,7 +2888,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.7.2" : "dev";
+var VERSION = true ? "0.8.0" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -2812,7 +2914,7 @@ var LISTED = 600;
 var SEEN3 = "simple-status-seen";
 var CLEARED = "simple-status-cleared";
 var CAP = "--ha-view-sections-column-max-width";
-var LABEL = { theme: "Look", height: "Height", wide: "Use the whole width of the page", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what is started by hand every evening", hush: "Helper for \u201CFine tonight\u201D", normal: "Helper for \u201CAlways fine\u201D" };
+var LABEL = { theme: "Look", height: "Height", wide: "Use the whole width of the page", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for \u201CFine tonight\u201D", normal: "Helper for \u201CAlways fine\u201D" };
 var HELP = { height: "A CSS length, such as 600px", wide: "For a page of its own on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as \u201CShut off the water\u201D when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
 var SimpleStatusCard = class extends HTMLElement {
   constructor() {
@@ -3055,12 +3157,12 @@ var SimpleStatusCard = class extends HTMLElement {
     this._sure = false;
     clearTimeout(this._rl);
     clearTimeout(this._retry);
-    const hass = this._hass, now = Date.now() / 1e3, epoch = this._epoch, mine2 = this._opts;
+    const hass = this._hass, now = Date.now() / 1e3, epoch = this._epoch, mine3 = this._opts;
     let opts = null, read = false;
     this._tried = now;
     if (!this._world) this._refresh();
     const slow = setTimeout(() => {
-      if (!this._world && opts && mine2 === this._opts) try {
+      if (!this._world && opts && mine3 === this._opts) try {
         const t = Date.now() / 1e3;
         this._take(present(this._hass, opts, t), opts, this._hass, t);
       } catch (_) {
@@ -3071,7 +3173,7 @@ var SimpleStatusCard = class extends HTMLElement {
       const { opts: at2, missing } = inRooms(this._opts, hass.areas);
       opts = { ...at2, h24: this._h24(hass) };
       const r = await load(hass, opts, now);
-      if (mine2 !== this._opts) {
+      if (mine3 !== this._opts) {
         this._again = true;
         return;
       }
@@ -3095,7 +3197,7 @@ var SimpleStatusCard = class extends HTMLElement {
             }
           });
         }
-        if (mine2 !== this._opts) {
+        if (mine3 !== this._opts) {
           this._again = true;
           return;
         }
@@ -3531,7 +3633,10 @@ var SimpleStatusCard = class extends HTMLElement {
     this._checkWait();
     if (!st) this._doubt = starting(hass) ? "starting" : !this._past && !this._none || this._owed ? "unread" : "";
     const said = say(w, Math.min(T, now), { live, alone: !!this._trip?.out, inside: live && this._events.some((e) => e.going), teach: this._teach, upkeep: live ? upkeep(homeOf(hass), this._found, w.opts) : [], doubt: this._doubt, past: this._past });
-    const nx = next(w, now, { schedule: w.opts.schedule, found: this._moves || [], skip: this._teach.skip, h12 });
+    const nx = next(w, now, { schedule: w.opts.schedule, found: this._moves || [], skip: this._teach.skip, h12, me: hass.user?.id || null, kept: (e) => {
+      const a = this._found?.areaOf(e);
+      return !!a && said.guarded.has(a);
+    } });
     if (live) this._said = said;
     const away2 = this._trip, seen2 = away2 && live && said.tone === "calm";
     this._next = nx;
@@ -3586,19 +3691,19 @@ var SimpleStatusCard = class extends HTMLElement {
       shut = +localStorage.getItem(SEEN3) || 0;
     } catch (_) {
     }
-    const far = this._store.marks(this._hass), mine2 = { shut: Math.max(shut, this._shut || 0), cleared: 0 };
-    shut = Math.max(mine2.shut, far.shut);
+    const far = this._store.marks(this._hass), mine3 = { shut: Math.max(shut, this._shut || 0), cleared: 0 };
+    shut = Math.max(mine3.shut, far.shut);
     let cleared = 0;
     try {
       cleared = +localStorage.getItem(CLEARED) || 0;
     } catch (_) {
     }
-    mine2.cleared = Math.max(cleared, this._cleared || 0);
-    cleared = Math.max(mine2.cleared, far.cleared);
+    mine3.cleared = Math.max(cleared, this._cleared || 0);
+    cleared = Math.max(mine3.cleared, far.cleared);
     if (this._hass?.connected !== false && !this._stale) {
-      for (const k of ["cleared", "shut"]) if (mine2[k] > far[k] && (this._handed ||= {})[k] !== mine2[k]) {
-        this._handed[k] = mine2[k];
-        this._store.mark(this._hass, k, mine2[k], Date.now() / 1e3).catch(() => {
+      for (const k of ["cleared", "shut"]) if (mine3[k] > far[k] && (this._handed ||= {})[k] !== mine3[k]) {
+        this._handed[k] = mine3[k];
+        this._store.mark(this._hass, k, mine3[k], Date.now() / 1e3).catch(() => {
         });
       }
     }
@@ -3779,12 +3884,14 @@ var SimpleStatusCard = class extends HTMLElement {
     let say2 = v.note ? s.after ? "" : esc(v.note) : armed?.does ? esc(cap(armed.does)) : s.say, link = v.note ? v.more : s.link;
     let h = s.picture ? this._picture(s.picture) : "";
     if (s.shot) h = `<button class="shot" data-act="event"${s.shot.open ? "" : " disabled"}><img src="${esc(s.shot.url)}" data-pic="${esc(s.shot.id)}" alt=""><span>${s.shot.at ? `<b>${esc(s.shot.at)}</b> ` : ""}${esc(s.shot.what)}</span></button>`;
-    if (say2 || link) h += `<div class="cap${/class="u n"/.test(say2 || "") ? " names" : ""}"><span>${tied(say2 || "")}</span>${link ? `<button data-act="${esc(link[0])}" data-k="${esc(link[2] || "")}">${esc(link[1])}</button>` : ""}</div>`;
+    const li = link ? -1 : s.keys.findIndex((k) => k.link), lk = s.keys[li], busy = lk && this._doing(lk);
+    if (say2 || link || lk) h += `<div class="cap${/class="u n"/.test(say2 || "") ? " names" : ""}"><span>${tied(say2 || "")}</span>${link ? `<button data-act="${esc(link[0])}" data-k="${esc(link[2] || "")}">${esc(link[1])}</button>` : lk ? `<button data-act="do" data-k="${li}"${busy || off ? " disabled" : ""}>${esc(busy || lk.label)}</button>` : ""}</div>`;
     if (s.step) {
-      const t = this._temp(s.step);
-      h += `<div class="row"><button class="go quiet s" data-act="less" aria-label="Cooler">\u2212</button><span class="go quiet t" aria-live="polite">${t}\xB0</span><button class="go quiet s" data-act="more" aria-label="Warmer">+</button></div>`;
+      const t = this._temp(s.step), air = s.step.air;
+      h += `<div class="row"><button class="go quiet s" data-act="less" aria-label="${air ? "Less air" : "Cooler"}">\u2212</button><span class="go quiet t" aria-live="polite">${t}${air ? " %" : "\xB0"}</span><button class="go quiet s" data-act="more" aria-label="${air ? "More air" : "Warmer"}">+</button></div>`;
     }
-    if (s.keys.length) h += `<div class="row">${s.keys.map((k, i) => {
+    if (s.keys.some((k) => k !== lk)) h += `<div class="row">${s.keys.map((k, i) => {
+      if (k === lk) return "";
       const a = k === armed, at2 = this._doing(k);
       return `<button class="go${k.quiet ? " quiet" : ""}${a ? " armed" : ""}" data-act="do" data-k="${i}"${at2 || off ? " disabled" : ""}>${esc(at2 || (a ? k.move ? "Tap again to start" : `Tap again to ${lower(k.label)}` : k.label))}</button>`;
     }).join("")}</div>`;
@@ -3804,13 +3911,13 @@ var SimpleStatusCard = class extends HTMLElement {
     let m = `<div class="track"></div>`;
     for (const s of homeBand(w, start, now)) m += seg(s.from, s.to, s.out ? "out" : "in");
     const late = this._late(now).map((x) => x.slice()), open = live ? [...said.loose, ...said.alarm].filter((l) => l.since !== null) : [];
-    const begun = open.length ? Math.max(start, Math.min(...open.map((l) => l.since))) : null;
-    if (begun !== null) {
+    const begun2 = open.length ? Math.max(start, Math.min(...open.map((l) => l.since))) : null;
+    if (begun2 !== null) {
       const last2 = late[late.length - 1];
-      if (last2 && last2[1] >= begun) {
-        last2[0] = Math.min(last2[0], begun);
+      if (last2 && last2[1] >= begun2) {
+        last2[0] = Math.min(last2[0], begun2);
         last2[1] = now;
-      } else late.push([begun, now]);
+      } else late.push([begun2, now]);
     }
     for (const [a, b] of late) m += seg(a, b, "late");
     const soon = nx.soon.filter((s) => s.t > now + 240 && s.t <= end);
@@ -3825,7 +3932,7 @@ var SimpleStatusCard = class extends HTMLElement {
     for (const s of soon) m += `<div class="dot" style="left:${X(s.t)}"></div>`;
     if (live && said.tone !== "alarm") {
       const size = (t) => t.length * 6.7, first = nx.first;
-      const from = begun !== null && open.some((l) => l.since === begun && !l.atLeast) ? `since ${clock(begun, tz, { ...o, ampm: false })}` : "";
+      const from = begun2 !== null && open.some((l) => l.since === begun2 && !l.atLeast) ? `since ${clock(begun2, tz, { ...o, ampm: false })}` : "";
       if (from) m += `<div class="name late" style="left:0">${esc(from)}</div>`;
       const list2 = [...(first ? soon.filter((s) => s.say === first.say) : []).slice(0, 1), ...soon.filter((s) => s.say !== first?.say && s.t > (soon.find((x) => x.say === first?.say)?.t ?? 0))].map((s) => ({ s, at: s.kind === "set" ? clockWord(s.t, tz, { ...o, ampm: false }) : `around ${clock(about(s.t), tz, { ...o, ampm: false })}`, say: s.say.replace(/^the /, "") }));
       if (!list2.length && first) list2.push({ s: { t: end }, at: first.at, say: first.say.replace(/^the /, "") });
@@ -4028,6 +4135,7 @@ var SimpleStatusCard = class extends HTMLElement {
       const on = u.ents.filter((x) => isOn(x, hass.states[x]?.state));
       return on.length ? hass.callService("light", "turn_off", { entity_id: on }) : Promise.resolve();
     }
+    if (c.how === "off" && e.startsWith("climate.")) return (hass.states[e]?.attributes?.hvac_modes || []).includes("off") ? hass.callService("climate", "set_hvac_mode", { entity_id: e, hvac_mode: "off" }) : hass.callService("climate", "turn_off", { entity_id: e });
     if (c.how === "off") return hass.callService("media_player", "turn_off", { entity_id: e });
     if (c.how === "pause" && e.startsWith("vacuum.")) return hass.callService("vacuum", "pause", { entity_id: e });
     if (c.how === "pause") return hass.callService("media_player", "media_pause", { entity_id: e });
@@ -4111,8 +4219,8 @@ var SimpleStatusCard = class extends HTMLElement {
         if (k.move === x.move) return "Starting\u2026";
         continue;
       }
-      const mine2 = (k.calls || []).filter((c) => x.calls.some((o) => o.entity === c.entity && o.how === c.how && !o.failed && !did(o, this._world, this._hass.states)));
-      if (mine2.length) return doing(mine2);
+      const mine3 = (k.calls || []).filter((c) => x.calls.some((o) => o.entity === c.entity && o.how === c.how && !o.failed && !did(o, this._world, this._hass.states)));
+      if (mine3.length) return doing(mine3);
     }
     return "";
   }
@@ -4157,14 +4265,18 @@ var SimpleStatusCard = class extends HTMLElement {
   // asked for is shown until the thermostat's own target moves.
   _temp(step) {
     const t = this._view.temp;
-    return t && t.entity === step.entity && t.side === step.side && !(t.sent && step.value !== t.from) ? t.value : step.value;
+    return t && t.entity === step.entity && t.side === step.side && t.air === !!step.air && !(t.sent && step.value !== t.from) ? t.value : step.value;
+  }
+  /** The number as the thing itself has it now: a thermostat's target, a bed's degrees or its air. */
+  _stepNow(t) {
+    return this._world.byKey.get(t.entity)?.kind === "bed" ? bedStep(this._hass, t.entity, t.side) : stepper(this._hass, t.entity, t.side);
   }
   _step(by) {
     const v = this._view, s = this._one(this._said, Date.now() / 1e3)?.step;
     if (!s || this._hass.connected === false || this._stale) return;
-    const value = Math.round(Math.min(s.max, Math.max(s.min, this._temp(s) + by * s.step)) * 100) / 100, was = v.temp && v.temp.entity === s.entity && v.temp.side === s.side ? v.temp : null;
+    const value = Math.round(Math.min(s.max, Math.max(s.min, this._temp(s) + by * s.step)) * 100) / 100, was = v.temp && v.temp.entity === s.entity && v.temp.side === s.side && v.temp.air === !!s.air ? v.temp : null;
     clearTimeout(v.temp?.timer);
-    v.temp = { entity: s.entity, side: s.side, value, asked: was?.sent ? was.value : was?.asked, at: performance.now(), timer: setTimeout(() => this._sendTemp(), 900) };
+    v.temp = { entity: s.entity, side: s.side, air: !!s.air, value, asked: was?.sent ? was.value : was?.asked, at: performance.now(), timer: setTimeout(() => this._sendTemp(), 900) };
     this._refresh();
   }
   _sendTemp() {
@@ -4172,25 +4284,28 @@ var SimpleStatusCard = class extends HTMLElement {
     if (!t || t.sent) return;
     clearTimeout(t.timer);
     t.sent = true;
-    const s = stepper(hass, t.entity, t.side), lost = () => {
+    const what = this._world.byKey.get(t.entity)?.kind === "bed" ? "bed" : "thermostat", sign = t.air ? " %" : "\xB0";
+    const s = this._stepNow(t), lost = () => {
       if (v.temp !== t) return;
       clearTimeout(t.timer);
       v.temp = null;
-      this._note("That did not reach the thermostat.");
+      this._note(`That did not reach the ${what}.`);
     };
-    if (!s || s.side !== t.side) return lost();
+    if (!s || s.side !== t.side || !!s.air !== t.air) return lost();
     if (s.value === t.value && (t.asked === void 0 || t.asked === t.value)) {
       v.temp = null;
       return this._refresh();
     }
     t.from = s.value;
     const to = t.side ? { target_temp_low: t.side === "low" ? t.value : s.low, target_temp_high: t.side === "high" ? t.value : s.high } : { temperature: t.value };
-    Promise.resolve().then(() => hass.callService("climate", "set_temperature", { entity_id: t.entity, ...to })).catch(lost);
+    const air = t.air && (hass.states[t.entity]?.attributes?.fan_modes || []).find((m) => parseInt(m, 10) === t.value);
+    if (t.air && !air) return lost();
+    Promise.resolve().then(() => t.air ? hass.callService("climate", "set_fan_mode", { entity_id: t.entity, fan_mode: air }) : hass.callService("climate", "set_temperature", { entity_id: t.entity, ...to })).catch(lost);
     t.timer = setTimeout(() => {
       if (v.temp !== t) return;
-      const now = stepper(this._hass, t.entity, t.side);
+      const now = this._stepNow(t);
       v.temp = null;
-      if (now && now.side === t.side && now.value === t.from && now.value !== t.value) this._note(`The thermostat stayed at ${now.value}\xB0.`);
+      if (now && now.side === t.side && !!now.air === t.air && now.value === t.from && now.value !== t.value) this._note(`The ${what} stayed at ${now.value}${sign}.`);
       else this._refresh();
     }, Math.max(0, 12e3 - (performance.now() - t.at)));
   }
@@ -4206,7 +4321,8 @@ var SimpleStatusCard = class extends HTMLElement {
     v.note = "";
     v.more = null;
     v.waits.push(x);
-    Promise.resolve().then(() => d === "script" || d === "scene" ? hass.callService(d, "turn_on", { entity_id: entity }) : press ? hass.callService(d, "press", { entity_id: entity }) : hass.callService("homeassistant", "turn_on", { entity_id: entity })).then(() => {
+    const play = d === "media_player" && hass.states[entity].state !== "off" && (+hass.states[entity].attributes?.supported_features || 0) & 16384;
+    Promise.resolve().then(() => d === "script" || d === "scene" ? hass.callService(d, "turn_on", { entity_id: entity }) : press ? hass.callService(d, "press", { entity_id: entity }) : play ? hass.callService("media_player", "media_play", { entity_id: entity }) : hass.callService("homeassistant", "turn_on", { entity_id: entity })).then(() => {
       const now = Date.now() / 1e3, runs = (this._moves || []).find((o) => o.entity === entity)?.runs;
       x.done = true;
       if (runs && !runs.some((r) => Math.abs(r - now) < 5)) runs.push(now);
@@ -4777,12 +4893,12 @@ async function cli() {
     await end(0);
   }
 }
-var mine = false;
+var mine2 = false;
 try {
-  mine = !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  mine2 = !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
 } catch (_) {
 }
-if (mine) cli();
+if (mine2) cli();
 export {
   VERSION,
   run

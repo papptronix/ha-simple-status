@@ -20,6 +20,7 @@
 - 👆 **One button.** It names what it will do, asks again before it locks or closes, then tells you whether it worked.
 - ✍️ **Every word is a control.** Touch "TV", "5 rooms" or "70°" and the button becomes Pause, Turn all off, or − and +.
 - 📊 **It knows what's normal.** It learns from your home's last ten days, so your usual evening is never news.
+- 🕰️ **It knows what you do about now.** The coffee maker at 6:45, the radio, "good night": offered when it is time, one quiet button.
 - 📏 **See how far along things are.** The line under a word fills up: the robot's round, the way to 70°.
 - 🕘 **Your day as a line.** Who was home, what was left too long, what comes next. Drag back to see earlier, or forward to see later.
 - 🚪 **Nobody home? It becomes your trip.** "All quiet", or "2 visits, a package" with their pictures, from when you left until now.
@@ -70,11 +71,20 @@ Amber words need you. Underlined words are what is going on. Touch either and th
 | Lights | Turn off, or **Turn all off** for several rooms |
 | A TV or music | What it can do: Pause, Play, Turn off |
 | The temperature | − and + |
+| Your bed | − and +, and **Turn off** at the end of its line |
 | A robot vacuum | Pause, and Send home |
 | A package | Its picture, and the page you choose |
 
 Touch the word again, or wait a minute, to go back. A thermostat in Auto (heat/cool) has two targets: − and + move the
 one it is working on, or the nearer one while it rests, and the line above them says which: "heat to 68°".
+
+A heated or cooled bed is said while it is on, and only then: "Your bed is at 88°", or "cooling" while it only moves
+air. "Your" on the screen of the person whose name it carries, "Sam’s" on everyone else's; with two on, "Your bed is at
+88°, Sam’s at 84°". − and + move its degrees, or its air in the bed's own steps. It is found by itself: a BedJet, an
+Eight Sleep, a sleepme, or any climate entity called a bed, a mattress pad or a blanket. It is never taken for the
+house's thermostat, and never called a loose end.
+
+<p align="center"><img src="docs/timely.png" alt="Simple Status on three phones: late evening, “All is well. Your bed is at 88°”; the bed touched, “Your bed, warming since 10:45” with Turn off at the end of the line and minus, 88°, plus in the button's place; and a weekday morning, “Around 6:45 on 7 of the last 10 days” with one button, “Coffee maker”" width="800"></p>
 
 A room with its lights on is a word of its own: "the bedroom and the garage" are two, and behind "3 rooms" each name in
 the line over **Turn all off** is one. So is a door, lock or sensor that does not answer, a low battery and a camera
@@ -84,8 +94,13 @@ that is offline: touched, each says what is known of it, and its name then opens
 
 It runs from 6 AM to 6 AM. It is **thick** while someone was home, **thin** while nobody was, and **amber** where something
 was left too long. The small circles ahead are what comes next. Drag it back to see what the card would have said then,
-and forward to see what is set to happen, or to start something you usually do later. A small dot behind now is
-everyone who came by or rang today, whoever was home, and what a time out told. The newest stands just behind now. Drag
+and forward to see what is set to happen, or to start something you usually do later. What you do by hand at about the
+same time on most days is learned: a script or scene you start, and a switch, a light, a fan, a speaker or a blind you
+switch on yourself (in the app or on a dashboard; what an automation does is not yours). Around its time it is offered
+in the button's place, "Around 6:45 on 8 of the last 10 days", and starts on a second tap; **Not tonight** (by day: **Not today**) puts it away.
+Each screen offers its own person's habits: what somebody else switches on every night is not offered on yours.
+
+A small dot behind now is everyone who came by or rang today, whoever was home, and what a time out told. The newest stands just behind now. Drag
 to a dot for its picture and one line about it, "Person at the front door" under "Earlier · 2:12 PM", and touch that to
 open the recording. A few seconds after you let go it is now again. With Best Nest Camera the dots are its recordings of the day, without the
 street, the cameras indoors and your own coming and going: for visits while you are home, turn on **Record also while
@@ -223,7 +238,8 @@ None are needed. The first nine are in the card's editor.
 | `may_be_offline` | Labels (their ids) of things that are never news when they don't answer |
 | `water_valve` | Your main water valve, offered when there is a leak |
 | `low_battery` | Mention a battery at or under this percent. Without it: 15 |
-| `learn_moves` | `false` stops it from suggesting what you start by hand every evening |
+| `learn_moves` | `false` stops it from suggesting what you start or switch on by hand at about the same time every day |
+| `beds` | More beds than it finds by itself: climate entities. `false`: none is a bed |
 | `store` | Two text helpers, 255 characters long, that keep what you taught it, and what you cleared or closed, for every device |
 | `night` | The hours when an open door is worth a word by itself: `[0, 6]` |
 | `locks`, `covers` | For a sensor that only sees a door: the lock or cover that moves it |
@@ -297,7 +313,10 @@ moves:
   A person without a phone or tracker isn't counted. A wet rain or plant sensor is no leak: put one it
   takes for a leak under `exclude`.
 - **What it switches:** only what a button names, only after a tap, and doors and locks only to close and lock them.
-  It can also start a script or scene that you start by hand every evening, after you tap twice.
+  It can also start what you start or switch on by hand at about the same time on most days (a script, a scene, a
+  switch, a light, a fan, a speaker, a blind), after you tap twice. Never a lock, a garage door, a gate, a door or
+  window that moves, or the main water valve; nothing in a room that is guarded just now; nothing that is on already.
+  A bed is only ever stepped or switched off, never on.
 - **While it works** the button says so: "Locking…", "Turning off…". All of a fix goes out at once, and what happened
   is read from your home, not from the call: "Back door did not lock.", "The thermostat stayed at 70°." A thing that
   never answers gives the button back after 12 to 45 seconds.

@@ -6,7 +6,8 @@ import { facts } from "./facts.js";
 import { common, daysLike, ENOUGH, rare } from "./usual.js";
 import { ALARM, known } from "./world.js";
 
-const ORDER = ["unlocked", "open", "running", "lit", "tv", "speaker", "heating", "cooling", "cleaning", "returning"];
+const ORDER = ["unlocked", "open", "running", "lit", "bed", "tv", "speaker", "heating", "cooling", "cleaning", "returning"];
+export const BED = { heat: "warming", cool: "cooling", dry: "drying", fan_only: "airing" }; // what a bed is doing, when no number says it
 const STATE = { unlocked: ["unlocked", "locked"], open: ["open", "closed"], lit: ["on", "off"], tv: ["on", "off"], speaker: ["playing", "off"], running: ["running", "off"] };
 const VERB = { lock: "Lock", close: "Close", off: "Turn off", pause: "Pause", stop: "Stop", dock: "Send home" };
 const SHORT = { unlocked: "lock up", open: "close up", lit: "lights off", tv: "TV off", speaker: "music off", running: "water off" };
@@ -93,6 +94,15 @@ function clause(w, group, fs, m) {
       return [X("lights"), ` are${why ? "" : still} on in ${where}${why}`];
     }
     return [...and(fs.map((f) => named(f.u, m))), ` ${n === 1 && fs[0].u.kind === "light" && !several(fs[0].u) ? "is" : "are"}${still} on`];
+  }
+  if (group === "bed") {
+    // One's own first. Each with the number it is set to, and that number is the word; "cooling" where it is none.
+    // The second one short: "your bed is at 88°, Sam’s at 84°".
+    if (n > 2) return [X(`${n} beds`), " are on"];
+    const l = fs.slice().sort((a, b) => w.mine(b.u) - w.mine(a.u)), own = (f) => (w.mine(f.u) ? "your bed" : f.u.label || f.u.name);
+    const is = (f) => (f.target !== null ? " at " : " "), word = (f) => X(f.target !== null ? `${w.deg(f.target)}°` : BED[f.mode] || "on", f);
+    const [a, b] = l, more = !b ? [] : /’s bed$/.test(own(b)) ? [`, ${own(b).slice(0, -4)}${b.target !== null ? "" : " is"}${is(b)}`, word(b)] : [` and ${own(b)} is${is(b)}`, word(b)];
+    return [`${own(a)} is${is(a)}`, word(a), ...more];
   }
   if (group === "tv") {
     if (n === 1) return fs[0].u.place ? ["the ", X("TV", fs[0]), ` is${still} on in ${fs[0].u.place}`] : [X(fs[0].u.name, fs[0]), ` is${still} on`];

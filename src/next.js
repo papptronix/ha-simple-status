@@ -48,34 +48,49 @@ export function planned(schedule, states, T, tz, within = 24 * 3600) {
  */
 const byHand = (r) => (r.context_event_type === "automation_triggered" ? /^state of event\./.test(r.context_source || "") : !!r.context_user_id);
 
+/** What "started by hand" is for a thing that is not a script, a scene or a button: switched on, set playing, opened. */
+const STARTED = new Set(["script", "scene", "button", "input_button"]); // what is started, and has no "on" to be in
+const BEGUN = { media_player: (s) => s === "playing" || s === "on", cover: (s) => s === "open" || s === "opening" };
+export const begun = (d, s) => (BEGUN[d] ? BEGUN[d](s) : s === "on");
+
 /**
  * The moves of this household: things a person starts at about the same time on several days.
- * rows: the activity log's rows for scripts, scenes and the things named in the options.
+ * rows: the activity log's rows for scripts, scenes, the things named in the options, and whatever else of the home a
+ * person may switch on by hand (see data.learnMoves).
  * names: { entity: "good night" | { say, does } } from the options. skip(entity): what is never a move.
  * nameOf(entity): the thing's own name in the home today (the log's rows for scenes and switches carry none).
  * span: { from, to } (seconds): what the log covers. The day that `to` is in is not over, so it says nothing yet
  * about a habit; "on 9 of the last 10 nights" counts the days on which that time of day lies inside the log.
  * A script counts when it is the first thing a press started (not a script that script runs); a scene or a switch
  * only when a person tapped that very thing.
- * -> [{ entity, name, does, at (seconds into the day, 4 AM based), days, of, runs: [every start, by anyone] }]
+ * -> [{ entity, name, does, at (seconds into the day, 4 AM based), days, of, runs: [every start, by anyone],
+ *      hands: how often it was started by hand, by: { user id: how often by that person } (a button on the wall has no person) }]
  */
 export function moves(rows, tz, names = {}, skip = () => false, span = null, nameOf = () => null) {
-  const hand = new Map(), runs = new Map(), first = new Map();
+  const hand = new Map(), runs = new Map(), first = new Map(), who = new Map();
   const list = (rows || []).filter((r) => r && r.entity_id && Number.isFinite(r.when)).sort((a, b) => a.when - b.when);
   if (!list.length) return [];
   const from = Number.isFinite(span?.from) ? span.from : list[0].when, to = Number.isFinite(span?.to) ? span.to : midnight(list[list.length - 1].when - EARLY, tz) + EARLY + DAY + 7200;
   const today = dayNo(to, tz);
   for (const r of list) if (r.message === "started" && r.context_id && !first.has(r.context_id)) first.set(r.context_id, r); // what a press started first
   const add = (m, e, t) => { if (!m.has(e)) m.set(e, []); m.get(e).push(t); };
+  // A thing switched on and off again within the minute was a slip of the finger, not a start.
+  const later = new Map(), slip = new Set();
+  for (let i = list.length - 1; i >= 0; i--) {
+    const r = list[i], d = r.entity_id.split(".")[0], n = later.get(r.entity_id);
+    if (!STARTED.has(d) && begun(d, r.state) && n && !begun(d, n.state) && n.state !== "unavailable" && n.state !== "unknown" && n.when - r.when < 60) slip.add(r);
+    later.set(r.entity_id, r);
+  }
   for (const r of list) {
     const e = r.entity_id, d = e.split(".")[0];
+    if (slip.has(r)) continue;
     let started, direct;
     if (d === "script") { started = r.message === "started"; direct = started && (!r.context_id || first.get(r.context_id) === r); }
     else if (d === "scene") { started = r.state !== undefined && r.state !== "unavailable" && r.state !== "unknown"; direct = started && !!r.context_user_id && r.context_domain === "scene"; } // the scene itself was tapped
-    else { started = d === "button" || d === "input_button" ? r.state !== undefined && r.state !== "unavailable" && r.state !== "unknown" : r.state === "on"; direct = started && !!r.context_user_id && (r.context_domain === d || r.context_domain === "homeassistant"); }
+    else { started = d === "button" || d === "input_button" ? r.state !== undefined && r.state !== "unavailable" && r.state !== "unknown" : begun(d, r.state); direct = started && !!r.context_user_id && (r.context_domain === d || r.context_domain === "homeassistant"); }
     if (!started || skip(e)) continue;
     add(runs, e, r.when);
-    if (direct && byHand(r)) add(hand, e, r.when);
+    if (direct && byHand(r)) { add(hand, e, r.when); if (r.context_user_id) { if (!who.has(e)) who.set(e, {}); who.get(e)[r.context_user_id] = (who.get(e)[r.context_user_id] || 0) + 1; } }
   }
   const out = [];
   for (const [entity, every] of hand) {
@@ -99,22 +114,36 @@ export function moves(rows, tz, names = {}, skip = () => false, span = null, nam
     const days = new Set(tod.filter(([s]) => apart(s, best.c) <= NEAR).map(([s, day]) => occasion(s, day, best.at)).filter((o) => could.has(o))).size, of = could.size;
     if (days < 3 || days < 0.3 * of || best.inside < 0.6 * tod.length) continue;
     const given = names[entity], name = (typeof given === "string" ? given : given?.say) || nameOf(entity) || rowName(list, entity);
-    out.push({ entity, name: String(name), does: (typeof given === "object" && given?.does) || "", at: best.at, days, of, runs: runs.get(entity) || [] });
+    out.push({ entity, name: String(name), does: (typeof given === "object" && given?.does) || "", at: best.at, days, of, runs: runs.get(entity) || [], by: who.get(entity) || {}, hands: every.length });
   }
   return out.sort((a, b) => a.at - b.at);
 }
 const rowName = (rows, entity) => rows.find((r) => r.entity_id === entity && r.name)?.name || entity.split(".")[1].replace(/_/g, " ");
 
 /**
- * The moves whose time is near at T and that were not made yet that day: [{ ...move, t }] with t on T's own day.
- * skip: { entity: day number } for "not tonight".
+ * Whose moves a screen offers. A thing that is plainly somebody else's is left out: one this screen's person has
+ * started less than twice while others start it most of the time (somebody else's bed program, somebody else's
+ * lamp). Scripts and scenes are the household's always, as they were before things were learned at all; so is
+ * everything on a screen without a person (the sensor).
  */
-export function usual(found, T, tz, { before = 3 * 3600, after = NEAR, skip = {} } = {}) {
+export const mine = (found, me) => {
+  const all = found || [], own = (m) => m.by?.[me] || 0;
+  if (!me) return all;
+  return all.filter((m) => STARTED.has(m.entity.split(".")[0]) || own(m) >= 2 || Object.values(m.by || {}).reduce((a, b) => a + b, 0) - own(m) <= (m.hands || 0) / 2);
+};
+
+/**
+ * The moves whose time is near at T and that were not made yet that day: [{ ...move, t }] with t on T's own day.
+ * skip: { entity: day number } for "not tonight". on(entity): is that thing on right now (then there is nothing to start).
+ * me: the user id of whoever holds this screen (see mine).
+ */
+export function usual(found, T, tz, { before = 3 * 3600, after = NEAR, skip = {}, on = () => false, me = null } = {}) {
   const base = midnight(T - EARLY, tz), out = [];
-  for (const m of found || []) {
+  for (const m of mine(found, me)) {
     const t = wall(base, m.at, tz);
     if (m.runs.some((r) => r >= wall(base, EARLY, tz) && r <= T)) continue; // done today
     if (skip[m.entity] === dayNo(T, tz)) continue;
+    if (on(m.entity)) continue; // on since before today: it is what a start would make it
     if (t - T <= before && T - t <= after) out.push({ ...m, t, kind: "usual" });
   }
   return out.sort((a, b) => a.t - b.t);
@@ -148,10 +177,14 @@ function when(t, T, tz, h12) {
  * What comes after T.
  * -> { soon: [{ t, kind, say, entity }], offer, first: { say, at, entity } | null }
  * soon: what the day line draws ahead of now. offer: the move whose usual time is near (40 min before to 75 after).
+ * me: the user id of whoever holds this screen: their own habits, where they have some (see mine).
  * first: what the line names, the soonest that is not already offered: "the lights dim", "9:30".
  */
-export function next(w, T, { schedule, found, skip, h12 = true } = {}) {
-  const set = planned(schedule, w.states, T, w.tz), hab = usual(found, T, w.tz, { skip });
+export function next(w, T, { schedule, found, skip, h12 = true, me = null, kept = () => false } = {}) {
+  // (Is it on already: asked only of the things that are on or off. A script or a scene that "is on" is one that runs.)
+  // kept(entity): nothing there may be switched just now (a room that is guarded).
+  const on = (e) => { const d = e.split(".")[0], s = w.states?.[e]?.state; return (!STARTED.has(d) && begun(d, s)) || kept(e); };
+  const set = planned(schedule, w.states, T, w.tz), hab = usual(found, T, w.tz, { skip, on, me });
   const soon = [...set, ...hab.filter((m) => m.t > T).map((m) => ({ t: m.t, kind: "usual", say: inSentence(m.name), entity: m.entity, days: m.days, of: m.of }))];
   for (const p of w.units.filter((u) => u.kind === "person" && w.active(u, T).on === false)) {
     const r = usualReturn(w, p, T);

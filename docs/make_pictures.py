@@ -18,7 +18,7 @@ try:
             pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
             pg.goto(f"http://127.0.0.1:8097/demo/?s={moment}&bare=1&height={card}px")
             pg.wait_for_selector("simple-status-card h1")
-            dark = moment in "ABDGM"
+            dark = moment in "ABDGMN"
             if bar:
                 pg.evaluate("(h) => document.body.insertAdjacentHTML('afterbegin', h)", BAR % ("#cfcabf" if dark else "#55524b"))
             pg.add_style_tag(content=f"body{{background:{'#08090a' if dark else '#ece7dc'}!important}}.wrap{{max-width:none!important;padding:{'8px 14px' if bar else '0'}!important}}")
@@ -47,6 +47,9 @@ try:
         fan(b, [shot("F", 390, 790, 700), shot("E", 390, 790, 700), shot("G", 390, 790, 700)], HERE / "away.png")
 
         fan(b, [shot("M", 390, 790, 700), shot("M", 390, 790, 700, drag=18.5), shot("M", 390, 790, 700, drag=14.2)], HERE / "visits.png")
+
+        # What is timely: a bed that is on, its number touched, and what is usually switched on about now.
+        fan(b, [shot("N", 390, 790, 700), shot("N", 390, 790, 700, "climate.sams_bed"), shot("O", 390, 790, 700)], HERE / "timely.png")
 
         # The same home on a foldable: open on its side, and closed.
         tag = lambda png, w, r: f'<img src="data:image/png;base64,{base64.b64encode(png).decode()}" style="width:{w}px;border-radius:{r}px;border:9px solid #1d1f23;box-shadow:0 0 0 1px #0004,0 26px 50px #0005;background:#121315">'

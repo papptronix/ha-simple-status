@@ -52,7 +52,7 @@ p.body b { font-weight: 500; color: var(--ink); }
 /* The one place for buttons, always just above the line. */
 .slot { margin: 0 0 14px; } .slot.none { margin: 0; }
 .cap { display: flex; align-items: baseline; gap: 12px; font-size: 13.5px; line-height: 1.4; color: var(--soft); margin: 0 2px 9px; }
-.cap b, .cap button { color: var(--ink); font-weight: 600; } .cap > button { margin-left: auto; white-space: nowrap; padding: 6px 0; margin-block: -6px; }
+.cap b, .cap button { color: var(--ink); font-weight: 600; } .cap > button { margin-left: auto; white-space: nowrap; padding: 6px 0; margin-block: -6px; } .cap > button:disabled { color: var(--soft); }
 .cap .u { border-bottom: 1.5px dotted var(--faint); border-radius: 0; position: relative; } .cap .u::after { content: ""; position: absolute; inset: -10px 0; }
 /* A name in the line that is a word itself ("hall, kitchen"): as it was read, and a finger's height to hit. */
 .cap .n { font-weight: inherit; white-space: nowrap; line-height: 1.4; } .cap .n::after { inset: -4.5px -2px; } .cap.names { line-height: 2.2; } /* (lines of names stand as far apart as a name can be hit: one on the next line is not under the finger that meant this one) */

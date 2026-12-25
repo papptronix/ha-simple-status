@@ -20,12 +20,14 @@ export const MOMENTS = {
   K: { now: at("2026-02-11T07:30:00Z"), title: "A window open every night", dark: true },  // Wednesday 1:30 AM
   L: { now: at("2026-02-11T22:05:00Z"), title: "Out: more than ten days", dark: false },   // Wednesday 4:05 PM
   M: { now: at("2026-02-12T03:10:00Z"), title: "Home again: who came by today", dark: true }, // Wednesday 9:10 PM
+  N: { now: at("2026-02-11T05:20:00Z"), title: "In bed", dark: true },                         // Tuesday 11:20 PM
+  O: { now: at("2026-02-11T12:41:00Z"), title: "A weekday morning", dark: false },             // Wednesday 6:41 AM
 };
 
 const AREAS = { kitchen: "Kitchen", living_room: "Living room", hall: "Hall", garage: "Garage", bedroom: "Bedroom", office: "Office" };
 // entity: [name, area, attributes, state before the ten days]
 const THINGS = {
-  "person.sam": ["Sam", null, {}, "home"], "person.alex": ["Alex", null, {}, "home"],
+  "person.sam": ["Sam", null, { user_id: "u-sam" }, "home"], "person.alex": ["Alex", null, { user_id: "u-alex" }, "home"],
   "lock.front_door": ["Front door", "hall", { supported_features: 0 }, "locked"],
   "lock.back_door": ["Back door", "kitchen", { supported_features: 0 }, "locked"],
   "cover.garage_door": ["Garage door", "garage", { device_class: "garage", supported_features: 3 }, "closed"],
@@ -49,13 +51,15 @@ const THINGS = {
   "sensor.camera_timeline": ["Camera timeline", null, { entries: [] }, "0"],
   "sensor.back_door_battery": ["Back door battery", "kitchen", { device_class: "battery", unit_of_measurement: "%" }, "64"],
   "script.good_night": ["Good night", null, { last_triggered: null }, "off"],
+  "switch.coffee_maker": ["Coffee maker", "kitchen", {}, "off"], // Sam switches it on in the app every weekday morning
   "input_text.simple_status_hush": ["Simple Status: left as it is", null, { max: 255 }, ""],
   "input_text.simple_status_normal": ["Simple Status: normal here", null, { max: 255 }, ""],
   "sensor.house_power": ["House power", null, { unit_of_measurement: "W", device_class: "power" }, "412"],
   "sun.sun": ["Sun", null, {}, "above_horizon"],
 };
 // What only one moment has: a window that only a sensor sees, and a dishwasher that tells of its door.
-const EXTRA = { K: { "binary_sensor.bedroom_window": ["Bedroom window", "bedroom", { device_class: "window" }, "off"], "binary_sensor.dishwasher_door": ["Dishwasher door", "kitchen", { device_class: "door" }, "off"] } };
+const BED = { supported_features: 409, hvac_modes: ["off", "heat", "cool", "dry"], fan_modes: Array.from({ length: 20 }, (_, i) => `${5 * i + 5}%`), fan_mode: "40%", temperature: 88, current_temperature: 72, min_temp: 66, max_temp: 104, target_temp_step: 1 };
+const EXTRA = { N: { "climate.sams_bed": ["Sam’s bed", "bedroom", BED, "off"], "climate.alexs_bed": ["Alex’s bed", "bedroom", { ...BED, temperature: 84 }, "off"] }, K: { "binary_sensor.bedroom_window": ["Bedroom window", "bedroom", { device_class: "window" }, "off"], "binary_sensor.dishwasher_door": ["Dishwasher door", "kitchen", { device_class: "door" }, "off"] } };
 /** The card's options for this home. */
 export const OPTIONS = {
   type: "custom:simple-status-card",
@@ -100,6 +104,11 @@ export function history(now) {
     put("climate.home", t(9.5, 18), "heat", { hvac_action: "idle", current_temperature: 69, temperature: 66 }); put("climate.home", t(17, 18), "heat", { hvac_action: "heating", current_temperature: 67, temperature: 70 });
     put("climate.home", t(18.6, 18), "heat", { hvac_action: "heating", current_temperature: 68, temperature: 70 }); put("climate.home", t(19.95, 18), "heat", { hvac_action: "idle", current_temperature: 70, temperature: 70 });
     put("climate.home", t(23, 18), "heat", { hvac_action: "idle", current_temperature: 69, temperature: 66 });
+    if (work) { // the coffee maker, by Sam's own tap: a habit of a thing, not of a script
+      span("switch.coffee_maker", t(6.75, 20), t(7.5, 20), "on", "off");
+      log.push({ when: t(6.75, 20), entity_id: "switch.coffee_maker", state: "on", context_id: `k${d}`, context_user_id: "u-sam", context_event_type: "call_service", context_domain: "switch", context_service: "turn_on" });
+      log.push({ when: t(7.5, 20), entity_id: "switch.coffee_maker", state: "off", context_id: `l${d}`, context_user_id: "u-sam", context_event_type: "call_service", context_domain: "switch", context_service: "turn_off" });
+    }
     if (d % 5 !== 2) log.push({ when: t(22.65, 19), name: "Good night", message: "started", entity_id: "script.good_night", domain: "script", context_id: `c${d}`, context_user_id: "u1", context_event_type: "call_service", context_domain: "script", context_service: "turn_on" });
   }
   for (const rows of Object.values(ev)) rows.sort((a, b) => a[0] - b[0]);
@@ -179,6 +188,7 @@ function moment(key, now, ev, log) {
   if (key === "H" || key === "J") put("lock.back_door", t0(now) + 8.9 * H, "unlocked");
   if (key === "J") put("lock.back_door", t0(now) + 13.2 * H, "unavailable"); // its battery died at 1:12 PM: what it last said still counts
   if (key === "D") put("binary_sensor.kitchen_sink_leak", now - 40, "on");
+  if (key === "N") { put("climate.sams_bed", now - 35 * 60, "heat"); put("light.bedroom", now - 50 * 60, "on"); } // in bed, reading; the other side of the bed is off
   if (key === "K") { // the bedroom window is open from ten to seven every night, and tonight the dishwasher was left ajar
     ev["binary_sensor.bedroom_window"] = [];
     for (let k = 11; k >= 0; k--) ev["binary_sensor.bedroom_window"].push([t0(now) - k * DAY - 2 * H, "on"], [t0(now) - k * DAY + 7 * H, "off"]);
@@ -203,7 +213,7 @@ export function makeHome(key = "A") {
   if (key === "C") states["binary_sensor.package"].attributes.seen_at = new Date((now - 20 * 60) * 1000).toISOString();
 
   const hass = {
-    states, entities, devices: {}, areas, connected: true, config: { time_zone: TZ }, locale: { language: "en", time_format: "12" }, themes: { darkMode: dark }, calls: [],
+    states, entities, devices: {}, areas, connected: true, user: { id: "u-sam", name: "Sam" }, config: { time_zone: TZ }, locale: { language: "en", time_format: "12" }, themes: { darkMode: dark }, calls: [],
     async callWS(msg) {
       if (msg.type === "history/history_during_period") {
         const from = Date.parse(msg.start_time) / 1000, to = Date.parse(msg.end_time) / 1000, out = {};
@@ -251,6 +261,9 @@ export function act(states, domain, service, data, now) {
   if (domain === "vacuum" && service === "pause") for (const e of ids) set(e, "paused");
   if (domain === "media_player" && service === "media_play") for (const e of ids) set(e, "playing");
   if (domain === "climate" && service === "set_temperature") for (const e of ids) set(e, out[e]?.state, Object.fromEntries(["temperature", "target_temp_low", "target_temp_high"].filter((k) => data[k] !== undefined).map((k) => [k, data[k]]))); // (in Auto: its two targets)
+  if (domain === "homeassistant" && service === "turn_on") for (const e of ids) set(e, "on");
+  if (domain === "climate" && service === "set_hvac_mode") for (const e of ids) set(e, data.hvac_mode);
+  if (domain === "climate" && service === "set_fan_mode") for (const e of ids) set(e, out[e]?.state, { fan_mode: data.fan_mode });
   if (domain === "input_text" && service === "set_value") for (const e of ids) set(e, String(data.value));
   if (domain === "script" && service === "turn_on" && ids.includes("script.good_night")) {
     for (const e of Object.keys(out)) if (e.startsWith("light.") && e !== "light.bedroom") set(e, "off");

@@ -138,6 +138,40 @@ test("a move of the household asks once more, and not in the moment the screen c
   c.done();
 });
 
+test("a thing a person switches on about now is offered like a move: the radio is set playing, somebody else's is not offered", async () => {
+  // Sam (whose screen this is) has set the kitchen speaker playing around 7:45 PM on the last eight evenings.
+  const habit = (who) => (made) => { for (let d = 1; d <= 8; d++) made.log.push({ when: made.now - d * 86400 + 300, entity_id: "media_player.kitchen_speaker", state: "playing", context_id: `p${d}`, context_user_id: who, context_domain: "media_player", context_service: "media_play" }); };
+  const c = await open("A", { change: habit("u-sam") });
+  advance(5000);
+  assert.deepEqual(buttons(c.el), ["Kitchen speaker"]);
+  assert.match(caption(c.el), /^Around 7:45 on 8 of the last \d+ nightsNot tonight$/);
+  advance(500); press(c.el, "Kitchen speaker"); frame();
+  assert.deepEqual(buttons(c.el), ["Tap again to start"]);
+  advance(600); tap(c.el, "do", "0"); await flush();
+  assert.deepEqual(c.calls, [["media_player", "media_play", "media_player.kitchen_speaker"]]);
+  advance(1000);
+  assert.deepEqual(buttons(c.el), [], "playing: nothing left to offer");
+  c.done();
+  const o = await open("A", { change: habit("u-alex") });
+  advance(5000);
+  assert.deepEqual(buttons(o.el), [], "Alex's habit, on Sam's screen");
+  o.done();
+});
+
+test("the made-up weekday morning: the coffee maker Sam switches on every workday is offered at its time, and started on the second tap", async () => {
+  const c = await open("O");
+  advance(5000);
+  assert.deepEqual(buttons(c.el), ["Coffee maker"]);
+  assert.match(caption(c.el), /^Around 6:45 on \d of the last \d+ daysNot today$/);
+  advance(500); press(c.el, "Coffee maker"); frame();
+  assert.deepEqual(buttons(c.el), ["Tap again to start"]);
+  advance(600); tap(c.el, "do", "0"); await flush();
+  assert.deepEqual(c.calls, [["homeassistant", "turn_on", "switch.coffee_maker"]]);
+  advance(1000);
+  assert.deepEqual(buttons(c.el), [], "on: nothing left to offer");
+  c.done();
+});
+
 test("time passing changes the words and nothing else: an armed button stays armed, nothing is read aloud again", async () => {
   const c = await open("B");
   advance(28000);
@@ -198,6 +232,52 @@ test("a word becomes its control: the TV, and the thermostat, whose taps are sen
   assert.deepEqual(buttons(c.el), ["Pause", "Turn off"]);
   advance(61000);
   assert.deepEqual(buttons(c.el), [], "left alone for a minute, the card comes back to the home");
+  c.done();
+});
+
+test("a bed's number is its control: taps are sent once, its air while it only blows, and a quiet Turn off", async () => {
+  const c = await open("N");
+  advance(5000);
+  assert.equal(heading(c.el), "All is well.");
+  assert.match(top(c.el), /Your bed is at <span class="nb"><button class="o" data-act="word" data-k="climate\.sams_bed"[^>]*>88°<\/button>\.<\/span>/);
+  assert.deepEqual(buttons(c.el), []);
+  tap(c.el, "word", "climate.sams_bed"); frame(); advance(1000);
+  assert.equal(caption(c.el), "Your bed warming since 10:45Turn off", "its way off is a quiet word at the end of the line");
+  assert.deepEqual(buttons(c.el), ["Turn off"]);
+  assert.equal((slot(c.el).match(/class="row"/g) || []).length, 1, "one row: the minus, the number, the plus");
+  tap(c.el, "less"); tap(c.el, "less"); frame();
+  assert.match(slot(c.el), /aria-label="Cooler">−<\/button><span[^>]*>86°</); assert.deepEqual(c.calls, []);
+  advance(1000); await flush();
+  assert.deepEqual(c.sent, [["climate", "set_temperature", { entity_id: "climate.sams_bed", temperature: 86 }]]);
+  assert.match(top(c.el), /Your bed is at <span class="nb"><button class="o sel"[^>]*>86°</);
+  // Switched to cooling (its remote, a program): the same word now steps the air, by the bed's own steps.
+  c.set("climate.sams_bed", "cool"); advance(13000);
+  assert.match(top(c.el), /Your bed is <span class="nb"><button class="o sel"[^>]*>cooling</);
+  assert.match(slot(c.el), /aria-label="Less air">−<\/button><span[^>]*>40 %</);
+  tap(c.el, "more"); frame(); advance(1000); await flush();
+  assert.deepEqual(c.sent[1], ["climate", "set_fan_mode", { entity_id: "climate.sams_bed", fan_mode: "45%" }]);
+  assert.match(slot(c.el), />45 %</);
+  advance(13000);
+  press(c.el, "Turn off"); await flush(); advance(1000);
+  assert.deepEqual(c.sent[2], ["climate", "set_hvac_mode", { entity_id: "climate.sams_bed", hvac_mode: "off" }]);
+  assert.equal(c.sent.length, 3);
+  assert.ok(!/Your bed/.test(top(c.el)), "off: it is no longer said");
+  assert.match(slot(c.el), /Your bed off/);
+  c.done();
+});
+
+test("a bed that does not take the number says so, and one that went off under the finger is not sent to", async () => {
+  const c = await open("N", { slow: (d, s) => (s === "set_temperature" ? Infinity : 0) });
+  advance(5000);
+  tap(c.el, "word", "climate.sams_bed"); frame(); advance(1000);
+  tap(c.el, "more"); frame(); advance(1000); await flush();
+  assert.match(slot(c.el), />89°</, "asked for, and on its way");
+  advance(12000);
+  assert.match(slot(c.el), /The bed stayed at 88°\./);
+  advance(9000);
+  tap(c.el, "more"); frame();
+  c.set("climate.sams_bed", "off"); advance(1000); await flush();
+  assert.equal(c.sent.length, 1, "nothing is sent to a bed that is off");
   c.done();
 });
 
@@ -272,7 +352,7 @@ test("N6: a card left open learns the moves again with each 6-hour reload, and k
   const ws = c.made.hass.callWS;
   c.el.hass = c.made.hass = { ...c.made.hass, callWS: (m) => (m.type === "logbook/get_events" ? Promise.reject(new Error("busy")) : ws(m)) };
   advance(6 * 3600 * 1000 + 60 * 1000); await flush(); advance(1000);
-  assert.deepEqual(c.el._moves.map((m) => m.entity), ["script.good_night"]);
+  assert.deepEqual(c.el._moves.map((m) => m.entity), ["switch.coffee_maker", "script.good_night"]);
   c.done();
 });
 

@@ -119,6 +119,11 @@ export function facts(w, T, { live = false, teach = {} } = {}) {
       // A degree to go is worth a word; where the home counts in °C, half of one (thermostats step by halves there).
       const r = w.climateAt(u, T), gap = r && known(r.target) && known(r.current) ? r.target - r.current : NaN, least = w.celsius ? 0.5 : 1;
       if (r && ((r.action === "heating" && gap >= least) || (r.action === "cooling" && gap <= -least))) out.push({ ...fact, tier: "going", group: r.action, target: Math.round(r.target * 10) / 10, current: w.deg(r.current) });
+    } else if (k === "bed") {
+      // A bed that is on is said, with what it is set to, and is never a loose end: it has its own timer or program.
+      // Nor is it guarded with its room: it makes no light, and it is whoever lies in it who reaches for it.
+      const off = (w.states[u.key]?.attributes?.hvac_modes || []).includes("off") || feat(u.key) & 128;
+      out.push({ ...fact, tier: "going", group: "bed", why: "", fix: off ? ["off", u.key] : null, ...w.bedAt(u, T) });
     } else if (k === "vacuum") { const back = w.stateAt(u.key, T)[0] === "returning"; add("going", back ? "returning" : "cleaning", { why: "", fix: back ? null : can.vacuum(u) }); }
     else if (k === "valve") { if (run === null && lasted > 6 * 3600) continue; add(long ? "loose" : "going", "running", { why: long ? "long" : "", fix: can.valve(u), run }); } // open for hours and never seen closing: simply open
   }

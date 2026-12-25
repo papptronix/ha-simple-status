@@ -13,7 +13,7 @@ def calls(pg):
 
 
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
-@pytest.mark.parametrize("moment, words", [("A", "All is well"), ("B", "unlocked"), ("C", "A package came"), ("D", "Water"), ("E", "2 visits, a package"), ("F", "All quiet"), ("G", "2 visits, a package"), ("H", "unlocked"), ("J", "stopped answering"), ("K", "All is well"), ("L", "a package"), ("M", "All is well")])
+@pytest.mark.parametrize("moment, words", [("A", "All is well"), ("B", "unlocked"), ("C", "A package came"), ("D", "Water"), ("E", "2 visits, a package"), ("F", "All quiet"), ("G", "2 visits, a package"), ("H", "unlocked"), ("J", "stopped answering"), ("K", "All is well"), ("L", "a package"), ("M", "All is well"), ("N", "All is well"), ("O", "All is well")])
 def test_each_moment_is_one_sentence_and_nothing_sticks_out(page, engine, moment, words):
     pg = page(moment, engine=engine)
     assert words.lower() in said(pg).lower()
@@ -25,7 +25,7 @@ SCREENS = {"phone": (390, 844), "folded": (466, 678), "unfolded": (669, 951), "u
 
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
 @pytest.mark.parametrize("screen", SCREENS)
-@pytest.mark.parametrize("moment", "ABCDEFGHIJKLM")
+@pytest.mark.parametrize("moment", "ABCDEFGHIJKLMNO")
 def test_nothing_is_cut_off_or_overlaps_on_any_screen(page, engine, screen, moment):
     w, h = SCREENS[screen]
     pg = page(moment, engine=engine, width=w, height=h)
@@ -115,6 +115,68 @@ def test_a_touched_word_turns_the_button_into_its_control(page, engine):
     pg.locator("simple-status-card [data-k='climate.home']").first.click()
     pg.wait_for_timeout(300)
     assert pg.locator("simple-status-card .slot").inner_text() == ""
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("screen", SCREENS)
+def test_a_bed_that_is_on_is_a_word_whose_number_is_stepped_in_one_row(page, engine, screen):
+    w, h = SCREENS[screen]
+    pg = page("N", engine=engine, width=w, height=h)
+    body, word, slot = pg.locator("simple-status-card p.body"), pg.locator("simple-status-card p.body [data-k='climate.sams_bed']"), pg.locator("simple-status-card .slot")
+    assert body.inner_text().startswith("Your bed is at 88°.") and word.inner_text() == "88°" and "Alex" not in body.inner_text()
+    word.click()
+    pg.wait_for_timeout(600)
+    assert " ".join(slot.inner_text().split()) == "Your bed warming since 10:45 Turn off − 88° +"
+    # One row of buttons, as for the thermostat; its way off is a word at the end of the line over them, inside the card.
+    boxes = pg.evaluate("""() => { const r = card.shadowRoot, b = (e) => { const x = e.getBoundingClientRect(); return [x.left, x.top, x.right, x.bottom]; };
+      return { card: b(r.querySelector('ha-card')), rows: [...r.querySelectorAll('.slot .row')].map(b), off: b(r.querySelector('.slot .cap > button')), name: b(r.querySelector('.slot .cap .u')), line: b(r.querySelector('.line')), wide: document.documentElement.scrollWidth <= innerWidth }; }""")
+    assert boxes["wide"] and len(boxes["rows"]) == 1
+    off, row, name = boxes["off"], boxes["rows"][0], boxes["name"]
+    assert off[2] <= boxes["card"][2] and off[3] <= row[1] + 1 and name[2] < off[0] and row[3] <= boxes["line"][1] + 1
+    pg.locator("simple-status-card [data-act=less]").click()
+    pg.locator("simple-status-card [data-act=less]").click()
+    pg.wait_for_timeout(1500)
+    assert calls(pg) == [["climate", "set_temperature", {"entity_id": "climate.sams_bed", "temperature": 86}]]
+    assert word.inner_text() == "86°"
+
+
+def test_a_bed_is_switched_off_by_the_word_at_the_end_of_its_line_and_is_then_no_longer_said(page):
+    pg = page("N")
+    pg.locator("simple-status-card p.body [data-k='climate.sams_bed']").click()
+    pg.wait_for_timeout(600)
+    pg.locator("simple-status-card .slot .cap > button").click()
+    pg.wait_for_timeout(800)
+    assert calls(pg) == [["climate", "set_hvac_mode", {"entity_id": "climate.sams_bed", "hvac_mode": "off"}]]
+    assert "bed is" not in pg.locator("simple-status-card p.body").inner_text() and "Your bed off" in pg.locator("simple-status-card .slot").inner_text()
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_what_is_switched_on_by_hand_every_morning_is_offered_at_its_time(page, engine):
+    pg = page("O", engine=engine, width=466, height=678)
+    slot, go = pg.locator("simple-status-card .slot"), pg.locator("simple-status-card button.go")
+    assert go.inner_text() == "Coffee maker" and "Around 6:45 on" in slot.inner_text() and "Not today" in slot.inner_text()
+    go.click()
+    pg.wait_for_timeout(700)
+    assert go.inner_text() == "Tap again to start" and calls(pg) == []
+    go.click()
+    pg.wait_for_timeout(700)
+    assert calls(pg) == [["homeassistant", "turn_on", {"entity_id": "switch.coffee_maker"}]]
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_a_bed_that_only_moves_air_steps_its_air(page):
+    pg = page("N")
+    pg.evaluate("() => { const h = hassNow(), c = h.states['climate.sams_bed']; setHass({ ...h, states: { ...h.states, 'climate.sams_bed': { ...c, state: 'cool' } } }); }")
+    pg.wait_for_timeout(600)
+    word = pg.locator("simple-status-card p.body [data-k='climate.sams_bed']")
+    assert word.inner_text() == "cooling"
+    word.click()
+    pg.wait_for_timeout(600)
+    assert pg.locator("simple-status-card .go.t").inner_text() == "40 %"
+    pg.locator("simple-status-card [data-act=more]").click()
+    pg.wait_for_timeout(1500)
+    assert calls(pg) == [["climate", "set_fan_mode", {"entity_id": "climate.sams_bed", "fan_mode": "45%"}]]
+    assert pg.locator("simple-status-card .go.t").inner_text() == "45 %"
 
 
 AUTO = """() => { const h = hassNow(), c = h.states['climate.home']; setHass({ ...h, states: { ...h.states, 'climate.home': { ...c, state: 'heat_cool', attributes: { ...c.attributes, supported_features: 386, temperature: null, target_temp_low: 70, target_temp_high: 76 } } } }); }"""

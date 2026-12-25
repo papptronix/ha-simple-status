@@ -2,7 +2,8 @@
 // for buttons; this is what stands there while a word is touched.
 import { clock, hourOf, silentFor, since } from "./clock.js";
 import { band } from "./facts.js";
-import { known } from "./world.js";
+import { BED } from "./say.js";
+import { airs, known } from "./world.js";
 
 const DO = { lock: "Lock", close: "Close", off: "Turn off", pause: "Pause", play: "Play", stop: "Stop", dock: "Send home", shut: "Shut off" };
 const IS = { unlocked: "unlocked", open: "open", lit: "on", tv: "on", speaker: "playing", running: "running", heating: "heating", cooling: "cooling", cleaning: "cleaning", returning: "heading back" };
@@ -26,6 +27,17 @@ export function stepper(hass, entity, keep) {
   if (!(can & 2) || typeof low !== "number" || typeof high !== "number") return null;
   const on = keep === "low" || keep === "high" ? keep : a.hvac_action === "cooling" ? "high" : /heating$/.test(a.hvac_action) || typeof now !== "number" || now - low <= high - now ? "low" : "high";
   return on === "low" ? { entity, value: low, step, min, max: Math.min(max, high), side: on, low, high } : { entity, value: high, step, min: Math.max(min, low), max, side: on, low, high };
+}
+/**
+ * A bed's number to step: the degrees it is set to; in a mode that only moves air, how much of it, in the percent
+ * steps the bed itself has (air: true). null: off, silent, or nothing of it can be set.
+ */
+export function bedStep(hass, entity, keep) {
+  const s = hass.states?.[entity], a = s?.attributes || {};
+  if (!s || !known(s.state) || s.state === "off") return null;
+  if (!airs(s.state, a)) return stepper(hass, entity, keep);
+  const all = a.fan_modes.map((m) => parseInt(m, 10)).sort((x, y) => x - y), value = parseInt(a.fan_mode, 10);
+  return (+a.supported_features || 0) & 8 && Number.isFinite(value) ? { entity, value, step: all[1] - all[0] || 5, min: all[0], max: all[all.length - 1], air: true } : null;
 }
 /** Which of the two targets the minus and plus move, for the line over them: "heat to 68°". "": the thermostat has one. */
 export const side = (step, value = step?.value) => (step?.side ? `${step.side === "low" ? "heat" : "cool"} to ${value}°` : "");
@@ -52,6 +64,10 @@ export function touch(w, said, k, T, hass, keep) {
     if (!l.length) return null;
     return { title: "Lights", text: `${some.map(name).join(", ")}${more}`, words: [...some.flatMap((u, i) => [...(i ? [", "] : []), { t: name(u), k: u.key }]), ...(more ? [more] : [])], keys: free.length ? [{ label: free.length > 1 ? "Turn all off" : "Turn off", calls: free.map((u) => ({ how: "off", key: u.key, entity: u.key, ask: false, name: u.label || u.name })), ask: free.length > 1, quiet: true }] : [] };
   }
+  if (k === "group:bed") { // three beds or more: each by its name, and each name its own word
+    const fs = said.facts.filter((f) => f.group === "bed"), name = (f) => (w.mine(f.u) ? "your bed" : f.u.label || f.u.name).replace(/^the /, "");
+    return fs.length ? { title: "Beds", text: fs.map(name).join(", "), words: fs.flatMap((f, i) => [...(i ? [", "] : []), { t: name(f), k: f.u.key }]), keys: [] } : null;
+  }
   if (k.startsWith("group:")) { // several of one kind: "music is playing in 3 rooms"
     const g = k.slice(6), fs = said.facts.filter((f) => f.group === g && f.tier === "going"), fix = fs.filter((f) => f.fix);
     if (!fs.length) return null;
@@ -60,6 +76,11 @@ export function touch(w, said, k, T, hass, keep) {
   }
   let f = said.facts.find((x) => x.u.key === k && x.tier !== "small");
   const u = w.byKey.get(k);
+  if (u?.kind === "bed") { // a bed that is on: its number to step, and a quiet word that switches it off (link: at the end of its line, no button of its own). Its name opens all the rest of it.
+    if (!f) return null;
+    const name = w.mine(u) ? "your bed" : u.label || u.name;
+    return { title: bare(name), text: `${BED[f.mode] || "on"}${from(f)}`, open: own(k), step: bedStep(hass, k, keep), keys: f.fix ? [{ label: DO.off, calls: [{ how: "off", key: k, entity: f.fix[1], ask: false, name }], ask: false, quiet: true, link: true }] : [] };
+  }
   if (u?.kind === "climate") {
     const r = w.climateAt(u, T), guarded = u.area && said.guarded?.has(u.area), step = guarded ? null : stepper(hass, k, keep);
     return { title: bare(u.name), text: known(r?.current) && Number.isFinite(+r.current) ? `${w.deg(r.current)}° now` : "", open: k, step, keys: [] };
@@ -109,6 +130,7 @@ export function did(c, w, states) {
   const s = states[c.entity]?.state, u = w.byKey.get(c.key);
   if (c.how === "lock") return s === "locked";
   if (c.how === "close" || c.how === "shut") return s === "closed" || s === "off";
+  if (c.how === "off" && u?.kind === "bed") return s === "off"; // (one that only stopped answering may be warming still)
   if (c.how === "off") return u && (u.kind === "lights" || u.kind === "light") ? u.ents.every((e) => states[e]?.state !== "on") : ["off", "standby", "unavailable"].includes(s);
   if (c.how === "pause") return s !== "playing" && s !== "cleaning";
   if (c.how === "play") return s === "playing";

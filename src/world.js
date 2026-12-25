@@ -57,6 +57,14 @@ export const inside = (n) => { const x = norm(n); return has(x, OUTDOORS) ? fals
 const KIND = "water (?:leak )?(?:sensor|detector|alarm)(?: \\d+)?|water leak|flood(?: sensor| detector| alarm)?(?: \\d+)?|(?:fire|heat) (?:sensor|detector|alarm)(?: \\d+)?|leak|leaking|moisture|smoke|carbon monoxide|co|gas|detected|(?:sensor|detector|alarm)(?: \\d+)?|status";
 // A word that says which one of a room's, and stands before the room: "the upstairs hallway", not "the hallway upstairs".
 const WHICH = /^(?:upstairs|downstairs|upper|lower|main|front|back|rear|left|right|north|south|east|west|top|bottom|inner|outer|(?:first|second|third|ground) floor)$/;
+// A bed that warms or cools whoever lies in it is no thermostat of the house: one that comes from an integration for
+// beds, or says so by its name (whole words), unless the name says it heats a room ("Bed room AC").
+const BED_BY = new Set(["bedjet", "eight_sleep", "sleepme_thermostat"]);
+const BED = "beds?|bedjet|mattress(?: pad| topper| cover)?|blankets?|bett|betten|matratze|heizdecke|wärmeunterbett|lit|matelas|surmatelas|cama|colchón|colchon|letto|materasso|matras|deken";
+const NO_BED = "rooms?|thermostat|ac|a c|air ?con(?:ditioner)?|hvac|heat ?pump|heater|radiator|mini ?split|floor|zimmer|heizung|klima|chambre|chauffage|clim|habitación|calefacción|camera|stanza|kamer|verwarming";
+/** A bed whose fan steps in percent moves only air in these modes: what it is set to then is how much, and no number of degrees. */
+const AIRS = new Set(["cool", "dry", "fan_only"]);
+export const airs = (state, a) => AIRS.has(state) && Array.isArray(a?.fan_modes) && a.fan_modes.length > 1 && a.fan_modes.every((m) => /^\d+ ?%$/.test(m));
 const glob = (g) => new RegExp("^" + g.split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
 export const matcher = (globs) => { const rx = (globs || []).map(glob); return (id) => rx.some((r) => r.test(id)); };
 
@@ -124,6 +132,11 @@ export function units(home, opts = {}) {
   const stands = (e) => !(members(e) || []).some((x) => x !== e && ok(x));
   const tvRooms = new Set(ids.filter((e) => e.startsWith("media_player.") && cls(e) === "tv" && ok(e)).map(areaOf).filter(Boolean));
   const unit = (key, kind, nm, area, ents, more) => out.push({ key, kind, name: nm, area, ents, quiet: ents.every(quiet), ...more });
+  // A bed (see BED): the options may name more, or say there are none (beds: false). Whose it is, by the one person named in its name.
+  const bedIds = new Set(Array.isArray(opts.beds) ? opts.beds : []);
+  const bed = (e, n) => opts.beds !== false && (bedIds.has(e) || BED_BY.has(entities[e]?.platform) || (has(n, BED) && !has(n, NO_BED)));
+  const people = ids.filter((e) => e.startsWith("person.")).map((e) => [e, norm(name(e)).split(" ")[0]]).filter(([, f]) => f.length > 1);
+  const whose = (n) => { const l = people.filter(([, f]) => has(n, `${f}|${f}’s|${f}s`)); return l.length === 1 ? l[0][0] : null; };
   for (const e of ids) {
     if (!ok(e)) continue;
     const d = e.split(".")[0], at = states[e].attributes || {}, n = norm(name(e));
@@ -148,6 +161,7 @@ export function units(home, opts = {}) {
       else unit(e, c === "tv" || c === "receiver" ? "tv" : "speaker", name(e), a, [e], { cls: c });
     }
     else if (d === "valve" && e === opts.water_valve) continue; // the main valve is open as a rule: a state, not something running
+    else if (d === "climate" && bed(e, n)) unit(e, "bed", name(e), a, [e], { person: whose(n) });
     else if (d === "climate" || d === "vacuum" || d === "valve") unit(e, d, name(e), a, [e], d === "vacuum" ? { progress: progress(e) } : {});
     else if (d === "person" && Array.isArray(at.device_trackers) && !at.device_trackers.length && !known(states[e].state)) continue; // nothing ever says where they are
     else if (d === "person") unit(e, "person", name(e), null, [e]);
@@ -193,6 +207,11 @@ export function units(home, opts = {}) {
       const a = areaName(u.area);
       if (short && a && n.startsWith(a + " ") && !/^(door|gate|window|lock|deadbolt)s?$/.test(n.slice(a.length + 1))) n = n.slice(a.length + 1); // "hall main door" -> "main door"
       return the(n);
+    }
+    if (u.kind === "bed") { // "Sam’s bed" where it is the one bed of a person of the house, "the bed" where there is one, else by its own name
+      const mates = list.filter((x) => x.kind === "bed");
+      if (u.person && mates.filter((x) => x.person === u.person).length === 1) return `${name(u.person).trim().split(/\s+/)[0]}’s bed`;
+      return mates.length === 1 ? "the bed" : the(n);
     }
     if (u.kind === "lights") return the(`${n} lights`);
     if (u.kind === "light") return the(n + (has(n, "light|lamp|lights") ? "" : " light"));
@@ -264,8 +283,8 @@ export class World {
    * found: units(); history: { entity: [[t, state], ...] } oldest first; states: the live states; now: seconds.
    * start: how far back the history goes (what is before it is unknown). unit: "°C" where the home counts so.
    */
-  constructor(found, { history = {}, states = {}, now, start, tz, opts = {}, climate = {}, unit }) {
-    Object.assign(this, { ...found, states, now, start: start ?? now, tz, opts, climate, celsius: unit === "°C" });
+  constructor(found, { history = {}, states = {}, now, start, tz, opts = {}, climate = {}, unit, me = null }) {
+    Object.assign(this, { ...found, states, now, start: start ?? now, tz, opts, climate, celsius: unit === "°C", me }); // me: the user this screen belongs to (none: a screen of nobody's, the sensor)
     this.raw = new Map(); this._clean = new Map(); this._line = new Map(); this._pressed = new Map(); this._stamp = new Map();
     this.since = now; // the oldest moment anything is known of
     for (const [e, rows] of Object.entries(history)) { // (a row stamped by a clock ahead of this one has happened all the same)
@@ -501,6 +520,16 @@ export class World {
     const s = this.states[u.key];
     if (s && T >= this.now - 120) return reading(s.attributes); // (steady for hours, or never recorded: as it stands now)
     return null;
+  }
+  /** Is this the bed of whoever looks at this screen: "your bed". */
+  mine(u) { return !!this.me && !!u.person && this.states[u.person]?.attributes?.user_id === this.me; }
+  /**
+   * A bed at T: what it is doing (its mode), and the number it is set to. The number only for now (the past keeps
+   * modes, not numbers), and not in a mode that only moves air. -> { mode, target: degrees or null }
+   */
+  bedAt(u, T) {
+    const mode = this.stateAt(u.key, T)[0], s = this.states[u.key], t = s?.attributes?.temperature;
+    return { mode, target: T >= this.now - 120 && s?.state === mode && !airs(mode, s.attributes) && typeof t === "number" ? t : null };
   }
   /** A reading as it is said, the same wherever it stands: whole degrees, and half ones where the home counts in °C. */
   deg(x) { return this.celsius ? Math.round(x * 2) / 2 : Math.round(x); }

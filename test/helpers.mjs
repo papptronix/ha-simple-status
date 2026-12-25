@@ -23,17 +23,17 @@ export const DAY = 86400, NOW = Date.parse("2026-02-18T05:30:00Z") / 1000; // Tu
  * A small home of one's own. things: { entity: [name, area, attributes, state, changed (seconds; long ago by default)] },
  * history: { entity: [[t, state], ...] } oldest first (the live state is added by the world itself). unit: "°C" where the home counts so.
  */
-export function tiny({ things, areas = {}, history = {}, now = NOW, options = {}, days = 10, tz = "America/Chicago", labels = {}, devices = {}, device = {}, unit }) {
+export function tiny({ things, areas = {}, history = {}, now = NOW, options = {}, days = 10, tz = "America/Chicago", labels = {}, devices = {}, device = {}, unit, platform = {}, me = null }) {
   const states = {}, entities = {};
   for (const [e, [name, area, attrs = {}, state, changed]] of Object.entries(things)) {
     const iso = new Date((changed ?? now - 30 * DAY) * 1000).toISOString();
     states[e] = { entity_id: e, state, attributes: { friendly_name: name, ...attrs }, last_changed: iso, last_updated: iso };
-    entities[e] = { entity_id: e, area_id: area || null, device_id: device[e] || null, labels: labels[e] || [], hidden: false, entity_category: null };
+    entities[e] = { entity_id: e, area_id: area || null, device_id: device[e] || null, labels: labels[e] || [], hidden: false, entity_category: null, platform: platform[e] || "demo" };
   }
   const opts = { ...clean(options), h24: false };
   const home = { states, entities, devices, areas: Object.fromEntries(Object.entries(areas).map(([id, name]) => [id, { area_id: id, name }])) };
   const found = units(home, opts);
-  const world = new World(found, { history, states, now, start: now - days * DAY, tz, opts, unit });
+  const world = new World(found, { history, states, now, start: now - days * DAY, tz, opts, unit, me });
   const tell = (T = now, teach = {}) => say(world, T, { live: T === now, teach, upkeep: T === now ? upkeep(home, found, opts) : [] });
   return { home, states, found, world, opts, now, tell, said: (T, teach) => text(tell(T, teach).hero) };
 }

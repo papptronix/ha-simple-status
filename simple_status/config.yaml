@@ -1,5 +1,5 @@
 name: Simple Status
-version: "0.7.2"
+version: "0.8.0"
 slug: simple_status
 description: >-
   The sentence of the Simple Status card as a sensor, for a widget on your phone, a notification or a voice.
