@@ -1,7 +1,7 @@
 // The card itself, driven in node: what a tap does, and when it does nothing because the screen just changed.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advance, button, buttons, caption, card, clock, connect, disconnect, flush, frame, heading, marks, press, pushed, scrub, slot, tap, top, when } from "./helpers-card.mjs";
+import { advance, button, buttons, caption, card, clock, connect, disconnect, drag, flush, frame, heading, lift, marks, press, pushed, scrub, slot, tap, top, when } from "./helpers-card.mjs";
 import { act, makeHome, OPTIONS } from "../demo/home.js";
 
 /**
@@ -378,6 +378,105 @@ test("on a trip, amber under the finger is read where it stands, also right besi
   scrub(c.el, driver); await flush();
   assert.match(slot(c.el), /Driver leaving a box/, "on the picture itself: the picture");
   assert.deepEqual(c.calls, []);
+  c.done();
+});
+
+const ticks = (c) => c.el.events.filter((e) => e.type === "haptic").map((e) => e.detail);
+
+test("on a trip, a thing the finger passes is caught, and stays until the finger moves on", async () => {
+  // Moment E: three things on a line of 288 px, at 64.8, 180.1 and 247. A picture is found from 25 px.
+  const c = await open("E");
+  advance(5000);
+  const key = () => c.el._pick, first = c.el._spots[0], box = c.el._spots[1];
+  assert.ok(Math.abs(first.x - 64.8) < 1 && Math.abs(box.x - 180.1) < 1, "where the test thinks they are");
+  drag(c.el, [[20, 0]]);
+  assert.match(when(c.el), /^Earlier/); assert.equal(key(), null, "a quiet place");
+  // One look at the finger later it is 55 px past the first thing, and was never seen near it.
+  drag(c.el, [[120, 16]], true);
+  assert.equal(key(), first.key, "passed, so caught");
+  assert.doesNotMatch(when(c.el), /^Earlier/, "the thing itself, not the quiet place under the finger");
+  drag(c.el, [[125, 400]], true);
+  assert.equal(key(), first.key, "still there a moment later, the finger moving on");
+  // The finger stops to look. However long it rests, what it caught stays.
+  drag(c.el, [[126, 1000], [131, 3000], [121, 9000]], true);
+  assert.equal(key(), first.key, "while the finger rests");
+  // It moves on: the quiet place under it.
+  drag(c.el, [[140, 9016]], true);
+  assert.equal(key(), null); assert.match(when(c.el), /^Earlier/);
+  assert.equal(heading(c.el), "All quiet.");
+  // The next thing reached is there at once, and so is the one after it.
+  drag(c.el, [[165, 9032]], true);
+  assert.equal(key(), box.key, "the box, from as far as a picture is found");
+  drag(c.el, [[250, 9048]], true);
+  assert.equal(key(), c.el._spots[2].key, "one thing gives way to the next at once");
+  assert.deepEqual(ticks(c), ["selection", "selection", "selection"], "a tick under the finger for each thing caught, none for a quiet place");
+  // At the line's end it is now again, whatever was held.
+  drag(c.el, [[20, 9100], [130, 9116]], true);
+  assert.equal(key(), first.key);
+  drag(c.el, [[287, 9132]], true);
+  assert.equal(key(), null); assert.doesNotMatch(when(c.el), /^Earlier/, "now, though two more things were passed on the way");
+  lift(c.el);
+  // A new touch holds nothing from the last one.
+  drag(c.el, [[130, 20000]]);
+  assert.equal(key(), null); assert.match(when(c.el), /^Earlier/);
+  // A slow finger has looked at the thing for a while when it leaves it: it is let go a few pixels on, as it always was.
+  drag(c.el, [[60, 30000], [70, 30500], [80, 31000]]);
+  assert.equal(key(), first.key, "on it");
+  drag(c.el, [[91, 31500]], true);
+  assert.equal(key(), first.key, "a hair past where a picture is found: not yet");
+  drag(c.el, [[95, 31600]], true);
+  assert.equal(key(), null, "and gone, with the finger still moving");
+  // A flick over it and the finger is lifted: what was passed is there to be looked at.
+  drag(c.el, [[20, 40000], [120, 40016]]); lift(c.el);
+  assert.equal(key(), first.key); assert.doesNotMatch(when(c.el), /^Earlier/);
+  assert.deepEqual(c.calls, []);
+  c.done();
+});
+
+test("on a trip, a quick pass does not skip the amber, and the finger at now is now", async () => {
+  // Moment F with the garage lit by the schedule (as above): one stretch of amber, nothing else on the line.
+  const c = await open("F", { change: (m) => {
+    const e = "light.garage", t = m.now - 100 * 60, by = (when, state) => ({ when, entity_id: e, state, context_event_type: "automation_triggered", context_entity_id: "automation.lights_by_the_clock" });
+    m.ev[e] = [...(m.ev[e] || []), [t, "on"], [t + 70 * 60, "off"]]; m.log.push(by(t, "on"), by(t + 70 * 60, "off"));
+  } });
+  advance(5000);
+  const late = marks(c.el).match(/seg late" style="left:([\d.]+)%;width:([\d.]+)%/), left = (288 * +late[1]) / 100, width = (288 * +late[2]) / 100;
+  drag(c.el, [[left - 40, 0]]);
+  assert.equal(heading(c.el), "All quiet.");
+  drag(c.el, [[left + width + 30, 16]], true);
+  assert.match(heading(c.el), /^The garage lights have been on for 1 h/, "passed in one move: read where it was last said");
+  drag(c.el, [[left + width + 31, 2000]], true);
+  assert.match(heading(c.el), /^The garage lights have been on for 1 h/, "and kept while the finger rests");
+  drag(c.el, [[left + width + 50, 2016]], true);
+  assert.equal(heading(c.el), "All quiet.", "moved on");
+  drag(c.el, [[left - 40, 2032], [288, 2048]], true);
+  assert.doesNotMatch(when(c.el), /^Earlier/, "the finger at now: now, though the amber was passed on the way");
+  assert.deepEqual(ticks(c), ["selection", "selection"]);
+  c.done();
+});
+
+test("at home, a visit the finger passes on the day line is caught the same way", async () => {
+  // Moment M, 9:10 PM: who came by stands at 80.3, 98.4, 151 and 166 of 288 px (a dot is found from 7 px); now is at 182.
+  const c = await open("M");
+  advance(5000);
+  const last = c.el._dots[3];
+  assert.ok(Math.abs(last.x - 166) < 1, "where the test thinks it is");
+  drag(c.el, [[158.5, 0]]);
+  assert.equal(c.el._held, null, "between two dots");
+  drag(c.el, [[174, 16]], true);
+  assert.equal(c.el._held, last.key, "passed, so caught");
+  assert.equal(c.el._scrub, last.t, "and the line stands where it happened");
+  assert.match(slot(c.el), /Person at the side gate/, "and says who it was");
+  drag(c.el, [[175, 500], [176, 1500]], true);
+  assert.equal(c.el._held, last.key, "while the finger rests");
+  drag(c.el, [[160, 1516]], true);
+  assert.equal(c.el._held, last.key, "back over it: still that one");
+  drag(c.el, [[158, 4000], [140, 4016]], true);
+  assert.equal(c.el._held, c.el._dots[2].key, "on the way back the one before it is passed: that one");
+  drag(c.el, [[139, 6000], [125, 6016]], true);
+  assert.equal(c.el._held, null, "moved on, with nothing more on the way");
+  assert.match(when(c.el), /^Earlier · 4:2\d PM/, "the moment under the finger");
+  assert.deepEqual(ticks(c), ["selection", "selection"]);
   c.done();
 });
 

@@ -237,12 +237,12 @@ def shown(pg):
     return pg.locator("simple-status-card .shot span").inner_text()
 
 
-def drag_to(pg, hour):
-    """A finger on the day line, dragged to this hour of the day and lifted there."""
+def drag_to(pg, hour, start=None):
+    """A finger on the day line, dragged to this hour of the day and lifted there (start: the hour it comes down at)."""
     box = pg.locator("simple-status-card .line").bounding_box()
     x = lambda h: box["x"] + box["width"] * (h - 6) / 24
     y = box["y"] + 36
-    pg.mouse.move(x(hour - 1.5), y)
+    pg.mouse.move(x(hour - 1.5 if start is None else start), y)
     pg.mouse.down()
     pg.mouse.move(x(hour), y, steps=5)
     pg.mouse.up()
@@ -303,7 +303,7 @@ def test_on_a_wide_card_a_held_visit_moves_nothing_but_its_picture(page, engine)
 def test_a_visit_that_is_held_stays_to_be_looked_at_and_then_the_card_is_back_at_now(page, engine):
     pg = page("M", engine=engine)
     card = "simple-status-card "
-    drag_to(pg, 16)
+    drag_to(pg, 16, start=15.2)  # (clear of the dot at 2:12: what a finger starts on or passes stays a moment)
     assert "EARLIER · 4:00 PM" in top(pg) and pg.locator(card + ".shot").count() == 0
     pg.wait_for_timeout(2400)
     assert "EARLIER" not in top(pg), "an ordinary past moment lets go after two and a half seconds, as before"
@@ -321,7 +321,7 @@ def test_a_visit_that_is_held_opens_its_recording_and_one_nothing_was_written_ab
     pg = page("M", engine=engine)
     drag_to(pg, 20.1)
     assert shown(pg) == "Person at the side gate"
-    drag_to(pg, 16)
+    drag_to(pg, 16, start=15.2)  # (clear of the dot at 2:12)
     assert "EARLIER · 4:00 PM" in top(pg) and pg.locator("simple-status-card .shot").count() == 0, "between the dots: the home as it was, as before"
     drag_to(pg, 14.3)
     assert "EARLIER · 2:12 PM" in top(pg) and "NOBODY HOME" in top(pg)
@@ -856,3 +856,65 @@ def test_what_can_wait_is_a_word_too_a_battery_and_a_camera_each_with_its_own_pa
     pg.wait_for_timeout(600)
     assert " ".join(slot.inner_text().split()) == "Side camera offline since 3:00 PM"
     assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and calls(pg) == []
+
+
+def on_the_line(pg):
+    """Where the line is, and where things stand on it (px from its left)."""
+    return pg.evaluate("""() => { const r = document.querySelector('simple-status-card').shadowRoot, l = r.querySelector('.line').getBoundingClientRect();
+      return { x: l.left, y: l.top + 36, w: l.width, at: [...r.querySelectorAll('.ev, .dot.came')].map((e) => { const b = e.getBoundingClientRect(); return b.left + b.width / 2 - l.left; }) }; }""")
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("screen", ["phone", "folded"])
+def test_a_thing_the_finger_passes_on_a_trip_stays_until_the_finger_moves_on(page, engine, screen):
+    w, h = SCREENS[screen]
+    pg = page("E", engine, width=w, height=h)
+    pg.evaluate("window.ticks = 0; window.addEventListener('haptic', (e) => { if (e.detail === 'selection') window.ticks++; })")
+    g = on_the_line(pg)
+    first, box = g["at"][0], g["at"][1]
+    assert first > 60 and box - first > 115, g  # room for a quiet place before the first thing and between the two
+    when = lambda: pg.locator("simple-status-card .when").inner_text().upper()
+    pg.mouse.move(g["x"] + first - 50, g["y"])
+    pg.mouse.down()
+    pg.wait_for_timeout(150)
+    assert "EARLIER" in when() and said(pg) == "All quiet."
+    pg.mouse.move(g["x"] + first + 55, g["y"])  # one move, and the finger is past it
+    pg.wait_for_timeout(150)
+    assert "AWAY" in when() and shown(pg).startswith("10:24"), shown(pg)
+    pg.wait_for_timeout(1300)  # the finger rests, well past the thing: it stays
+    pg.mouse.move(g["x"] + first + 58, g["y"])
+    pg.wait_for_timeout(150)
+    assert shown(pg).startswith("10:24")
+    pg.mouse.move(g["x"] + first + 80, g["y"])  # and moves on
+    pg.wait_for_timeout(150)
+    assert "EARLIER" in when() and pg.locator("simple-status-card .shot").count() == 0
+    pg.mouse.move(g["x"] + box - 10, g["y"])  # the next thing: there at once
+    pg.wait_for_timeout(150)
+    assert shown(pg).startswith("12:41")
+    pg.mouse.up()
+    assert pg.evaluate("window.ticks") == 2 and calls(pg) == []
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_a_visit_the_finger_passes_on_the_day_line_stays_until_the_finger_moves_on(page, engine):
+    pg = page("M", engine)
+    g = on_the_line(pg)
+    gardener = g["at"][1]  # 2:12 PM; the next dot is hours on
+    assert g["at"][2] - gardener > 40, g
+    slot = pg.locator("simple-status-card .slot")
+    pg.mouse.move(g["x"] + gardener - 9, g["y"])
+    pg.mouse.down()
+    pg.wait_for_timeout(150)
+    assert "Gardener" not in slot.inner_text()  # a dot is found from 7 px
+    pg.mouse.move(g["x"] + gardener + 20, g["y"])  # one move, and the finger is past it
+    pg.wait_for_timeout(150)
+    assert "Gardener raking by the fence" in slot.inner_text()
+    pg.wait_for_timeout(1300)
+    pg.mouse.move(g["x"] + gardener + 23, g["y"])
+    pg.wait_for_timeout(150)
+    assert "Gardener raking by the fence" in slot.inner_text()  # while the finger rests
+    pg.mouse.move(g["x"] + gardener + 38, g["y"])
+    pg.wait_for_timeout(150)
+    assert "Gardener" not in slot.inner_text() and "EARLIER" in pg.locator("simple-status-card .when").inner_text().upper()
+    pg.mouse.up()
+    assert calls(pg) == []

@@ -35,6 +35,7 @@ const WARN = 3000, SLOW = 8000, SOON = 10000, HIDDEN = 300, RETRY = [30, 120, 60
 const starting = (h) => h?.config?.state === "NOT_RUNNING" || h?.config?.state === "STARTING"; // Home Assistant has not finished starting
 
 const PIC = 34, DOT = 9, CLEAR = 11.5, NEAR = 10; // px: a picture on the line, a dot, how far from now the edge of a dot stays (the knob, its ring and a hair), and how near a stretch of amber a finger finds it
+const STAY = 800, SLIP = 12; // ms, px: a thing the finger passes on the line is shown at least this long, and then until the finger moves on by this much
 const HOLD = 8000, BRIEF = 2500, LISTED = 600; // ms: the line lets go of the past after this long, sooner when it shows nothing to look at or press; s: a Best Nest home's recordings are listed again
 const SEEN = "simple-status-seen"; // the last "while you were out" that was closed, on this device
 const CLEARED = "simple-status-cleared"; // until when what happened while out was seen and put away ("Clear"), on this device
@@ -51,7 +52,7 @@ class SimpleStatusCard extends HTMLElement {
     this._view = { open: null, sel: null, armed: null, note: "", more: null, temp: null, waits: [] };
     this._keys = []; this._scrub = null; this._pick = null; this._pics = new Map(); this._trip = null; this._events = []; this._sig = null; this._goAt = 0; this._armedAt = 0;
     // marks: what the day line holds behind now (who came by, what each time out told); held: the one under the finger.
-    this._marks = []; this._dots = []; this._held = null; this._drawn = null; this._long = false; this._listedAt = 0; // (dots: where each mark is drawn, in px)
+    this._marks = []; this._dots = []; this._held = null; this._stop = null; this._at = null; this._drawn = null; this._long = false; this._listedAt = 0; // (dots: where each mark is drawn, in px)
     // stale: { T, since }: the screen stands at T, when the house was last heard, until it has been read again (since: ms, when that began).
     // epoch: counts what makes a reading that is under way worthless (the connection went and came, the screen slept).
     this._stale = null; this._epoch = 0; this._fails = 0; this._tried = 0;
@@ -161,7 +162,7 @@ class SimpleStatusCard extends HTMLElement {
     // was sent goes on in the house, but no button waits for it any more.
     const v = this._view;
     clearTimeout(v.temp?.timer);
-    this._scrub = null; this._pick = null; this._held = null; clearTimeout(this._pickT); this._drag = null; v.armed = null; v.sel = null; v.note = ""; v.more = null; v.waits = []; v.temp = null;
+    this._scrub = null; this._pick = null; this._held = null; this._stop = null; clearTimeout(this._pickT); this._drag = null; v.armed = null; v.sel = null; v.note = ""; v.more = null; v.waits = []; v.temp = null;
   }
 
   // ---- reading the home -------------------------------------------------------------------------------------------
@@ -353,8 +354,8 @@ class SimpleStatusCard extends HTMLElement {
       root.addEventListener("click", (e) => this._click(e));
       root.addEventListener("error", (e) => { const p = e.target?.dataset?.pic; if (p) { this._pics.set(p, { url: "", at: Date.now() }); this._refresh(); } }, true); // a picture that is gone: the next one, or none
       const line = root.querySelector(".line");
-      line.addEventListener("pointerdown", (e) => { if (!this._world || (e.button !== undefined && e.button > 0)) return; try { line.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } this._drag = e.pointerId; this._scrubTo(e.clientX); });
-      line.addEventListener("pointermove", (e) => { if (this._drag === e.pointerId) this._scrubTo(e.clientX); });
+      line.addEventListener("pointerdown", (e) => { if (!this._world || (e.button !== undefined && e.button > 0)) return; try { line.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } this._drag = e.pointerId; this._stop = null; this._at = null; this._scrubTo(e.clientX, e.timeStamp); });
+      line.addEventListener("pointermove", (e) => { if (this._drag === e.pointerId) this._scrubTo(e.clientX, e.timeStamp); });
       const end = (e) => { if (this._drag !== e.pointerId) return; this._drag = null; this._letGo(BRIEF, true); }; // (longer where there is something to look at or to press: see _letGo)
       line.addEventListener("pointerup", end); line.addEventListener("pointercancel", end);
       line.addEventListener("keydown", (e) => {
@@ -388,23 +389,29 @@ class SimpleStatusCard extends HTMLElement {
     this._pickT = setTimeout(() => { this._pick = null; this._refresh(); }, this._said?.tone === "calm" ? 60000 : 15000); // (what needs a hand comes back sooner)
     this._refresh();
   }
-  _scrubTo(x) {
+  _scrubTo(x, t) {
     const r = this.shadowRoot.querySelector(".line").getBoundingClientRect(), now = this._clock(), { start, end } = this._range(now);
     if (!r.width) return;
+    if (typeof t !== "number") t = performance.now();
     clearTimeout(this._back);
     if (this._trip) {
       // Something that happened, near the finger: its picture. Not from a stretch of amber it did not happen in: what
       // was left too long is read where the line shows it (on a long time out that is a few pixels, beside a picture
       // of 34). Between them: what the home was like then.
-      const px = x - r.left, there = start + Math.min(1, Math.max(0, px / r.width)) * (end - start), reach = ((end - start) / Math.max(1, r.width)) * NEAR;
+      const px = x - r.left, span = end - start, there = start + Math.min(1, Math.max(0, px / r.width)) * span, reach = (span / Math.max(1, r.width)) * NEAR, X = (T) => ((T - start) / Math.max(1, span)) * r.width;
       const late = this._late(now), on = late.find(([a, b]) => there >= a && there <= b), when = (k) => this._events.find((e) => e.key === k)?.t;
-      const at = (this._spots || []).filter((s) => Math.abs(s.x - px) <= PIC * 0.75 && !(on && !(when(s.key) >= on[0] && when(s.key) <= on[1]))).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
-      if (at) return this._choose(at.key);
-      this._pick = null;
+      const spots = (this._spots || []).filter((s) => !(on && !(when(s.key) >= on[0] && when(s.key) <= on[1])));
+      const at = spots.filter((s) => Math.abs(s.x - px) <= PIC * 0.75).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
       // Amber a little beside the finger draws it in, and it is read where it was said (first to last: see _late).
-      const hit = on || late.filter(([a, b]) => there >= a - reach && there <= b + reach).sort((p, q) => Math.abs((p[2] + p[3]) / 2 - there) - Math.abs((q[2] + q[3]) / 2 - there))[0];
-      const T = hit ? Math.min(hit[3], Math.max(hit[2], there)) : there;
-      this._scrub = this._trip.out && end - T < Math.max(60, (end - start) * 0.03) ? null : T;
+      const hit = at ? null : on || late.filter(([a, b]) => there >= a - reach && there <= b + reach).sort((p, q) => Math.abs((p[2] + p[3]) / 2 - there) - Math.abs((q[2] + q[3]) / 2 - there))[0];
+      // All of it is held a moment, so nothing is gone the instant the finger is past it (see _catch).
+      const all = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, key: s.key })), ...late.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), late: l }))];
+      const under = at ? all.find((s) => s.key === at.key) : hit ? all.find((s) => s.late === hit) : null;
+      const stop = this._catch(px, t, under, all, !under && this._trip.out && end - there < Math.max(60, span * 0.03));
+      if (stop && stop.key !== undefined) return this._choose(stop.key);
+      this._pick = null;
+      const T = stop ? Math.min(stop.late[3], Math.max(stop.late[2], there)) : there;
+      this._scrub = this._trip.out && end - T < Math.max(60, span * 0.03) ? null : T;
       this._view.sel = null; this._view.open = null; this._view.note = ""; this._view.more = null;
       return this._refresh();
     }
@@ -415,13 +422,38 @@ class SimpleStatusCard extends HTMLElement {
     // read where the line shows it.
     const came = this._marks, box = this._said?.package?.since, lone = box !== undefined && !came.some((m) => m.kind === "package" && Math.abs(m.on - box) <= SNAP); // (a package that is a mark of the line is that mark)
     const px = x - r.left, late = this._late(now), amber = (t) => late.some(([a, b]) => t >= a && t <= b);
-    const dot = (this._dots || []).filter((d) => Math.abs(d.x - px) <= DOT * 0.75 && !(amber(at) && !amber(d.t))).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+    const dots = (this._dots || []).filter((d) => !(amber(at) && !amber(d.t))), under = dots.filter((d) => Math.abs(d.x - px) <= DOT * 0.75).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+    const all = dots.map((d) => ({ id: d.key, a: d.x, b: d.x, dot: d })), dot = this._catch(px, t, under ? all.find((s) => s.dot === under) : null, all, !under && Math.abs(T - now) < 300)?.dot; // (a dot passed stays a moment: see _catch)
     const near = [...(this._next?.soon || []).map((s) => ({ t: s.t })), ...(lone ? [{ t: box }] : [])].filter((c) => c.t >= start && c.t <= start + 86400 && Math.abs(c.t - T) <= SNAP).sort((a, b) => Math.abs(a.t - at) - Math.abs(b.t - at))[0];
     this._scrub = dot ? dot.t : Math.abs(T - now) < 300 ? null : near?.t ?? T;
     this._held = dot ? dot.key : null;
     this._view.sel = null; this._view.open = null; this._view.note = ""; this._view.more = null;
     this._refresh();
   }
+  /**
+   * What the finger holds on the line (a: where it is on the line; under: the thing it is on, of all that stand on
+   * it; edge: it is at now). A thing it passes at speed is not gone at once, or it would show for a blink: it is
+   * caught also between two looks at the finger, it is shown for STAY at least, and then for as long as the finger
+   * rests. It gives way at once to the next thing reached and to now, and to the finger moving on. A slow finger
+   * has looked at it for longer than STAY already, and leaves it a few pixels past where it found it.
+   */
+  _catch(a, t, under, all, edge) {
+    const from = this._at, was = this._stop && all.some((s) => s.id === this._stop.id) ? this._stop : null;
+    this._at = a;
+    if (edge) { this._stop = null; return null; }
+    const lo = Math.min(from ?? a, a), hi = Math.max(from ?? a, a), far = (s) => Math.max(0, s.a - a, a - s.b);
+    const got = under || all.filter((s) => s.b >= lo && s.a <= hi).sort((p, q) => far(p) - far(q))[0] || null; // (of several passed in one move: the last one)
+    if (got) {
+      if (was?.id !== got.id) this._feel();
+      this._stop = { id: got.id, since: was?.id === got.id ? was.since : t, rest: null };
+      return got;
+    }
+    if (!was) { this._stop = null; return null; }
+    if (t - was.since >= STAY) { if (was.rest === null) was.rest = from ?? a; if (Math.abs(a - was.rest) > SLIP) { this._stop = null; return null; } }
+    return all.find((s) => s.id === was.id);
+  }
+  /** A tick under the finger, where the Home Assistant app can give one: something on the line was caught. */
+  _feel() { try { this.dispatchEvent(new CustomEvent("haptic", { detail: "selection", bubbles: true, composed: true })); } catch (_) { /* a page that cannot */ } }
   /**
    * Back to now after a while. more: a past moment that shows a picture or a loose end, or offers a button, is held
    * for as long as a note is (what is on the screen then decides, not what was there when the finger came down).
@@ -582,7 +614,7 @@ class SimpleStatusCard extends HTMLElement {
       p.then((found) => { if (this._looking === p) this._looking = null; if (found && this._world === w) this._refresh(); });
     }
     this._moved = moved;
-    if (tr?.out !== this._trip?.out || (tr?.out ? tr.from !== this._trip.from : tr?.to !== this._trip?.to)) { this._scrub = null; this._pick = null; this._held = null; this._trail = null; }
+    if (tr?.out !== this._trip?.out || (tr?.out ? tr.from !== this._trip.from : tr?.to !== this._trip?.to)) { this._scrub = null; this._pick = null; this._held = null; this._stop = null; this._trail = null; }
     this._trip = tr; this._events = events; this._news = events.filter((e) => !e.cleared);
   }
   /** The address of a picture of this Home Assistant, signed when it needs to be. "": not yet, or there is none. */

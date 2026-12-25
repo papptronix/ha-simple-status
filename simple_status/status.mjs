@@ -1,4 +1,4 @@
-// Simple Status 0.8.1 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.8.2 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -2888,7 +2888,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.8.1" : "dev";
+var VERSION = true ? "0.8.2" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -2909,6 +2909,8 @@ var PIC = 34;
 var DOT = 9;
 var CLEAR = 11.5;
 var NEAR3 = 10;
+var STAY = 800;
+var SLIP = 12;
 var HOLD = 8e3;
 var BRIEF = 2500;
 var LISTED = 600;
@@ -2934,6 +2936,8 @@ var SimpleStatusCard = class extends HTMLElement {
     this._marks = [];
     this._dots = [];
     this._held = null;
+    this._stop = null;
+    this._at = null;
     this._drawn = null;
     this._long = false;
     this._listedAt = 0;
@@ -3123,6 +3127,7 @@ var SimpleStatusCard = class extends HTMLElement {
     this._scrub = null;
     this._pick = null;
     this._held = null;
+    this._stop = null;
     clearTimeout(this._pickT);
     this._drag = null;
     v.armed = null;
@@ -3431,10 +3436,12 @@ var SimpleStatusCard = class extends HTMLElement {
         } catch (_) {
         }
         this._drag = e.pointerId;
-        this._scrubTo(e.clientX);
+        this._stop = null;
+        this._at = null;
+        this._scrubTo(e.clientX, e.timeStamp);
       });
       line.addEventListener("pointermove", (e) => {
-        if (this._drag === e.pointerId) this._scrubTo(e.clientX);
+        if (this._drag === e.pointerId) this._scrubTo(e.clientX, e.timeStamp);
       });
       const end = (e) => {
         if (this._drag !== e.pointerId) return;
@@ -3505,19 +3512,24 @@ var SimpleStatusCard = class extends HTMLElement {
     }, this._said?.tone === "calm" ? 6e4 : 15e3);
     this._refresh();
   }
-  _scrubTo(x) {
+  _scrubTo(x, t) {
     const r = this.shadowRoot.querySelector(".line").getBoundingClientRect(), now = this._clock(), { start, end } = this._range(now);
     if (!r.width) return;
+    if (typeof t !== "number") t = performance.now();
     clearTimeout(this._back);
     if (this._trip) {
-      const px2 = x - r.left, there = start + Math.min(1, Math.max(0, px2 / r.width)) * (end - start), reach = (end - start) / Math.max(1, r.width) * NEAR3;
+      const px2 = x - r.left, span2 = end - start, there = start + Math.min(1, Math.max(0, px2 / r.width)) * span2, reach = span2 / Math.max(1, r.width) * NEAR3, X = (T3) => (T3 - start) / Math.max(1, span2) * r.width;
       const late2 = this._late(now), on = late2.find(([a, b]) => there >= a && there <= b), when2 = (k) => this._events.find((e) => e.key === k)?.t;
-      const at3 = (this._spots || []).filter((s) => Math.abs(s.x - px2) <= PIC * 0.75 && !(on && !(when2(s.key) >= on[0] && when2(s.key) <= on[1]))).sort((a, b) => Math.abs(a.x - px2) - Math.abs(b.x - px2))[0];
-      if (at3) return this._choose(at3.key);
+      const spots = (this._spots || []).filter((s) => !(on && !(when2(s.key) >= on[0] && when2(s.key) <= on[1])));
+      const at3 = spots.filter((s) => Math.abs(s.x - px2) <= PIC * 0.75).sort((a, b) => Math.abs(a.x - px2) - Math.abs(b.x - px2))[0];
+      const hit = at3 ? null : on || late2.filter(([a, b]) => there >= a - reach && there <= b + reach).sort((p, q) => Math.abs((p[2] + p[3]) / 2 - there) - Math.abs((q[2] + q[3]) / 2 - there))[0];
+      const all2 = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, key: s.key })), ...late2.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), late: l }))];
+      const under2 = at3 ? all2.find((s) => s.key === at3.key) : hit ? all2.find((s) => s.late === hit) : null;
+      const stop = this._catch(px2, t, under2, all2, !under2 && this._trip.out && end - there < Math.max(60, span2 * 0.03));
+      if (stop && stop.key !== void 0) return this._choose(stop.key);
       this._pick = null;
-      const hit = on || late2.filter(([a, b]) => there >= a - reach && there <= b + reach).sort((p, q) => Math.abs((p[2] + p[3]) / 2 - there) - Math.abs((q[2] + q[3]) / 2 - there))[0];
-      const T2 = hit ? Math.min(hit[3], Math.max(hit[2], there)) : there;
-      this._scrub = this._trip.out && end - T2 < Math.max(60, (end - start) * 0.03) ? null : T2;
+      const T2 = stop ? Math.min(stop.late[3], Math.max(stop.late[2], there)) : there;
+      this._scrub = this._trip.out && end - T2 < Math.max(60, span2 * 0.03) ? null : T2;
       this._view.sel = null;
       this._view.open = null;
       this._view.note = "";
@@ -3526,8 +3538,9 @@ var SimpleStatusCard = class extends HTMLElement {
     }
     const share = Math.min(1, Math.max(0, (x - r.left) / r.width)), at2 = start + share * 86400, T = start + Math.round(share * 288) * 300;
     const came = this._marks, box = this._said?.package?.since, lone = box !== void 0 && !came.some((m) => m.kind === "package" && Math.abs(m.on - box) <= SNAP);
-    const px = x - r.left, late = this._late(now), amber = (t) => late.some(([a, b]) => t >= a && t <= b);
-    const dot = (this._dots || []).filter((d) => Math.abs(d.x - px) <= DOT * 0.75 && !(amber(at2) && !amber(d.t))).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+    const px = x - r.left, late = this._late(now), amber = (t2) => late.some(([a, b]) => t2 >= a && t2 <= b);
+    const dots = (this._dots || []).filter((d) => !(amber(at2) && !amber(d.t))), under = dots.filter((d) => Math.abs(d.x - px) <= DOT * 0.75).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+    const all = dots.map((d) => ({ id: d.key, a: d.x, b: d.x, dot: d })), dot = this._catch(px, t, under ? all.find((s) => s.dot === under) : null, all, !under && Math.abs(T - now) < 300)?.dot;
     const near = [...(this._next?.soon || []).map((s) => ({ t: s.t })), ...lone ? [{ t: box }] : []].filter((c) => c.t >= start && c.t <= start + 86400 && Math.abs(c.t - T) <= SNAP).sort((a, b) => Math.abs(a.t - at2) - Math.abs(b.t - at2))[0];
     this._scrub = dot ? dot.t : Math.abs(T - now) < 300 ? null : near?.t ?? T;
     this._held = dot ? dot.key : null;
@@ -3536,6 +3549,47 @@ var SimpleStatusCard = class extends HTMLElement {
     this._view.note = "";
     this._view.more = null;
     this._refresh();
+  }
+  /**
+   * What the finger holds on the line (a: where it is on the line; under: the thing it is on, of all that stand on
+   * it; edge: it is at now). A thing it passes at speed is not gone at once, or it would show for a blink: it is
+   * caught also between two looks at the finger, it is shown for STAY at least, and then for as long as the finger
+   * rests. It gives way at once to the next thing reached and to now, and to the finger moving on. A slow finger
+   * has looked at it for longer than STAY already, and leaves it a few pixels past where it found it.
+   */
+  _catch(a, t, under, all, edge) {
+    const from = this._at, was = this._stop && all.some((s) => s.id === this._stop.id) ? this._stop : null;
+    this._at = a;
+    if (edge) {
+      this._stop = null;
+      return null;
+    }
+    const lo = Math.min(from ?? a, a), hi = Math.max(from ?? a, a), far = (s) => Math.max(0, s.a - a, a - s.b);
+    const got = under || all.filter((s) => s.b >= lo && s.a <= hi).sort((p, q) => far(p) - far(q))[0] || null;
+    if (got) {
+      if (was?.id !== got.id) this._feel();
+      this._stop = { id: got.id, since: was?.id === got.id ? was.since : t, rest: null };
+      return got;
+    }
+    if (!was) {
+      this._stop = null;
+      return null;
+    }
+    if (t - was.since >= STAY) {
+      if (was.rest === null) was.rest = from ?? a;
+      if (Math.abs(a - was.rest) > SLIP) {
+        this._stop = null;
+        return null;
+      }
+    }
+    return all.find((s) => s.id === was.id);
+  }
+  /** A tick under the finger, where the Home Assistant app can give one: something on the line was caught. */
+  _feel() {
+    try {
+      this.dispatchEvent(new CustomEvent("haptic", { detail: "selection", bubbles: true, composed: true }));
+    } catch (_) {
+    }
   }
   /**
    * Back to now after a while. more: a past moment that shows a picture or a loose end, or offers a button, is held
@@ -3751,6 +3805,7 @@ var SimpleStatusCard = class extends HTMLElement {
       this._scrub = null;
       this._pick = null;
       this._held = null;
+      this._stop = null;
       this._trail = null;
     }
     this._trip = tr;

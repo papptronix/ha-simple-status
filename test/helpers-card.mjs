@@ -77,6 +77,9 @@ export function disconnect(el) { el.isConnected = false; el.disconnectedCallback
 export function tap(el, act, k) { el.shadowRoot.on.click({ composedPath: () => [{ dataset: { act, ...(k !== undefined ? { k } : {}) } }] }); }
 /** Drag the day line to x (0 .. 288) and let go. */
 export function scrub(el, x) { const line = el.shadowRoot.parts[".line"]; line.on.pointerdown({ pointerId: 1, clientX: x, button: 0 }); line.on.pointerup({ pointerId: 1 }); frame(); }
+/** A finger on the line: down at the first [x, ms] and moved to each next one (ms: when the finger was looked at), not let go. on: a drag that goes on. */
+export function drag(el, path, on = false) { const line = el.shadowRoot.parts[".line"]; path.forEach(([x, t], i) => line.on[i || on ? "pointermove" : "pointerdown"]({ pointerId: 1, clientX: x, button: 0, timeStamp: t })); frame(); }
+export function lift(el) { el.shadowRoot.parts[".line"].on.pointerup({ pointerId: 1 }); frame(); }
 export const top = (el) => el.shadowRoot.parts[".top"]?.innerHTML || "";
 export const heading = (el) => (top(el).match(/<h1[^>]*>(.*?)<\/h1>/) || [])[1]?.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ") || "";
 export const slot = (el) => el.shadowRoot.parts[".slot"]?.innerHTML || "";
