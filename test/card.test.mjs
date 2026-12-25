@@ -313,12 +313,71 @@ test("the day line: the finger is drawn to a mark, and a habit can be started ea
   c.done();
 });
 
-test("the day line: what was left too long is drawn from when it began", async () => {
+test("the day line is amber where the screen was amber: from when a thing was left too long, not from when it began", async () => {
+  // Moment B, 10:50 PM: the back door was unlocked at 9:30 and is too long so from 10:00, half an hour of an hour it is always locked at.
   const c = await open("B");
   advance(1000);
-  const late = marks(c.el).match(/seg late" style="left:([\d.]+)%;width:([\d.]+)%/);
-  assert.ok(Math.abs(+late[1] - (15.5 / 24) * 100) < 0.3 && Math.abs(+late[2] - (80 / 1440) * 100) < 0.3, late[0]);
-  assert.match(marks(c.el), /name late"[^>]*>since 9:30</);
+  const late = marks(c.el).match(/seg late" style="left:([\d.]+)%;width:([\d.]+)%/), x = (hour) => (288 * (hour - 6)) / 24;
+  assert.ok(Math.abs(+late[1] - ((16 * 60 - 2.5) / 1440) * 100) < 0.3 && Math.abs(+late[2] - (52.5 / 1440) * 100) < 0.3, late[0]);
+  assert.match(marks(c.el), /name late"[^>]*>since 9:30</, "since when it is so is still said");
+  scrub(c.el, x(21.67)); await flush();
+  assert.match(when(c.el), /^Earlier · 9:40 PM/);
+  assert.equal(heading(c.el), "All is well.", "where the line is not amber");
+  assert.match(top(c.el), /The back door is unlocked/, "and what was so then is told, in passing");
+  scrub(c.el, x(22.17)); await flush();
+  assert.match(heading(c.el), /^The back door has been unlocked for 40 min/, "where it is amber");
+  c.done();
+});
+
+test("on a trip, the line is amber only where the screen was, and a quiet moment of it shows how the house stood", async () => {
+  // Moment F, out since 9:06 AM, now 11:20: the home's own schedule lit the garage at 9:40 and put it out at 10:50
+  // (no news of the time out: an automation did it). At that hour it is always dark, so the screen asked for a hand a while.
+  const c = await open("F", { change: (m) => {
+    const e = "light.garage", t = m.now - 100 * 60, by = (when, state) => ({ when, entity_id: e, state, context_event_type: "automation_triggered", context_entity_id: "automation.lights_by_the_clock" });
+    m.ev[e] = [...(m.ev[e] || []), [t, "on"], [t + 70 * 60, "off"]]; m.log.push(by(t, "on"), by(t + 70 * 60, "off"));
+  } });
+  advance(5000);
+  const all = [...marks(c.el).matchAll(/seg late" style="left:([\d.]+)%;width:([\d.]+)%/g)];
+  assert.equal(all.length, 1, "one stretch");
+  const left = (288 * +all[0][1]) / 100, width = (288 * +all[0][2]) / 100, plain = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  scrub(c.el, left + width / 2); await flush();
+  assert.match(heading(c.el), /^The garage lights have been on for \d+ min\.$/, "in the amber: what was left too long");
+  assert.match(top(c.el), /Off at this hour on 9 of the last 9 days\./);
+  // Twenty pixels before it the lights were on already, and nobody was asked for anything yet.
+  scrub(c.el, left - 20); await flush();
+  assert.match(when(c.el), /^Earlier · 9:4\d AM/);
+  assert.equal(heading(c.el), "All quiet.", "as the screen of an empty house said it");
+  assert.match(plain(top(c.el)), /Secure · Safe · 69° · 1 room lit/, "and how the house stood then");
+  assert.doesNotMatch(top(c.el), /data-act="(?:word|proof)"/, "the past is read, not touched");
+  // After they went off.
+  scrub(c.el, left + width + 20); await flush();
+  assert.equal(heading(c.el), "All quiet.");
+  assert.match(plain(top(c.el)), /Secure · Safe · 69°(?! ·)/);
+  // A finger that lands a few pixels beside the amber finds it: on a week away an evening is a few pixels wide.
+  scrub(c.el, left - 7); await flush();
+  assert.match(heading(c.el), /^The garage lights have been on for 1\d min\.$/, "drawn in, to where it was first said");
+  scrub(c.el, left + width + 7); await flush();
+  assert.match(heading(c.el), /^The garage lights have been on for 1 h/, "and to where it was last said");
+  assert.deepEqual(c.calls, []);
+  c.done();
+});
+
+test("on a trip, amber under the finger is read where it stands, also right beside a picture", async () => {
+  // Moment E, 2:50 PM: a driver left a box at 12:41. The home's schedule lit the garage at 12:40, where it is always dark
+  // at that hour: too long from about 1 PM until it went off at 1:30. The amber begins a few pixels after the picture.
+  const c = await open("E", { change: (m) => {
+    const e = "light.garage", t = m.now - 130 * 60, by = (when, state) => ({ when, entity_id: e, state, context_event_type: "automation_triggered", context_entity_id: "automation.lights_by_the_clock" });
+    m.ev[e] = [...(m.ev[e] || []), [t, "on"], [t + 50 * 60, "off"]]; m.log.push(by(t, "on"), by(t + 50 * 60, "off"));
+  } });
+  advance(5000);
+  const late = marks(c.el).match(/seg late" style="left:([\d.]+)%;width:([\d.]+)%/), left = (288 * +late[1]) / 100;
+  const pics = [...marks(c.el).matchAll(/class="ev[^"]*" style="left:([\d.]+)px/g)].map((m) => +m[1]), driver = pics.find((x) => Math.abs(x - (left + 1.5)) <= 34 * 0.75);
+  assert.ok(driver !== undefined && driver < left, `a picture stands within reach of the amber's first pixels: ${pics} / ${left}`);
+  scrub(c.el, left + 1.5); await flush();
+  assert.match(heading(c.el), /^The garage lights have been on for \d+ min\.$/, "the amber, not the picture beside it");
+  scrub(c.el, driver); await flush();
+  assert.match(slot(c.el), /Driver leaving a box/, "on the picture itself: the picture");
+  assert.deepEqual(c.calls, []);
   c.done();
 });
 

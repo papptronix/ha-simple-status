@@ -93,7 +93,7 @@ that is offline: touched, each says what is known of it, and its name then opens
 ### The day line
 
 It runs from 6 AM to 6 AM. It is **thick** while someone was home, **thin** while nobody was, and **amber** where something
-was left too long. The small circles ahead are what comes next. Drag it back to see what the card would have said then,
+was left too long: exactly where the card said so, and a finger on the amber reads what it was. The small circles ahead are what comes next. Drag it back to see what the card would have said then,
 and forward to see what is set to happen, or to start something you usually do later. What you do by hand at about the
 same time on most days is learned: a script or scene you start, and a switch, a light, a fan, a speaker or a blind you
 switch on yourself (in the app or on a dashboard; what an automation does is not yours). Around its time it is offered
@@ -112,7 +112,8 @@ someone is home** for the outside cameras in its options.
 
 Five minutes after the last one leaves, the card tells the trip: how long you have been out, what happened, and whether the
 home is secure and safe. The line runs from when you left until now, with a small picture for everyone who came by or
-rang, a package, and any door that opened. A door into the house that opens and movement inside in the ten minutes after it are one
+rang, a package, and any door that opened. Drag it back between them for how the house stood then, "All quiet." over "Secure · Safe ·
+3 rooms lit"; where it is amber, for what was left too long. A door into the house that opens and movement inside in the ten minutes after it are one
 thing with a length, "Someone came in for 2 h.", with the picture of whoever was seen at the door just before; while it
 lasts, "Someone is inside, since 10:02." A door and then movement is all it knows of them, and a home without motion
 sensors is told that a door opened. A dot stands for movement inside (not a robot at work, nor in a room that moved

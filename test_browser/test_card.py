@@ -528,6 +528,28 @@ def test_the_trip_between_its_pictures_says_how_the_home_was_then(page):
     assert "AWAY" in pg.locator("simple-status-card .when").inner_text().upper()
 
 
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("screen", SCREENS)
+def test_a_quiet_moment_of_a_time_out_says_how_the_house_stood_then(page, engine, screen):
+    w, h = SCREENS[screen]
+    pg = page("F", engine, width=w, height=h)
+    assert pg.locator("simple-status-card .seg.late").count() == 0  # nothing was left too long: no amber
+    b = pg.locator("simple-status-card .line").bounding_box()
+    pg.mouse.click(b["x"] + b["width"] * 0.45, b["y"] + b["height"] / 2)
+    pg.wait_for_timeout(300)
+    assert "EARLIER" in pg.locator("simple-status-card .when").inner_text().upper() and said(pg) == "All quiet."
+    words = " ".join(pg.locator("simple-status-card .proof.tokens").inner_text().upper().split())
+    assert "SECURE · SAFE" in words and "°" in words, words
+    assert pg.locator("simple-status-card .proof.tokens button").count() == 0  # the past is read, not touched
+    m = pg.evaluate("""() => { const r = document.querySelector('simple-status-card').shadowRoot, b = (q) => { const x = r.querySelector(q).getBoundingClientRect(); return [x.left, x.top, x.right, x.bottom]; };
+      return { card: b('ha-card'), h1: b('h1'), words: b('.proof.tokens'), slot: b('.slot'), line: b('.line'), wide: document.documentElement.scrollWidth <= innerWidth }; }""")
+    assert m["wide"] and m["words"][0] >= m["card"][0] and m["words"][2] <= m["card"][2] + 0.5, m
+    assert m["h1"][3] <= m["words"][1] + 0.5 and m["words"][3] <= m["line"][1] + 0.5, m  # under the sentence, over the line
+    pg.locator("simple-status-card [data-act=now]").click()
+    pg.wait_for_timeout(300)
+    assert "AWAY" in pg.locator("simple-status-card .when").inner_text().upper() and calls(pg) == []
+
+
 def test_a_loose_end_comes_before_the_pictures(page):
     pg = page("H")
     assert pg.locator("simple-status-card button.go").inner_text() == "Lock the back door" and pg.locator("simple-status-card .shot").count() == 0

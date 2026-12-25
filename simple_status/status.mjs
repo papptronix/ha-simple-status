@@ -1,4 +1,4 @@
-// Simple Status 0.8.0 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.8.1 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -2888,7 +2888,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.8.0" : "dev";
+var VERSION = true ? "0.8.1" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -2908,6 +2908,7 @@ var starting = (h) => h?.config?.state === "NOT_RUNNING" || h?.config?.state ===
 var PIC = 34;
 var DOT = 9;
 var CLEAR = 11.5;
+var NEAR3 = 10;
 var HOLD = 8e3;
 var BRIEF = 2500;
 var LISTED = 600;
@@ -3509,10 +3510,13 @@ var SimpleStatusCard = class extends HTMLElement {
     if (!r.width) return;
     clearTimeout(this._back);
     if (this._trip) {
-      const at3 = (this._spots || []).slice().sort((a, b) => Math.abs(a.x - (x - r.left)) - Math.abs(b.x - (x - r.left)))[0];
-      if (at3 && Math.abs(at3.x - (x - r.left)) <= PIC * 0.75) return this._choose(at3.key);
+      const px2 = x - r.left, there = start + Math.min(1, Math.max(0, px2 / r.width)) * (end - start), reach = (end - start) / Math.max(1, r.width) * NEAR3;
+      const late2 = this._late(now), on = late2.find(([a, b]) => there >= a && there <= b), when2 = (k) => this._events.find((e) => e.key === k)?.t;
+      const at3 = (this._spots || []).filter((s) => Math.abs(s.x - px2) <= PIC * 0.75 && !(on && !(when2(s.key) >= on[0] && when2(s.key) <= on[1]))).sort((a, b) => Math.abs(a.x - px2) - Math.abs(b.x - px2))[0];
+      if (at3) return this._choose(at3.key);
       this._pick = null;
-      const T2 = start + Math.min(1, Math.max(0, (x - r.left) / r.width)) * (end - start);
+      const hit = on || late2.filter(([a, b]) => there >= a - reach && there <= b + reach).sort((p, q) => Math.abs((p[2] + p[3]) / 2 - there) - Math.abs((q[2] + q[3]) / 2 - there))[0];
+      const T2 = hit ? Math.min(hit[3], Math.max(hit[2], there)) : there;
       this._scrub = this._trip.out && end - T2 < Math.max(60, (end - start) * 0.03) ? null : T2;
       this._view.sel = null;
       this._view.open = null;
@@ -3552,24 +3556,37 @@ var SimpleStatusCard = class extends HTMLElement {
     if (this._drawn?.w !== w || this._drawn.key !== key2) this._drawn = { w, key: key2, list: marks(w, start, now).map((e) => ({ ...e, on: Math.min(now, Math.max(start, e.t)) })) };
     return this._drawn.list;
   }
-  /** The stretches behind now in which something was left too long, or a danger was on: [[from, to]]. */
+  /**
+   * The stretches behind now in which the screen itself was amber or red: [[from, to, first, last]]. Not from when a
+   * thing began: lights can be on all afternoon and be left too long only late at night, and a line that is amber where
+   * the sentence says "All is well." says more than the sentence. The home is read every `step` seconds (the moments a
+   * finger on the day line can reach); a stretch runs from half a step before the first such moment (first) to half a
+   * step after the last (last), so whoever touches the amber finds it said.
+   */
   _late(now) {
     const w = this._world, { start, end: stop } = this._range(now), step = Math.max(300, Math.round((stop - start) / 288)), until = Math.min(now, stop);
-    if (!this._trail || this._trail.start !== start) this._trail = { start, upto: Math.max(start, w.start + 300), late: [], open: false };
+    if (!this._trail || this._trail.start !== start) this._trail = { start, upto: start + Math.ceil(Math.max(0, w.start + 300 - start) / step) * step, late: [], open: false };
     const tr = this._trail;
     for (let T = tr.upto, n = 0; T <= until && n < 300; T += step, n++) {
-      const s = say(w, T, { teach: this._teach }), l = [...s.loose, ...s.alarm];
-      if (l.length) {
-        const from = Math.max(start, Math.min(...l.map((x) => x.since ?? T))), last2 = tr.late[tr.late.length - 1];
-        if (last2 && (tr.open || from <= last2[1])) {
-          last2[1] = T;
-          last2[0] = Math.min(last2[0], from);
-        } else tr.late.push([from, T]);
-      }
-      tr.open = l.length > 0;
+      const s = say(w, T, { teach: this._teach }), on = s.loose.length + s.alarm.length > 0, last2 = tr.late[tr.late.length - 1];
+      if (on && tr.open && last2) {
+        last2[1] = T + step / 2;
+        last2[3] = T;
+      } else if (on) tr.late.push([Math.max(start, T - step / 2), T + step / 2, T, T]);
+      tr.open = on;
       tr.upto = T + step;
     }
     return tr.late;
+  }
+  /** Those stretches as the line draws them: the last one runs up to `to` while the screen is amber or red right now. */
+  _amber(now, open, to) {
+    const late = this._late(now).map((x) => x.slice()), last2 = late[late.length - 1], { start, end } = this._range(now);
+    if (open && last2 && this._trail.open) last2[1] = to;
+    else if (open) late.push([Math.max(start, to - (end - start) / 576), to, to, to]);
+    return late.map((x) => {
+      x[1] = Math.min(x[1], to);
+      return x;
+    }).filter(([a, b]) => b > a);
   }
   _parts(parts, how) {
     const sel = this._view.sel;
@@ -3819,10 +3836,14 @@ var SimpleStatusCard = class extends HTMLElement {
   }
   /** What the screen would have said then; and under it, in the place for buttons, the mark the finger is on (held). */
   _earlier(said, T, now, o, held) {
-    const t = text(said.title);
+    const quiet2 = !!this._trip && !held && said.tone === "calm", t = quiet2 ? told([], !said.blind, this._world.tz, o) : text(said.title);
     let h = `<div class="when"><span class="lamp ${said.tone === "calm" ? "" : "note"}"></span>Earlier \xB7 ${esc(since(T, now, this._world.tz, o))}${said.who ? `<em>${esc(said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home"))}</em>` : ""}</div>`;
-    h += `<h1 class="${t.length > 96 ? "long" : ""}">${this._parts(said.title, "then")}</h1>`;
+    h += `<h1 class="${t.length > 96 ? "long" : ""}">${quiet2 ? esc(t) : this._parts(said.title, "then")}</h1>`;
     if (said.why) h += `<p class="why">${esc(said.why)}</p>`;
+    if (quiet2) {
+      const st = standing(said, this._world), bits = [st.fine.join(" \xB7 "), st.heat, st.lit].filter(Boolean);
+      if (bits.length) h += `<div class="proof tokens"><span class="toks"><span class="tks">${bits.map((b) => `<span class="tk"><i aria-hidden="true">\xB7</i><span>${esc(b)}</span></span>`).join("")}</span></span></div>`;
+    }
     if (said.body.length) h += `<p class="body">${esc(text(said.body))}</p>`;
     if (held) return [h, { ...this._mark(held, o), link: ["now", "Back to now"] }];
     return [h, { say: "", link: ["now", "Back to now"], keys: said.package?.path && Math.abs(said.package.since - T) <= SNAP ? [{ label: "See the package", act: "package" }] : [] }];
@@ -3910,16 +3931,9 @@ var SimpleStatusCard = class extends HTMLElement {
     const seg = (from, to, cls) => to > from ? `<div class="seg ${cls}" style="left:${X(from)};width:${((share(to) - share(from)) * 100).toFixed(2)}%"></div>` : "";
     let m = `<div class="track"></div>`;
     for (const s of homeBand(w, start, now)) m += seg(s.from, s.to, s.out ? "out" : "in");
-    const late = this._late(now).map((x) => x.slice()), open = live ? [...said.loose, ...said.alarm].filter((l) => l.since !== null) : [];
+    const open = live ? [...said.loose, ...said.alarm].filter((l) => l.since !== null) : [];
     const begun2 = open.length ? Math.max(start, Math.min(...open.map((l) => l.since))) : null;
-    if (begun2 !== null) {
-      const last2 = late[late.length - 1];
-      if (last2 && last2[1] >= begun2) {
-        last2[0] = Math.min(last2[0], begun2);
-        last2[1] = now;
-      } else late.push([begun2, now]);
-    }
-    for (const [a, b] of late) m += seg(a, b, "late");
+    for (const [a, b] of this._amber(now, open.length > 0, now)) m += seg(a, b, "late");
     const soon = nx.soon.filter((s) => s.t > now + 240 && s.t <= end);
     const width = line.getBoundingClientRect().width || 338, past2 = this._marks;
     if (said.package && said.package.since >= start && live && !past2.some((e) => e.kind === "package" && Math.abs(e.on - said.package.since) <= SNAP)) m += `<div class="dot was" style="left:${X(said.package.since)}"></div>`;
@@ -3956,9 +3970,8 @@ var SimpleStatusCard = class extends HTMLElement {
     const root = this.shadowRoot, w = this._world, line = root.querySelector(".line"), tr = this._trip, l = this._events, { start, end } = this._range(now);
     const width = line.getBoundingClientRect().width || 338, share = (t) => Math.min(1, Math.max(0, (t - start) / Math.max(1, end - start))), X = (t) => `${(share(t) * 100).toFixed(2)}%`;
     let m = `<div class="track"></div><div class="seg out" style="left:0;width:100%"></div>`;
-    const late = this._late(now).map((x) => x.slice()), open = live ? [...said.loose, ...said.alarm].filter((x) => x.since !== null) : [];
-    if (open.length) late.push([Math.max(start, Math.min(...open.map((x) => x.since))), end]);
-    for (const [a, b] of late) if (b > a) m += `<div class="seg late" style="left:${X(a)};width:${((share(b) - share(a)) * 100).toFixed(2)}%"></div>`;
+    const open = live ? [...said.loose, ...said.alarm].filter((x) => x.since !== null) : [];
+    for (const [a, b] of this._amber(now, open.length > 0, end)) m += `<div class="seg late" style="left:${X(a)};width:${((share(b) - share(a)) * 100).toFixed(2)}%"></div>`;
     for (const e2 of l) if (e2.kind === "offline") m += `<div class="seg gap" style="left:${X(e2.t)};width:${((share(e2.end) - share(e2.t)) * 100).toFixed(2)}%"></div>`;
     const room2 = width - (tr.out ? 24 : 0), chosen = l.length ? this._chosen() : -1, ring = chosen >= 0 && l.length > 1 && live && (this._pick !== null || said.tone === "calm"), groups = gather(l.map((e2) => share(e2.t) * width), room2, PIC);
     this._spots = [];
