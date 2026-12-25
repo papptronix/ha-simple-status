@@ -1,4 +1,4 @@
-// Simple Status 0.8.2 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.8.3 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -2888,7 +2888,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.8.2" : "dev";
+var VERSION = true ? "0.8.3" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -2909,6 +2909,7 @@ var PIC = 34;
 var DOT = 9;
 var CLEAR = 11.5;
 var NEAR3 = 10;
+var RULER = [300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
 var STAY = 800;
 var SLIP = 12;
 var HOLD = 8e3;
@@ -2938,6 +2939,9 @@ var SimpleStatusCard = class extends HTMLElement {
     this._held = null;
     this._stop = null;
     this._at = null;
+    this._grid = null;
+    this._point = null;
+    this._feltAt = -1e9;
     this._drawn = null;
     this._long = false;
     this._listedAt = 0;
@@ -3438,6 +3442,8 @@ var SimpleStatusCard = class extends HTMLElement {
         this._drag = e.pointerId;
         this._stop = null;
         this._at = null;
+        this._grid = null;
+        this._point = null;
         this._scrubTo(e.clientX, e.timeStamp);
       });
       line.addEventListener("pointermove", (e) => {
@@ -3525,7 +3531,8 @@ var SimpleStatusCard = class extends HTMLElement {
       const hit = at3 ? null : on || late2.filter(([a, b]) => there >= a - reach && there <= b + reach).sort((p, q) => Math.abs((p[2] + p[3]) / 2 - there) - Math.abs((q[2] + q[3]) / 2 - there))[0];
       const all2 = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, key: s.key })), ...late2.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), late: l }))];
       const under2 = at3 ? all2.find((s) => s.key === at3.key) : hit ? all2.find((s) => s.late === hit) : null;
-      const stop = this._catch(px2, t, under2, all2, !under2 && this._trip.out && end - there < Math.max(60, span2 * 0.03));
+      const home = !under2 && this._trip.out && end - there < Math.max(60, span2 * 0.03), stop = this._catch(px2, t, under2, all2, home);
+      this._ruler(px2, t, there - start, span2, r.width, home ? "now" : null);
       if (stop && stop.key !== void 0) return this._choose(stop.key);
       this._pick = null;
       const T2 = stop ? Math.min(stop.late[3], Math.max(stop.late[2], there)) : there;
@@ -3544,6 +3551,7 @@ var SimpleStatusCard = class extends HTMLElement {
     const near = [...(this._next?.soon || []).map((s) => ({ t: s.t })), ...lone ? [{ t: box }] : []].filter((c) => c.t >= start && c.t <= start + 86400 && Math.abs(c.t - T) <= SNAP).sort((a, b) => Math.abs(a.t - at2) - Math.abs(b.t - at2))[0];
     this._scrub = dot ? dot.t : Math.abs(T - now) < 300 ? null : near?.t ?? T;
     this._held = dot ? dot.key : null;
+    this._ruler(px, t, at2 - start, 86400, r.width, dot ? null : Math.abs(T - now) < 300 ? "now" : near ? `mark ${near.t}` : amber(at2) ? "amber" : null);
     this._view.sel = null;
     this._view.open = null;
     this._view.note = "";
@@ -3567,7 +3575,7 @@ var SimpleStatusCard = class extends HTMLElement {
     const lo = Math.min(from ?? a, a), hi = Math.max(from ?? a, a), far = (s) => Math.max(0, s.a - a, a - s.b);
     const got = under || all.filter((s) => s.b >= lo && s.a <= hi).sort((p, q) => far(p) - far(q))[0] || null;
     if (got) {
-      if (was?.id !== got.id) this._feel();
+      if (was?.id !== got.id) this._feel("medium", t);
       this._stop = { id: got.id, since: was?.id === got.id ? was.since : t, rest: null };
       return got;
     }
@@ -3584,10 +3592,26 @@ var SimpleStatusCard = class extends HTMLElement {
     }
     return all.find((s) => s.id === was.id);
   }
-  /** A tick under the finger, where the Home Assistant app can give one: something on the line was caught. */
-  _feel() {
+  /**
+   * The line is felt under the finger, where the Home Assistant app can give a tick: the faintest for each step of the
+   * line the finger passes (an hour of the day; on a time out the shortest of RULER that is 12 px or more), a light
+   * one on reaching a mark that is set, a stretch of amber, or now (point), and a firm one for a thing caught (see
+   * _catch: that one comes first, and alone). One tick a look at the finger; a fast drag does not buzz, and a finger
+   * that rests on a step does not tick to and fro. (a: where the finger is, px; at: how far along the line, s)
+   */
+  _ruler(a, t, at2, span2, width, point) {
+    const step = RULER.find((x) => x / Math.max(1, span2) * width >= 12) || RULER[RULER.length - 1], g2 = Math.floor(at2 / step), first = this._grid === null;
+    const reached = !first && point !== null && point !== this._point, passed = !first && g2 !== this._grid.g && Math.abs(a - this._grid.a) >= 4;
+    this._point = point;
+    if (first || passed) this._grid = { g: g2, a };
+    if (this._feltAt === t) return;
+    if (reached) this._feel("light", t);
+    else if (passed && t - this._feltAt >= 35) this._feel("selection", t);
+  }
+  _feel(kind, t) {
+    this._feltAt = t;
     try {
-      this.dispatchEvent(new CustomEvent("haptic", { detail: "selection", bubbles: true, composed: true }));
+      this.dispatchEvent(new CustomEvent("haptic", { detail: kind, bubbles: true, composed: true }));
     } catch (_) {
     }
   }

@@ -35,6 +35,7 @@ const WARN = 3000, SLOW = 8000, SOON = 10000, HIDDEN = 300, RETRY = [30, 120, 60
 const starting = (h) => h?.config?.state === "NOT_RUNNING" || h?.config?.state === "STARTING"; // Home Assistant has not finished starting
 
 const PIC = 34, DOT = 9, CLEAR = 11.5, NEAR = 10; // px: a picture on the line, a dot, how far from now the edge of a dot stays (the knob, its ring and a hair), and how near a stretch of amber a finger finds it
+const RULER = [300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800]; // s: the steps of a line that are felt as ticks
 const STAY = 800, SLIP = 12; // ms, px: a thing the finger passes on the line is shown at least this long, and then until the finger moves on by this much
 const HOLD = 8000, BRIEF = 2500, LISTED = 600; // ms: the line lets go of the past after this long, sooner when it shows nothing to look at or press; s: a Best Nest home's recordings are listed again
 const SEEN = "simple-status-seen"; // the last "while you were out" that was closed, on this device
@@ -52,7 +53,7 @@ class SimpleStatusCard extends HTMLElement {
     this._view = { open: null, sel: null, armed: null, note: "", more: null, temp: null, waits: [] };
     this._keys = []; this._scrub = null; this._pick = null; this._pics = new Map(); this._trip = null; this._events = []; this._sig = null; this._goAt = 0; this._armedAt = 0;
     // marks: what the day line holds behind now (who came by, what each time out told); held: the one under the finger.
-    this._marks = []; this._dots = []; this._held = null; this._stop = null; this._at = null; this._drawn = null; this._long = false; this._listedAt = 0; // (dots: where each mark is drawn, in px)
+    this._marks = []; this._dots = []; this._held = null; this._stop = null; this._at = null; this._grid = null; this._point = null; this._feltAt = -1e9; this._drawn = null; this._long = false; this._listedAt = 0; // (dots: where each mark is drawn, in px)
     // stale: { T, since }: the screen stands at T, when the house was last heard, until it has been read again (since: ms, when that began).
     // epoch: counts what makes a reading that is under way worthless (the connection went and came, the screen slept).
     this._stale = null; this._epoch = 0; this._fails = 0; this._tried = 0;
@@ -354,7 +355,7 @@ class SimpleStatusCard extends HTMLElement {
       root.addEventListener("click", (e) => this._click(e));
       root.addEventListener("error", (e) => { const p = e.target?.dataset?.pic; if (p) { this._pics.set(p, { url: "", at: Date.now() }); this._refresh(); } }, true); // a picture that is gone: the next one, or none
       const line = root.querySelector(".line");
-      line.addEventListener("pointerdown", (e) => { if (!this._world || (e.button !== undefined && e.button > 0)) return; try { line.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } this._drag = e.pointerId; this._stop = null; this._at = null; this._scrubTo(e.clientX, e.timeStamp); });
+      line.addEventListener("pointerdown", (e) => { if (!this._world || (e.button !== undefined && e.button > 0)) return; try { line.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } this._drag = e.pointerId; this._stop = null; this._at = null; this._grid = null; this._point = null; this._scrubTo(e.clientX, e.timeStamp); });
       line.addEventListener("pointermove", (e) => { if (this._drag === e.pointerId) this._scrubTo(e.clientX, e.timeStamp); });
       const end = (e) => { if (this._drag !== e.pointerId) return; this._drag = null; this._letGo(BRIEF, true); }; // (longer where there is something to look at or to press: see _letGo)
       line.addEventListener("pointerup", end); line.addEventListener("pointercancel", end);
@@ -407,7 +408,8 @@ class SimpleStatusCard extends HTMLElement {
       // All of it is held a moment, so nothing is gone the instant the finger is past it (see _catch).
       const all = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, key: s.key })), ...late.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), late: l }))];
       const under = at ? all.find((s) => s.key === at.key) : hit ? all.find((s) => s.late === hit) : null;
-      const stop = this._catch(px, t, under, all, !under && this._trip.out && end - there < Math.max(60, span * 0.03));
+      const home = !under && this._trip.out && end - there < Math.max(60, span * 0.03), stop = this._catch(px, t, under, all, home);
+      this._ruler(px, t, there - start, span, r.width, home ? "now" : null);
       if (stop && stop.key !== undefined) return this._choose(stop.key);
       this._pick = null;
       const T = stop ? Math.min(stop.late[3], Math.max(stop.late[2], there)) : there;
@@ -427,6 +429,7 @@ class SimpleStatusCard extends HTMLElement {
     const near = [...(this._next?.soon || []).map((s) => ({ t: s.t })), ...(lone ? [{ t: box }] : [])].filter((c) => c.t >= start && c.t <= start + 86400 && Math.abs(c.t - T) <= SNAP).sort((a, b) => Math.abs(a.t - at) - Math.abs(b.t - at))[0];
     this._scrub = dot ? dot.t : Math.abs(T - now) < 300 ? null : near?.t ?? T;
     this._held = dot ? dot.key : null;
+    this._ruler(px, t, at - start, 86400, r.width, dot ? null : Math.abs(T - now) < 300 ? "now" : near ? `mark ${near.t}` : amber(at) ? "amber" : null);
     this._view.sel = null; this._view.open = null; this._view.note = ""; this._view.more = null;
     this._refresh();
   }
@@ -444,7 +447,7 @@ class SimpleStatusCard extends HTMLElement {
     const lo = Math.min(from ?? a, a), hi = Math.max(from ?? a, a), far = (s) => Math.max(0, s.a - a, a - s.b);
     const got = under || all.filter((s) => s.b >= lo && s.a <= hi).sort((p, q) => far(p) - far(q))[0] || null; // (of several passed in one move: the last one)
     if (got) {
-      if (was?.id !== got.id) this._feel();
+      if (was?.id !== got.id) this._feel("medium", t);
       this._stop = { id: got.id, since: was?.id === got.id ? was.since : t, rest: null };
       return got;
     }
@@ -452,8 +455,22 @@ class SimpleStatusCard extends HTMLElement {
     if (t - was.since >= STAY) { if (was.rest === null) was.rest = from ?? a; if (Math.abs(a - was.rest) > SLIP) { this._stop = null; return null; } }
     return all.find((s) => s.id === was.id);
   }
-  /** A tick under the finger, where the Home Assistant app can give one: something on the line was caught. */
-  _feel() { try { this.dispatchEvent(new CustomEvent("haptic", { detail: "selection", bubbles: true, composed: true })); } catch (_) { /* a page that cannot */ } }
+  /**
+   * The line is felt under the finger, where the Home Assistant app can give a tick: the faintest for each step of the
+   * line the finger passes (an hour of the day; on a time out the shortest of RULER that is 12 px or more), a light
+   * one on reaching a mark that is set, a stretch of amber, or now (point), and a firm one for a thing caught (see
+   * _catch: that one comes first, and alone). One tick a look at the finger; a fast drag does not buzz, and a finger
+   * that rests on a step does not tick to and fro. (a: where the finger is, px; at: how far along the line, s)
+   */
+  _ruler(a, t, at, span, width, point) {
+    const step = RULER.find((x) => (x / Math.max(1, span)) * width >= 12) || RULER[RULER.length - 1], g = Math.floor(at / step), first = this._grid === null;
+    const reached = !first && point !== null && point !== this._point, passed = !first && g !== this._grid.g && Math.abs(a - this._grid.a) >= 4;
+    this._point = point;
+    if (first || passed) this._grid = { g, a };
+    if (this._feltAt === t) return;
+    if (reached) this._feel("light", t); else if (passed && t - this._feltAt >= 35) this._feel("selection", t);
+  }
+  _feel(kind, t) { this._feltAt = t; try { this.dispatchEvent(new CustomEvent("haptic", { detail: kind, bubbles: true, composed: true })); } catch (_) { /* a page that cannot */ } }
   /**
    * Back to now after a while. more: a past moment that shows a picture or a loose end, or offers a button, is held
    * for as long as a note is (what is on the screen then decides, not what was there when the finger came down).

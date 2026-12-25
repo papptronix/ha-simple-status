@@ -869,7 +869,7 @@ def on_the_line(pg):
 def test_a_thing_the_finger_passes_on_a_trip_stays_until_the_finger_moves_on(page, engine, screen):
     w, h = SCREENS[screen]
     pg = page("E", engine, width=w, height=h)
-    pg.evaluate("window.ticks = 0; window.addEventListener('haptic', (e) => { if (e.detail === 'selection') window.ticks++; })")
+    pg.evaluate("window.ticks = []; window.addEventListener('haptic', (e) => window.ticks.push(e.detail))")
     g = on_the_line(pg)
     first, box = g["at"][0], g["at"][1]
     assert first > 60 and box - first > 115, g  # room for a quiet place before the first thing and between the two
@@ -892,7 +892,9 @@ def test_a_thing_the_finger_passes_on_a_trip_stays_until_the_finger_moves_on(pag
     pg.wait_for_timeout(150)
     assert shown(pg).startswith("12:41")
     pg.mouse.up()
-    assert pg.evaluate("window.ticks") == 2 and calls(pg) == []
+    ticks = pg.evaluate("window.ticks")  # what the Home Assistant app turns into ticks under the finger
+    assert ticks.count("medium") == 2 and "selection" in ticks and set(ticks) <= {"medium", "selection", "light"}, ticks  # firm for each thing caught, faint for the line passing
+    assert calls(pg) == []
 
 
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
