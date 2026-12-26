@@ -650,6 +650,10 @@ test("the knob goes where the finger goes, all along the line, and clicks into p
   drag(c.el, [[spots[4] - 6, clock.perf]], true); lift(c.el); advance(20);
   assert.deepEqual([knob(c), how(), c.el._pick], [Math.round(spots[4]), "knob lens", c.el._events[4].key]);
   assert.equal((marks(c.el).match(/ sel held/g) || []).length, 1, "one ring, not two");
+  // The finger passes a thing and goes on while it is still told: it keeps its look, and has no ring of its own beside the knob's.
+  drag(c.el, [[spots[0] + 2, clock.perf]]); advance(20);
+  for (const x of [spots[0] + 10, spots[0] + 24, spots[0] + 28]) { drag(c.el, [[x, clock.perf]], true); advance(20); assert.equal(c.el._pick, c.el._events[0].key); assert.match(marks(c.el), / sel held"/, `at ${x - spots[0]} px`); assert.doesNotMatch(marks(c.el), / sel"/); }
+  drag(c.el, [[spots[0] - 6, clock.perf]], true); lift(c.el); advance(20);
   advance(61 * 1000);
   assert.deepEqual([knob(c), how()], [288, "knob"]);
   drag(c.el, [[20, clock.perf]]); advance(2000); lift(c.el); advance(20);
@@ -876,7 +880,7 @@ test("away, “Clear” puts away what was seen: the sentence tells what is new,
   key("ArrowLeft");
   assert.equal(slot(c.el).replace(/<[^>]+>/g, "").trim(), "2:12 Gardener raking by the fence", "with its picture");
   assert.match(slot(c.el), /<img /);
-  assert.ok(small() === drawn() - 1 && /class="ev[^"]* sel held"/.test(marks(c.el)), "the one that is held is large again");
+  assert.ok(small() === drawn() && /class="ev bare old sel held"/.test(marks(c.el)), "the one that is held is still a small dot, marked as the one shown (it is drawn larger)");
   assert.equal(heading(c.el), "All quiet.");
   advance(61 * 1000);
   assert.equal(slot(c.el).replace(/<[^>]+>/g, "").trim(), "", "and let go after a minute");

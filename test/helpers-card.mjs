@@ -49,6 +49,8 @@ class Part {
   getBoundingClientRect() { return { left: 0, width: 288 }; }
   contains() { return false; }
   querySelectorAll() { return []; }
+  querySelector() { return null; }
+  get children() { return []; }
 }
 const PARTS = ["ha-card", ".top", ".slot", ".aloud", ".line", ".marks", ".knob", ".hours"];
 class Root {

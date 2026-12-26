@@ -68,7 +68,7 @@ class SimpleStatusCard extends HTMLElement {
     this._view = { open: null, sel: null, armed: null, note: "", more: null, temp: null, waits: [] };
     this._keys = []; this._scrub = null; this._pick = null; this._pics = new Map(); this._trip = null; this._events = []; this._sig = null; this._goAt = 0; this._armedAt = 0;
     // marks: what the day line holds behind now (who came by, what each time out told); held: the one under the finger.
-    this._drag = null; this._x = 0; this._zoom = toScale(); this._map = null; this._rest = null; this._knobWas = null; // drag: the finger on the line, x: where it is; zoom: the line stretched under it, map: the line as it is drawn, rest: where the finger came to rest (see _expand); knobWas: where the knob was drawn last (see _knob)
+    this._drag = null; this._x = 0; this._zoom = toScale(); this._map = null; this._rest = null; this._knobWas = null; this._swelled = null; // drag: the finger on the line, x: where it is; zoom: the line stretched under it, map: the line as it is drawn, rest: where the finger came to rest (see _expand); knobWas: where the knob was drawn last (see _knob); swelled: what is drawn larger (see _swell)
     this._marks = []; this._dots = []; this._held = null; this._stop = null; this._at = null; this._met = new Set(); this._due = 0; this._drawn = null; this._listedAt = 0; // (dots: where each mark is drawn, in px)
     // stale: { T, since }: the screen stands at T, when the house was last heard, until it has been read again (since: ms, when that began).
     // epoch: counts what makes a reading that is under way worthless (the connection went and came, the screen slept).
@@ -993,6 +993,16 @@ class SimpleStatusCard extends HTMLElement {
     if (was && !off && was.who !== who && was.width === width && Math.abs(was.x - x) > 2 && knob.animate && !calm()) knob.animate([{ translate: `${(was.x - x).toFixed(1)}px` }, { translate: "0px" }], { duration: 200, easing: "cubic-bezier(.2,.7,.3,1)" });
     this._knobWas = off ? null : { x, who, width };
   }
+  /** What is shown (key) grows to its size on the line, and shrinks back when it is let go: nothing there blinks under a finger. */
+  _swell(key) {
+    const marks = this.shadowRoot.querySelector(".marks"), was = this._swelled, el = key === null ? null : marks.querySelector(".ev.held"), left = el?.style.left;
+    if ((was?.key ?? null) === key) { if (was && el) was.left = left; return; } // (on a line that moves it is the same one)
+    const size = (e) => getComputedStyle(e).scale, run = (e, from) => { if (e?.animate && from && !calm()) e.animate([{ scale: from }, { scale: size(e) === "none" ? "1" : size(e) }], { duration: 160, easing: "ease-out" }); };
+    this._swelled = key === null ? null : { key, left, size: el ? size(el) : "" };
+    if (was && was.left === left) return; // (another one behind the same picture)
+    if (el) run(el, "1");
+    if (was) run([...marks.children].find((e) => e.style.left === was.left && e.classList.contains("ev")), was.size);
+  }
   /** What the stretch does to the line: its ends fade where it goes on. */
   _ends(zoom) {
     const marks = this.shadowRoot.querySelector(".marks"), fade = (on) => `${zoom && on ? (26 * zoom.k).toFixed(1) : 0}px`;
@@ -1024,17 +1034,20 @@ class SimpleStatusCard extends HTMLElement {
       ...amber.map(([a, b]) => [at(a), at(b)]).filter(([a, b]) => b - a < PIC / 2 && b > 0 && a < width).map(([a, b]) => ({ x: (a + b) / 2, reach: (b - a) / 2 + NEAR, hold: (b - a) / 2 })),
       ...(tr.out && (!zoom || this._zoom.last) ? [{ x: width, reach: PIC * 0.75, hold: width * 0.03 }] : []),
     ]) : held ? spot : at(T);
-    const lens = f !== null || held, beside = lens && Math.abs(x - spot) < PIC * 0.75; // (the ring of the knob is then the ring of what is shown)
-    const ev = (px, pic, sel, more) => `<div class="ev${pic ? "" : " bare"}${more}${sel ? (beside ? " sel held" : " sel") : ""}" style="left:${px.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}`;
+    // What is shown has a ring at rest. While the knob is a ring there is only that one: what is shown is larger then,
+    // and stays as it is until something else is, wherever the finger has got to (see _swell).
+    const lens = f !== null || held;
+    const ev = (px, pic, sel, more) => `<div class="ev${pic ? "" : " bare"}${more}${sel ? (lens ? " sel held" : " sel") : ""}" style="left:${px.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}`;
     if (zoom) {
       // Each thing by itself: what was put away first (small dots, under the pictures), then as they happened.
-      const put = (i) => !!l[i].cleared && i !== chosen;
+      const put = (i) => !!l[i].cleared;
       for (const i of l.map((_, j) => j).filter(seen).sort((a, b) => put(b) - put(a) || a - b)) { const e = l[i], old = put(i), pic = old ? null : this._picOf(e); m += `${ev(zoom.ev[i], pic, ring && i === chosen, old ? " old" : !pic && e.kind === "danger" ? " bad" : !pic && e.kind === "offline" ? " hole" : "")}</div>`; }
     } else for (const g of groups) {
-      const news = g.of.filter((i) => !l[i].cleared), old = !news.length && !g.of.includes(chosen), top = g.of.includes(chosen) ? chosen : (news.length ? news : g.of)[(news.length ? news : g.of).length - 1], e = l[top], pic = old ? null : this._picOf(e), n = g.of.length, count = old ? 0 : news.length || n;
+      const news = g.of.filter((i) => !l[i].cleared), old = !news.length, top = g.of.includes(chosen) ? chosen : (news.length ? news : g.of)[(news.length ? news : g.of).length - 1], e = l[top], pic = old ? null : this._picOf(e), n = g.of.length, count = old ? 0 : news.length || n;
       m += `${ev(g.x, pic, ring && top === chosen, old ? " old" : !pic && g.of.some((i) => l[i].kind === "danger") ? " bad" : !pic && g.of.every((i) => l[i].kind === "offline") ? " hole" : "")}${count > 1 ? `<i>${count}</i>` : ""}</div>`;
     }
     this._set(root.querySelector(".marks"), m);
+    this._swell(lens && ring ? l[chosen].key : null);
     this._knob(x, width, lens ? "lens" : live ? (tr.out ? (this._stale ? "away" : open.length ? "late" : "") : "gone") : "away", f !== null ? "finger" : held ? `at ${this._pick}` : live ? "now" : "past", zoom);
     this._ends(zoom);
     // (not live: the line ends at the hour the house was last heard, not at "now")

@@ -1140,3 +1140,39 @@ def test_the_line_is_taken_from_edge_to_edge_and_keeps_the_finger_for_itself(pag
     assert kept() and abs(knob_of(pg)["x"] - g["w"] / 2) <= 13
     pg.mouse.up()
     assert not kept() and calls(pg) == []
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("moment,put_away", [("E", True), ("E", False), ("I", False)])
+def test_nothing_on_the_line_blinks_while_a_finger_goes_to_and_fro_over_it(page, engine, moment, put_away):
+    pg = page(moment, engine, width=466, height=678)
+    if put_away:
+        pg.locator("simple-status-card .when .shut").click()
+        pg.wait_for_timeout(700)
+    g = on_the_line(pg)
+    look = lambda: pg.evaluate(f"""() => [...{CARD}.shadowRoot.querySelectorAll('.line .ev')].map((e) => {{ const s = getComputedStyle(e), b = e.getBoundingClientRect();
+      return {{ ink: s.backgroundColor, picture: !!e.querySelector('img'), rings: (s.boxShadow.match(/rgb/g) || []).length, w: b.width, base: e.offsetWidth, told: e.classList.contains('held') }}; }})""")
+    spots = pg.evaluate(f"() => {CARD}._spots.map((s) => s.x)")
+    x = spots[len(spots) // 2]
+    pg.mouse.move(g["x"] + x - 55, g["y"])
+    pg.mouse.down()
+    pg.wait_for_timeout(200)
+    first = look()
+    told = 0
+    for i in [*range(-52, 60, 4), *range(60, -56, -4)]:  # as a thumb does that looks for something
+        pg.mouse.move(g["x"] + x + i, g["y"])
+        pg.wait_for_timeout(25)
+        now = look()
+        assert len(now) == len(first)
+        for e, was in zip(now, first):
+            assert (e["ink"], e["picture"], e["base"], e["rings"]) == (was["ink"], was["picture"], was["base"], 1), (i, e, was)  # one look, and no ring of its own
+            assert e["base"] - 0.5 <= e["w"] <= e["base"] * 1.8 + 0.5, (i, e)
+            told += e["told"]
+    assert told > 20
+    # Let go on it: the knob is the ring around it, and what it stands on fits in.
+    pg.mouse.move(g["x"] + x, g["y"])
+    pg.mouse.up()
+    pg.wait_for_timeout(500)
+    held = [e for e in look() if e["told"]]
+    assert len(held) == 1 and held[0]["base"] < held[0]["w"] < 39 and knob_of(pg)["lens"], held
+    assert calls(pg) == [] or put_away

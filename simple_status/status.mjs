@@ -1,4 +1,4 @@
-// Simple Status 0.9.3 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.9.4 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -2778,7 +2778,7 @@ button.go:active { transform: scale(.985); }
 .knob.gone { display: none; } .knob { z-index: 2; transition: top .15s, width .15s, height .15s, margin-left .15s, background-color .15s, box-shadow .15s; } .knob:after { transition: opacity .15s; }
 /* Under a finger, and on a thing that was touched: a ring to look through, as large as what it stands on. */
 .knob.lens { top: 16.5px; width: 39px; height: 39px; margin-left: -19.5px; background: transparent; } .knob.lens:after { opacity: 0; }
-.knob.lens.small { top: 23.5px; width: 25px; height: 25px; margin-left: -12.5px; } .ev.sel.held:not(.hole) { box-shadow: 0 0 0 2.5px var(--bg); } .when em .shut { letter-spacing: 0; }
+.knob.lens.small { top: 23.5px; width: 25px; height: 25px; margin-left: -12.5px; } .ev.sel.held:not(.hole) { box-shadow: 0 0 0 2.5px var(--bg); } .ev.held { scale: 1.1; } .ev.bare.held { scale: 1.3; } .ev.bare.old.held { scale: 1.8; } /* (one ring, the knob's: what is shown is larger) */ .when em .shut { letter-spacing: 0; }
 
 .list { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
 .list li { display: grid; grid-template-columns: 20px 84px 1fr; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14.5px; line-height: 1.35; color: var(--soft); }
@@ -2946,7 +2946,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.9.3" : "dev";
+var VERSION = true ? "0.9.4" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -3015,6 +3015,7 @@ var SimpleStatusCard = class extends HTMLElement {
     this._map = null;
     this._rest = null;
     this._knobWas = null;
+    this._swelled = null;
     this._marks = [];
     this._dots = [];
     this._held = null;
@@ -4327,6 +4328,21 @@ var SimpleStatusCard = class extends HTMLElement {
     if (was && !off && was.who !== who && was.width === width && Math.abs(was.x - x) > 2 && knob.animate && !calm()) knob.animate([{ translate: `${(was.x - x).toFixed(1)}px` }, { translate: "0px" }], { duration: 200, easing: "cubic-bezier(.2,.7,.3,1)" });
     this._knobWas = off ? null : { x, who, width };
   }
+  /** What is shown (key) grows to its size on the line, and shrinks back when it is let go: nothing there blinks under a finger. */
+  _swell(key2) {
+    const marks2 = this.shadowRoot.querySelector(".marks"), was = this._swelled, el = key2 === null ? null : marks2.querySelector(".ev.held"), left = el?.style.left;
+    if ((was?.key ?? null) === key2) {
+      if (was && el) was.left = left;
+      return;
+    }
+    const size = (e) => getComputedStyle(e).scale, run2 = (e, from) => {
+      if (e?.animate && from && !calm()) e.animate([{ scale: from }, { scale: size(e) === "none" ? "1" : size(e) }], { duration: 160, easing: "ease-out" });
+    };
+    this._swelled = key2 === null ? null : { key: key2, left, size: el ? size(el) : "" };
+    if (was && was.left === left) return;
+    if (el) run2(el, "1");
+    if (was) run2([...marks2.children].find((e) => e.style.left === was.left && e.classList.contains("ev")), was.size);
+  }
   /** What the stretch does to the line: its ends fade where it goes on. */
   _ends(zoom) {
     const marks2 = this.shadowRoot.querySelector(".marks"), fade = (on) => `${zoom && on ? (26 * zoom.k).toFixed(1) : 0}px`;
@@ -4357,19 +4373,20 @@ var SimpleStatusCard = class extends HTMLElement {
       ...amber.map(([a, b]) => [at2(a), at2(b)]).filter(([a, b]) => b - a < PIC / 2 && b > 0 && a < width).map(([a, b]) => ({ x: (a + b) / 2, reach: (b - a) / 2 + NEAR3, hold: (b - a) / 2 })),
       ...tr.out && (!zoom || this._zoom.last) ? [{ x: width, reach: PIC * 0.75, hold: width * 0.03 }] : []
     ]) : held ? spot : at2(T);
-    const lens = f !== null || held, beside = lens && Math.abs(x - spot) < PIC * 0.75;
-    const ev = (px, pic, sel, more) => `<div class="ev${pic ? "" : " bare"}${more}${sel ? beside ? " sel held" : " sel" : ""}" style="left:${px.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}`;
+    const lens = f !== null || held;
+    const ev = (px, pic, sel, more) => `<div class="ev${pic ? "" : " bare"}${more}${sel ? lens ? " sel held" : " sel" : ""}" style="left:${px.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}`;
     if (zoom) {
-      const put = (i) => !!l[i].cleared && i !== chosen;
+      const put = (i) => !!l[i].cleared;
       for (const i of l.map((_, j) => j).filter(seen2).sort((a, b) => put(b) - put(a) || a - b)) {
         const e2 = l[i], old = put(i), pic = old ? null : this._picOf(e2);
         m += `${ev(zoom.ev[i], pic, ring && i === chosen, old ? " old" : !pic && e2.kind === "danger" ? " bad" : !pic && e2.kind === "offline" ? " hole" : "")}</div>`;
       }
     } else for (const g2 of groups) {
-      const news = g2.of.filter((i) => !l[i].cleared), old = !news.length && !g2.of.includes(chosen), top = g2.of.includes(chosen) ? chosen : (news.length ? news : g2.of)[(news.length ? news : g2.of).length - 1], e2 = l[top], pic = old ? null : this._picOf(e2), n = g2.of.length, count = old ? 0 : news.length || n;
+      const news = g2.of.filter((i) => !l[i].cleared), old = !news.length, top = g2.of.includes(chosen) ? chosen : (news.length ? news : g2.of)[(news.length ? news : g2.of).length - 1], e2 = l[top], pic = old ? null : this._picOf(e2), n = g2.of.length, count = old ? 0 : news.length || n;
       m += `${ev(g2.x, pic, ring && top === chosen, old ? " old" : !pic && g2.of.some((i) => l[i].kind === "danger") ? " bad" : !pic && g2.of.every((i) => l[i].kind === "offline") ? " hole" : "")}${count > 1 ? `<i>${count}</i>` : ""}</div>`;
     }
     this._set(root.querySelector(".marks"), m);
+    this._swell(lens && ring ? l[chosen].key : null);
     this._knob(x, width, lens ? "lens" : live ? tr.out ? this._stale ? "away" : open.length ? "late" : "" : "gone" : "away", f !== null ? "finger" : held ? `at ${this._pick}` : live ? "now" : "past", zoom);
     this._ends(zoom);
     const far = this._stale && tr.out ? { ...tr, out: false } : tr;
