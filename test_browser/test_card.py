@@ -1122,8 +1122,9 @@ def test_the_line_is_taken_from_edge_to_edge_and_keeps_the_finger_for_itself(pag
     assert pg.evaluate(f"getComputedStyle({LINE}).touchAction") == "none"
     on = lambda x, y: pg.evaluate(f"([x, y]) => {CARD}.shadowRoot.elementFromPoint(x, y)?.className", [x, y])
     for x in (g["x"] - 14, g["x"] + 5, g["x"] + g["w"] / 2, g["x"] + g["w"] - 5, g["x"] + g["w"] + 14):
-        for y in (g["y"] - 34, g["y"], g["y"] + 44):
+        for y in (g["y"] - 34, g["y"], g["y"] + 34):
             assert on(x, y) == "line", (x, y)
+    assert on(g["x"] + g["w"] / 2, g["y"] + 44) == "line"  # and a little under it (not in the corners: they are round)
     # What stands over it is still touched for itself, and nothing hangs over the card's edge.
     over = pg.evaluate(f"() => {{ const r = {CARD}.shadowRoot, s = r.querySelector('.slot').getBoundingClientRect(), c = r.querySelector('ha-card').getBoundingClientRect(); return {{ slot: s.height ? [s.left + s.width / 2, s.bottom - 4] : null, card: [c.left, c.right, c.bottom] }}; }}")
     assert over["slot"] is None or on(*over["slot"]) != "line"
