@@ -81,6 +81,8 @@ export const ago = (sec) => (sec < 45 ? (sec < 10 ? "just now" : `${Math.round(s
 
 /** Since when a thing has been silent, as the end of a sentence: "since 1:11 PM", "since yesterday 1:11 PM", "since Saturday", "for 9 days". */
 export const silentFor = (T, now, tz, o) => { const s = since(T, now, tz, o); return / ago$/.test(s) ? `for ${s.slice(0, -4)}` : `since ${s}`; };
+/** The same with its hour however long ago: "1:11 PM", "yesterday 1:11 PM", "Sat 1:11 PM", "9 days ago 1:11 PM". For a moment picked on a line, where the hour is the point. */
+export const hourOn = (T, now, tz, o) => { const s = since(T, now, tz, o); return /\d:\d\d/.test(s) ? s : `${/ ago$/.test(s) ? s : s.slice(0, 3)} ${clock(T, tz, o)}`; };
 /** A moment as seen from now: "1:11 PM", "yesterday 1:11 PM", "Saturday". */
 export function since(T, now, tz, o) {
   const days = Math.round((midnight(now, tz) - midnight(T, tz)) / 86400);

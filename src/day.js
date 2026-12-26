@@ -1,8 +1,8 @@
 // What the day line draws: when somebody was home, and where the names of what comes next fit.
 import { midnight, wall } from "./clock.js";
 
-/** Where the line begins: the last 6 AM at or before now. It runs for 24 hours from there. */
-export const dayStart = (now, tz) => { const day = midnight(now, tz), six = wall(day, 6 * 3600, tz); return six <= now ? six : wall(midnight(day - 7200, tz), 6 * 3600, tz); };
+/** Where the line begins: the last 6 AM at or before now, to the second (the same number all day long). It runs for 24 hours from there. */
+export const dayStart = (now, tz) => { const day = midnight(Math.floor(now), tz), six = wall(day, 6 * 3600, tz); return six <= now ? six : wall(midnight(day - 7200, tz), 6 * 3600, tz); };
 
 /**
  * [from, to) in stretches of somebody home or nobody home: [{ from, to, out }]. Who cannot be told of is not "out",

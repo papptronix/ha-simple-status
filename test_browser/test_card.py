@@ -885,9 +885,13 @@ def test_a_thing_the_finger_passes_on_a_trip_stays_until_the_finger_moves_on(pag
     pg.mouse.move(g["x"] + first + 58, g["y"])
     pg.wait_for_timeout(150)
     assert shown(pg).startswith("10:24")
-    pg.mouse.move(g["x"] + first + 80, g["y"])  # and moves on
+    pg.mouse.move(g["x"] + first + 100, g["y"])  # and moves on (the line is stretched under it by now, and the thing stands where it rested)
     pg.wait_for_timeout(150)
     assert "EARLIER" in when() and pg.locator("simple-status-card .shot").count() == 0
+    pg.mouse.up()
+    pg.wait_for_timeout(400)
+    pg.mouse.move(g["x"] + box - 45, g["y"])
+    pg.mouse.down()
     pg.mouse.move(g["x"] + box - 10, g["y"])  # the next thing: there at once
     pg.wait_for_timeout(150)
     assert shown(pg).startswith("12:41")
@@ -900,67 +904,73 @@ def test_a_thing_the_finger_passes_on_a_trip_stays_until_the_finger_moves_on(pag
 CARD = "document.querySelector('simple-status-card')"
 
 
+def zoom_of(pg):
+    return pg.evaluate(f"() => {{ const z = {CARD}._zoom; return {{ on: z.on, k: z.k }}; }}")
+
+
+def under(pg):
+    """The words under the line that can be read, in order."""
+    return pg.evaluate(f"() => [...{CARD}.shadowRoot.querySelectorAll('.hours span')].filter((e) => getComputedStyle(e).opacity > 0.9).map((e) => e.innerText.toLowerCase())")
+
+
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
 @pytest.mark.parametrize("screen", ["phone", "folded"])
-def test_a_crowded_line_moves_apart_while_it_is_looked_at(page, engine, screen):
+def test_a_finger_that_rests_on_the_line_stretches_it_and_moving_off_shrinks_it(page, engine, screen):
     w, h = SCREENS[screen]
     pg = page("I", engine, width=w, height=h)  # a week away: six things, some of them one picture with a count
-    counts = lambda: pg.evaluate(f"() => [...{CARD}.shadowRoot.querySelectorAll('.ev i')].map((e) => e.innerText)")
+    ring = lambda: pg.evaluate(f"() => {{ const r = {CARD}.shadowRoot, l = r.querySelector('.line').getBoundingClientRect(), b = r.querySelector('.ev.sel').getBoundingClientRect(); return b.left + b.width / 2 - l.left; }}")
     picked = lambda: pg.evaluate(f"() => {CARD}._pick")
-    n = pg.evaluate(f"() => {CARD}._events.length")
-    g = on_the_line(pg)
-    assert counts() and len(g["at"]) < n, g
-    now = g["x"] + g["w"] - 3
-    pg.mouse.move(now, g["y"])
-    pg.mouse.down()  # a finger at now
-    pg.wait_for_timeout(500)
-    xs = sorted(on_the_line(pg)["at"])
-    assert len(xs) == n and counts() == [], xs  # each by itself
-    assert all(b - a >= 30 for a, b in zip(xs, xs[1:])) and xs[0] >= 16 and xs[-1] <= g["w"] - 40, xs  # a picture apart, inside the line, clear of the knob
-    assert "EARLIER" not in pg.locator("simple-status-card .when").inner_text().upper()
-    seen, x = [], g["w"] - 3
-    while x > 6:  # a slow drag to the left end finds every one of them
-        x -= 4
-        pg.mouse.move(g["x"] + x, g["y"])
-        pg.wait_for_timeout(30)
-        k = picked()
-        if k is not None and (not seen or seen[-1] != k):
-            seen.append(k)
-    assert len(seen) == n and len(set(seen)) == n, seen
-    pg.mouse.move(now, g["y"], steps=8)  # back at now, and let go: to scale again
+    g, words = on_the_line(pg), under(pg)
+    crowd = pg.evaluate(f"() => {{ const r = {CARD}.shadowRoot, l = r.querySelector('.line').getBoundingClientRect(), b = r.querySelector('.ev i').parentElement.getBoundingClientRect(); return b.left + b.width / 2 - l.left; }}")
+    finger = crowd + 3
+    pg.mouse.move(g["x"] + finger, g["y"])
+    pg.mouse.down()
+    pg.wait_for_timeout(200)
+    assert on_the_line(pg)["at"] == pytest.approx(g["at"], abs=1.5) and not zoom_of(pg)["on"]  # a touch alone moves nothing
+    first = picked()
+    assert first is not None
+    pg.wait_for_timeout(900)  # it rests
+    assert zoom_of(pg) == {"on": True, "k": 1}
+    assert picked() == first and abs(ring() - finger) <= 1.5, (ring(), finger)  # what it holds stays under it
+    assert pg.locator("simple-status-card .ev i").count() == 0  # each by itself
+    fine = under(pg)
+    assert fine != words and len(fine) >= 3 and any(t.endswith((" am", " pm")) for t in fine), fine
+    boxes = pg.evaluate(f"() => [...{CARD}.shadowRoot.querySelectorAll('.hours span')].map((e) => {{ const b = e.getBoundingClientRect(); return [b.left, b.right]; }})")
+    assert all(b[0] - a[1] > 6 for a, b in zip(boxes, boxes[1:])) and boxes[0][0] >= g["x"] - 1 and boxes[-1][1] <= g["x"] + g["w"] + 1, boxes  # none on another, none off the card
+    pg.mouse.move(g["x"] + 30, g["y"], steps=12)
     pg.wait_for_timeout(100)
+    assert zoom_of(pg)["on"]  # as far as the stretch goes
+    pg.mouse.move(g["x"] + 3, g["y"], steps=4)  # off its end
+    pg.wait_for_timeout(400)
+    assert zoom_of(pg)["k"] == 0 and under(pg) == words
+    assert on_the_line(pg)["at"] == pytest.approx(g["at"], abs=1.5) and "THU" in pg.locator("simple-status-card .when").inner_text().upper()
+    pg.wait_for_timeout(500)  # and resting there: the first day of it
+    assert zoom_of(pg) == {"on": True, "k": 1}
     pg.mouse.up()
-    pg.wait_for_timeout(500)
-    assert [round(v) for v in on_the_line(pg)["at"]] == [round(v) for v in g["at"]] and counts()
+    pg.wait_for_timeout(400)
+    assert zoom_of(pg) == {"on": False, "k": 0} and under(pg) == words
     assert calls(pg) == []
 
 
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
-def test_what_the_finger_comes_down_on_stays_under_it_while_the_line_moves_apart(page, engine):
-    w, h = SCREENS["folded"]
-    pg = page("I", engine, width=w, height=h)
+def test_the_day_line_is_stretched_under_a_finger_that_rests(page, engine):
+    pg = page("M", engine)
     g = on_the_line(pg)
-    crowd = pg.evaluate(f"() => {{ const r = {CARD}.shadowRoot, l = r.querySelector('.line').getBoundingClientRect(), b = r.querySelector('.ev i').parentElement.getBoundingClientRect(); return b.left + b.width / 2 - l.left; }}")
-    ring = lambda: pg.evaluate(f"() => {{ const r = {CARD}.shadowRoot, l = r.querySelector('.line').getBoundingClientRect(), b = r.querySelector('.ev.sel').getBoundingClientRect(); return b.left + b.width / 2 - l.left; }}")
-    picked = lambda: pg.evaluate(f"() => {CARD}._pick")
-    finger = crowd + 3
-    pg.mouse.move(g["x"] + finger, g["y"])
-    pg.mouse.down()  # on the picture that stands for several
-    pg.wait_for_timeout(50)
-    first = picked()
-    assert first is not None
-    pg.mouse.move(g["x"] + finger + 1, g["y"])  # a finger never rests quite still
-    pg.wait_for_timeout(500)
-    assert picked() == first and abs(ring() - finger) <= 2, (ring(), finger)  # the one it touched, where it touched
-    assert len(on_the_line(pg)["at"]) == pg.evaluate(f"() => {CARD}._events.length")
-    pg.mouse.move(g["x"] + finger + 34, g["y"])
+    gardener = g["at"][1]
+    slot = pg.locator("simple-status-card .slot")
+    pg.mouse.move(g["x"] + gardener, g["y"])
+    pg.mouse.down()
+    pg.wait_for_timeout(1100)
+    assert zoom_of(pg) == {"on": True, "k": 1} and "Gardener" in slot.inner_text()
+    assert min(abs(x - gardener) for x in on_the_line(pg)["at"]) <= 1.5
+    assert under(pg)[:2] == ["2 pm", "3 pm"] or "2 pm" in under(pg), under(pg)
+    pg.mouse.move(g["x"] + gardener + 48, g["y"], steps=16)
     pg.wait_for_timeout(150)
-    second = picked()
-    assert second not in (None, first)  # its neighbour, a little further on
-    pg.mouse.move(g["x"] + finger - 34, g["y"])
-    pg.wait_for_timeout(150)
-    assert picked() not in (None, first, second)  # and the one before
+    top = pg.locator("simple-status-card .when").inner_text().upper()
+    assert "EARLIER · 2:" in top, top  # 48 px are half an hour; on the whole line it is three hours
     pg.mouse.up()
+    pg.wait_for_timeout(400)
+    assert zoom_of(pg) == {"on": False, "k": 0} and under(pg) == ["6 am", "noon", "6 pm", "midnight"]
     assert calls(pg) == []
 
 

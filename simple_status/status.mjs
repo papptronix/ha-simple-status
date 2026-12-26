@@ -1,4 +1,4 @@
-// Simple Status 0.8.4 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.9.0 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -198,6 +198,10 @@ var silentFor = (T, now, tz, o) => {
   const s = since(T, now, tz, o);
   return / ago$/.test(s) ? `for ${s.slice(0, -4)}` : `since ${s}`;
 };
+var hourOn = (T, now, tz, o) => {
+  const s = since(T, now, tz, o);
+  return /\d:\d\d/.test(s) ? s : `${/ ago$/.test(s) ? s : s.slice(0, 3)} ${clock(T, tz, o)}`;
+};
 function since(T, now, tz, o) {
   const days = Math.round((midnight(now, tz) - midnight(T, tz)) / 86400);
   if (days <= 0) return clock(T, tz, o);
@@ -207,7 +211,7 @@ function since(T, now, tz, o) {
 
 // src/day.js
 var dayStart = (now, tz) => {
-  const day = midnight(now, tz), six = wall(day, 6 * 3600, tz);
+  const day = midnight(Math.floor(now), tz), six = wall(day, 6 * 3600, tz);
   return six <= now ? six : wall(midnight(day - 7200, tz), 6 * 3600, tz);
 };
 function homeBand(w, from, to) {
@@ -2473,13 +2477,13 @@ function standing(said, w, { inside: inside2 = false, starting: starting2 = fals
   };
 }
 function report(said, w, { trip: trip2 = null, news = [], events = [], next: next2 = null, starting: starting2 = false, o = {}, now = said.t } = {}) {
-  const calm = said.tone === "calm", away2 = !!trip2 && calm;
+  const calm2 = said.tone === "calm", away2 = !!trip2 && calm2;
   const line = away2 ? told(news, !said.blind, w.tz, { ...o, now }) : text(said.hero);
   let detail = "";
   if (away2 && trip2.out) {
     const s = standing(said, w, { inside: events.some((e) => e.going), starting: starting2 });
     detail = [...s.fine, s.heat, s.lit].filter(Boolean).join(" \xB7 ");
-  } else if (calm) detail = said.proof.join(" \xB7 ");
+  } else if (calm2) detail = said.proof.join(" \xB7 ");
   else detail = said.tone === "note" ? said.why : said.does || "";
   return {
     state: away2 && !trip2.out ? `While you were out: ${line}` : line,
@@ -2748,8 +2752,8 @@ button.go:active { transform: scale(.985); }
 .ev.sel { z-index: 1; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--ink); }
 .ev i { position: absolute; right: -5px; top: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--bg); font: 700 10.5px/16px -apple-system, system-ui, sans-serif; text-align: center; } .ev.bare i { right: -11px; top: -11px; }
 
-.line { position: relative; height: 72px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; border-radius: 6px; }
-.line div { position: absolute; pointer-events: none; } .marks, .hours { inset: 0; }
+.line { position: relative; height: 72px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-radius: 6px; }
+.line div { position: absolute; pointer-events: none; } .marks, .hours { inset: 0; } .marks.wide { left: -8px; right: -8px; border: solid transparent; border-width: 0 8px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); } /* stretched: it fades where it goes on */
 .track { left: 0; right: 0; top: 35px; height: 2px; background: var(--rule); border-radius: 2px; }
 .seg.in { top: 32px; height: 8px; border-radius: 4px; background: var(--ink); }
 .seg.out { top: 35px; height: 2px; background: var(--soft); }
@@ -2930,7 +2934,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.8.4" : "dev";
+var VERSION = true ? "0.9.0" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -2952,13 +2956,21 @@ var DOT = 9;
 var CLEAR = 11.5;
 var NEAR3 = 10;
 var RULER = [300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
-var FAN = 160;
+var HOVER = 500;
+var STILL2 = 5;
+var GROW = 260;
+var SHARE = 1 / 6;
+var MIN = 1200;
+var MAX = 24 * 3600;
+var ENDS = 8;
 var APART = PIC + 4;
 var WIDE = 14;
 var FILL = 0.85;
 var TIGHT = 0.6;
-var STILL2 = 4;
-var toScale = () => ({ on: false, at: -1e9, k: 0, pin: null });
+var toScale = () => ({ on: false, at: -1e9, k: 0, a: 0, b: 0, last: false, x: 0, pin: null, sync: false });
+var ease = (u) => 1 - (1 - u) ** 3;
+var eased = (y) => 1 - Math.cbrt(1 - y);
+var calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 var STAY = 800;
 var SLIP = 12;
 var HOLD = 8e3;
@@ -2984,8 +2996,10 @@ var SimpleStatusCard = class extends HTMLElement {
     this._goAt = 0;
     this._armedAt = 0;
     this._drag = null;
-    this._fan = toScale();
+    this._x = 0;
+    this._zoom = toScale();
     this._map = null;
+    this._rest = null;
     this._marks = [];
     this._dots = [];
     this._held = null;
@@ -3184,7 +3198,9 @@ var SimpleStatusCard = class extends HTMLElement {
     this._pick = null;
     this._held = null;
     this._stop = null;
-    this._fan = toScale();
+    this._zoom = toScale();
+    this._rest = null;
+    clearTimeout(this._dwell);
     clearTimeout(this._pickT);
     this._drag = null;
     v.armed = null;
@@ -3497,6 +3513,7 @@ var SimpleStatusCard = class extends HTMLElement {
         this._at = null;
         this._grid = null;
         this._point = null;
+        this._rest = null;
         this._scrubTo(e.clientX, e.timeStamp);
       });
       line.addEventListener("pointermove", (e) => {
@@ -3505,11 +3522,18 @@ var SimpleStatusCard = class extends HTMLElement {
       const end = (e) => {
         if (this._drag !== e.pointerId) return;
         this._drag = null;
+        clearTimeout(this._dwell);
+        this._shrink();
         this._letGo(BRIEF, true);
-        this._refresh();
       };
       line.addEventListener("pointerup", end);
       line.addEventListener("pointercancel", end);
+      line.addEventListener("contextmenu", (e) => {
+        if (this._drag !== null) e.preventDefault();
+      });
+      line.addEventListener("touchmove", (e) => {
+        if (this._zoom.on && e.cancelable) e.preventDefault();
+      }, { passive: false });
       line.addEventListener("keydown", (e) => {
         if (!this._world) return;
         const now = this._clock(), { start, end: end2 } = this._range(now), at2 = this._scrub ?? Math.round((now - start) / 300) * 300 + start;
@@ -3577,42 +3601,84 @@ var SimpleStatusCard = class extends HTMLElement {
     if (!r.width) return;
     if (typeof t !== "number") t = performance.now();
     clearTimeout(this._back);
+    const z = this._zoom, px = x - r.left;
+    this._x = x;
+    if (z.on && (z.a > start && px <= ENDS && px < z.x - SLIP || !z.last && px >= r.width - ENDS && px > z.x + SLIP)) this._shrink(true);
+    if (this._drag !== null && !z.on && (this._rest === null || Math.abs(x - this._rest) > STILL2)) {
+      this._rest = x;
+      clearTimeout(this._dwell);
+      this._dwell = setTimeout(() => this._expand(), HOVER);
+    }
+    if ((z.on ? z.k < 1 : z.k > 0) && this._at !== null && Math.abs(px - this._at) < STILL2) return;
+    if (z.k > 0 && z.k < 1) this._grid = null;
+    const M = this._mapOf(start, end, r.width), X = (T2) => place(M.ts, M.xs, T2), there = moment(M.ts, M.xs, Math.min(r.width, Math.max(0, px))), shown = z.on ? z.b - z.a : end - start;
     if (this._trip) {
-      const px2 = x - r.left, span2 = end - start, fan = this._fan, M = this._map && this._map.ts[0] === start ? this._map : { ts: [start, end], xs: [0, r.width] }, X = (T3) => place(M.ts, M.xs, T3);
-      if ((fan.on ? fan.k < 1 : fan.k > 0) && this._at !== null && Math.abs(px2 - this._at) < STILL2) return;
-      const there = moment(M.ts, M.xs, Math.min(r.width, Math.max(0, px2))), edge = end - there < Math.max(60, span2 * 0.03) || r.width - px2 < r.width * 0.03;
+      const edge = end - there < Math.max(60, shown * 0.03) || (!z.on || z.last) && r.width - px < r.width * 0.03;
       const late2 = this._late(now), on = late2.find(([a, b]) => there >= a && there <= b), when2 = (k) => this._events.find((e) => e.key === k)?.t;
       const spots = (this._spots || []).filter((s) => !(on && !(when2(s.key) >= on[0] && when2(s.key) <= on[1])));
-      const at3 = spots.filter((s) => Math.abs(s.x - px2) <= PIC * 0.75).sort((a, b) => Math.abs(a.x - px2) - Math.abs(b.x - px2))[0];
-      const hit = at3 ? null : on || late2.filter(([a, b]) => px2 >= X(a) - NEAR3 && px2 <= X(b) + NEAR3).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px2) - Math.abs(X((q[2] + q[3]) / 2) - px2))[0];
+      const at3 = spots.filter((s) => Math.abs(s.x - px) <= PIC * 0.75).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+      const hit = at3 ? null : on || late2.filter(([a, b]) => px >= X(a) - NEAR3 && px <= X(b) + NEAR3).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px) - Math.abs(X((q[2] + q[3]) / 2) - px))[0];
       const all2 = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, key: s.key })), ...late2.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), late: l }))];
       const under2 = at3 ? all2.find((s) => s.key === at3.key) : hit ? all2.find((s) => s.late === hit) : null;
-      const home = !under2 && this._trip.out && edge, stop = this._catch(px2, t, under2, all2, home);
-      if (!fan.on) fan.pin = stop && stop.key !== void 0 ? { key: stop.key, x: px2, w: r.width } : { t: stop ? Math.min(stop.late[1] - 1e-3, Math.max(stop.late[0], there)) : there, x: px2, w: r.width };
-      this._ruler(px2, t, there - start, span2, r.width, home ? "now" : null);
+      const home = !under2 && this._trip.out && edge, stop = this._catch(px, t, under2, all2, home);
+      this._ruler(px, t, there - start, shown, r.width, home ? "now" : null);
       if (stop && stop.key !== void 0) return this._choose(stop.key);
       this._pick = null;
       const T2 = stop ? Math.min(stop.late[3], Math.max(stop.late[2], there)) : there;
-      this._scrub = this._trip.out && (stop ? end - T2 < Math.max(60, span2 * 0.03) : edge) ? null : T2;
+      this._scrub = this._trip.out && (stop ? end - T2 < Math.max(60, shown * 0.03) : edge) ? null : T2;
       this._view.sel = null;
       this._view.open = null;
       this._view.note = "";
       this._view.more = null;
       return this._refresh();
     }
-    const share = Math.min(1, Math.max(0, (x - r.left) / r.width)), at2 = start + share * 86400, T = start + Math.round(share * 288) * 300;
+    const at2 = there, T = start + Math.round((there - start) / 300) * 300, snap = Math.max(150, SNAP * shown / 86400), reach = z.on ? 11 : DOT * 0.75;
     const came = this._marks, box = this._said?.package?.since, lone = box !== void 0 && !came.some((m) => m.kind === "package" && Math.abs(m.on - box) <= SNAP);
-    const px = x - r.left, late = this._late(now), amber = (t2) => late.some(([a, b]) => t2 >= a && t2 <= b);
-    const dots = (this._dots || []).filter((d) => !(amber(at2) && !amber(d.t))), under = dots.filter((d) => Math.abs(d.x - px) <= DOT * 0.75).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+    const late = this._late(now), amber = (t2) => late.some(([a, b]) => t2 >= a && t2 <= b);
+    const dots = (this._dots || []).filter((d) => !(amber(at2) && !amber(d.t))), under = dots.filter((d) => Math.abs(d.x - px) <= reach).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
     const all = dots.map((d) => ({ id: d.key, a: d.x, b: d.x, dot: d })), dot = this._catch(px, t, under ? all.find((s) => s.dot === under) : null, all, !under && Math.abs(T - now) < 300)?.dot;
-    const near = [...(this._next?.soon || []).map((s) => ({ t: s.t })), ...lone ? [{ t: box }] : []].filter((c) => c.t >= start && c.t <= start + 86400 && Math.abs(c.t - T) <= SNAP).sort((a, b) => Math.abs(a.t - at2) - Math.abs(b.t - at2))[0];
+    const near = [...(this._next?.soon || []).map((s) => ({ t: s.t })), ...lone ? [{ t: box }] : []].filter((c) => c.t >= start && c.t <= start + 86400 && Math.abs(c.t - T) <= snap).sort((a, b) => Math.abs(a.t - at2) - Math.abs(b.t - at2))[0];
     this._scrub = dot ? dot.t : Math.abs(T - now) < 300 ? null : near?.t ?? T;
     this._held = dot ? dot.key : null;
-    this._ruler(px, t, at2 - start, 86400, r.width, dot ? null : Math.abs(T - now) < 300 ? "now" : near ? `mark ${near.t}` : amber(at2) ? "amber" : null);
+    this._ruler(px, t, at2 - start, shown, r.width, dot ? null : Math.abs(T - now) < 300 ? "now" : near ? `mark ${near.t}` : amber(at2) ? "amber" : null);
     this._view.sel = null;
     this._view.open = null;
     this._view.note = "";
     this._view.more = null;
+    this._refresh();
+  }
+  /** The line as it was drawn last (see _stretch): moments and their px, in order. */
+  _mapOf(start, end, width) {
+    return this._map && this._map.ts[0] === start && this._zoom.k > 0 ? this._map : { ts: [start, end], xs: [0, width] };
+  }
+  /**
+   * A finger that rests on the line stretches it, as a film is stretched where its ends are set: SHARE of the line comes
+   * to fill it, around the finger, and what the finger rests on (the thing it holds, or that moment) stays where it is.
+   * There a small move is a small step. It shrinks back when the finger reaches an end of the stretch, or is lifted.
+   */
+  _expand() {
+    const z = this._zoom, r = this.shadowRoot.querySelector(".line")?.getBoundingClientRect();
+    if (this._drag === null || z.on || z.k > 0 || !this._world || !r?.width) return;
+    const now = this._clock(), { start, end } = this._range(now), span2 = end - start, W = Math.min(MAX, Math.max(MIN, span2 * SHARE));
+    if (W > span2 * 0.7) return;
+    const thing = this._trip ? this._events.find((e) => e.key === this._pick) : this._marks.find((m) => m.key === this._held), home = this._trip?.out && !thing && this._scrub === null;
+    const x = home ? r.width : Math.min(r.width, Math.max(0, this._x - r.left)), t = home ? end : Math.min(end, Math.max(start, thing ? this._trip ? thing.t : thing.on : this._scrub ?? moment([start, end], [0, r.width], x)));
+    const a = Math.min(end - W, Math.max(start, t - x / r.width * W)), at2 = performance.now();
+    this._zoom = { on: true, at: at2 - (calm() ? GROW : 0), k: 0, a, b: a + W, last: a + W > end - 1, x, pin: { ...thing ? { key: thing.key } : { t }, x, w: r.width }, sync: false };
+    this._grid = null;
+    this._feel("light", at2);
+    this._refresh();
+  }
+  /** And back to the whole line. left: the finger moved off the stretch (it is still down: once the line stands again, what is under it then is shown). */
+  _shrink(left = false) {
+    const z = this._zoom, at2 = performance.now();
+    if (!z.on) return;
+    z.on = false;
+    z.at = at2 - (calm() ? GROW : eased(1 - z.k) * GROW);
+    z.sync = left;
+    this._rest = null;
+    this._grid = null;
+    if (left) this._feel("light", at2);
     this._refresh();
   }
   /**
@@ -3888,7 +3954,7 @@ var SimpleStatusCard = class extends HTMLElement {
       this._held = null;
       this._stop = null;
       this._trail = null;
-      this._fan = toScale();
+      this._zoom = toScale();
     }
     this._trip = tr;
     this._events = events;
@@ -3912,8 +3978,8 @@ var SimpleStatusCard = class extends HTMLElement {
     return had?.url || "";
   }
   _picOf(e) {
-    const moving = (p) => /\.webp(?:$|[?#])/.test(p), calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    for (const p of calm ? [...e.pics.filter((x) => !moving(x)), ...e.pics.filter(moving)] : e.pics) {
+    const moving = (p) => /\.webp(?:$|[?#])/.test(p), calm2 = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    for (const p of calm2 ? [...e.pics.filter((x) => !moving(x)), ...e.pics.filter(moving)] : e.pics) {
       const url = this._pic(p);
       if (url) return { url, id: isEntity(p) ? this._hass.states[p]?.attributes?.entity_picture : p };
       if (this._pics.get(p)?.url === void 0 && ours(p)) return null;
@@ -3974,7 +4040,7 @@ var SimpleStatusCard = class extends HTMLElement {
   /** What the screen would have said then; and under it, in the place for buttons, the mark the finger is on (held). */
   _earlier(said, T, now, o, held) {
     const quiet2 = !!this._trip && !held && said.tone === "calm", t = quiet2 ? told([], !said.blind, this._world.tz, o) : text(said.title);
-    let h = `<div class="when"><span class="lamp ${said.tone === "calm" ? "" : "note"}"></span>Earlier \xB7 ${esc(since(T, now, this._world.tz, o))}${said.who ? `<em>${esc(said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home"))}</em>` : ""}</div>`;
+    let h = `<div class="when"><span class="lamp ${said.tone === "calm" ? "" : "note"}"></span>Earlier \xB7 ${esc(hourOn(T, now, this._world.tz, o))}${said.who ? `<em>${esc(said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home"))}</em>` : ""}</div>`;
     h += `<h1 class="${t.length > 96 ? "long" : ""}">${quiet2 ? esc(t) : this._parts(said.title, "then")}</h1>`;
     if (said.why) h += `<p class="why">${esc(said.why)}</p>`;
     if (quiet2) {
@@ -4064,24 +4130,38 @@ var SimpleStatusCard = class extends HTMLElement {
   /** The day: thick while somebody was home, amber where something was left too long, and the names of what comes next. */
   _line(said, nx, now, T, live, o) {
     const root = this.shadowRoot, w = this._world, line = root.querySelector(".line"), tz = w.tz;
-    const start = this._dayStart(now), end = start + 86400, share = (t) => Math.min(1, Math.max(0, (t - start) / 86400)), X = (t) => `${(share(t) * 100).toFixed(2)}%`;
-    const seg = (from, to, cls) => to > from ? `<div class="seg ${cls}" style="left:${X(from)};width:${((share(to) - share(from)) * 100).toFixed(2)}%"></div>` : "";
-    let m = `<div class="track"></div>`;
-    for (const s of homeBand(w, start, now)) m += seg(s.from, s.to, s.out ? "out" : "in");
+    const start = this._dayStart(now), end = start + 86400, share = (t) => Math.min(1, Math.max(0, (t - start) / 86400)), width = line.getBoundingClientRect().width || 338, past2 = this._marks;
     const open = live ? [...said.loose, ...said.alarm].filter((l) => l.since !== null) : [];
     const begun2 = open.length ? Math.max(start, Math.min(...open.map((l) => l.since))) : null;
-    for (const [a, b] of this._amber(now, open.length > 0, now)) m += seg(a, b, "late");
-    const soon = nx.soon.filter((s) => s.t > now + 240 && s.t <= end);
-    const width = line.getBoundingClientRect().width || 338, past2 = this._marks;
+    const amber = this._amber(now, open.length > 0, now), soon = nx.soon.filter((s) => s.t > now + 240 && s.t <= end);
+    const groups = gather(past2.map((e) => share(e.on) * width), share(now) * width - CLEAR, DOT), home = [];
+    for (const g2 of groups) for (const i of g2.of) home[i] = g2.x;
+    const zoom = this._stretch(past2.map((e, i) => ({ key: e.key, t: e.on, x: home[i] })), amber, { start, end, width, apart: 24, lead: DOT / 2, tail: DOT / 2, now, clear: CLEAR + DOT / 2 }), at2 = zoom ? zoom.at : (t) => share(t) * width;
+    const pc = (x) => `${(Math.min(width + 60, Math.max(-60, x)) / width * 100).toFixed(2)}%`, X = (t) => pc(at2(t)), on = (x) => x > -DOT && x < width + DOT;
+    const seg = (from, to, cls) => {
+      if (!(to > from)) return "";
+      if (!zoom) return `<div class="seg ${cls}" style="left:${X(from)};width:${((share(to) - share(from)) * 100).toFixed(2)}%"></div>`;
+      const x = at2(from), y = at2(to);
+      return y > -20 && x < width + 20 ? `<div class="seg ${cls}" style="left:${pc(x)};width:calc(${pc(y)} - ${pc(x)})"></div>` : "";
+    };
+    let m = `<div class="track"></div>`;
+    for (const s of homeBand(w, start, now)) m += seg(s.from, s.to, s.out ? "out" : "in");
+    for (const [a, b] of amber) m += seg(a, b, "late");
     if (said.package && said.package.since >= start && live && !past2.some((e) => e.kind === "package" && Math.abs(e.on - said.package.since) <= SNAP)) m += `<div class="dot was" style="left:${X(said.package.since)}"></div>`;
     this._dots = [];
-    for (const g2 of gather(past2.map((e) => share(e.on) * width), share(now) * width - CLEAR, DOT)) {
+    if (zoom) past2.forEach((e, i) => {
+      if (on(zoom.ev[i])) {
+        this._dots.push({ key: e.key, t: e.on, x: zoom.ev[i] });
+        m += `<div class="dot was came" style="left:${pc(zoom.ev[i])}"></div>`;
+      }
+    });
+    else for (const g2 of groups) {
       const n = g2.of.length;
       g2.of.forEach((i, k) => this._dots.push({ key: past2[i].key, t: past2[i].on, x: g2.x + (n > 1 ? (k / (n - 1) - 0.5) * DOT : 0) }));
       m += `<div class="dot was came" style="left:${(g2.x / width * 100).toFixed(2)}%"></div>`;
     }
-    for (const s of soon) m += `<div class="dot" style="left:${X(s.t)}"></div>`;
-    if (live && said.tone !== "alarm") {
+    for (const s of soon) if (on(at2(s.t))) m += `<div class="dot" style="left:${X(s.t)}"></div>`;
+    if (live && said.tone !== "alarm" && !zoom) {
       const size = (t) => t.length * 6.7, first = nx.first;
       const from = begun2 !== null && open.some((l) => l.since === begun2 && !l.atLeast) ? `since ${clock(begun2, tz, { ...o, ampm: false })}` : "";
       if (from) m += `<div class="name late" style="left:0">${esc(from)}</div>`;
@@ -4094,100 +4174,133 @@ var SimpleStatusCard = class extends HTMLElement {
       }
     }
     this._set(root.querySelector(".marks"), m);
-    const knob = root.querySelector(".knob");
-    knob.style.left = X(T);
-    knob.className = `knob${live && !this._stale ? open.length ? " late" : "" : " away"}`;
+    root.querySelector(".knob").className = `knob${live && !this._stale ? open.length ? " late" : "" : " away"}`;
+    this._ends(zoom, width, at2(T));
     const hours = o.h12 ? ["6 am", "noon", "6 pm", "midnight"] : ["06:00", "12:00", "18:00", "00:00"];
-    this._set(root.querySelector(".hours"), hours.map((t, i) => `<span class="${i ? "" : "first"}" style="left:${i * 25}%">${t}</span>`).join(""));
+    this._set(root.querySelector(".hours"), zoom && zoom.k > 0.5 ? this._under(this._fine(zoom, width, tz, o, () => o.h12 ? "midnight" : "00:00"), width, 2 * zoom.k - 1) : hours.map((t, i) => `<span class="${i ? "" : "first"}" style="left:${i * 25}%${zoom ? `;opacity:${(1 - 2 * zoom.k).toFixed(2)}` : ""}">${t}</span>`).join(""));
     const held = live ? null : past2.find((e) => e.key === this._held);
     line.setAttribute("aria-valuetext", live && !this._stale ? `Now, ${clock(now, tz, o)}${past2.length ? `. ${past2.length} ${past2.length === 1 ? "thing" : "things"} happened earlier.` : ""}` : held ? caption(held, tz, o).join(", ") : clock(T, tz, o));
   }
   /**
-   * The line of a time out while it is looked at (a finger on it, or something of it shown): what stands too close to
-   * be told apart moves apart, each thing that happened a picture and a hair from the next, a stretch of amber wide
-   * enough to find, all by as little as can be (see spread), and the quiet hours between give way. It takes FAN ms, and
-   * goes back the same way when the line shows now again. Where the finger came down stays under the finger (pin).
-   * -> null while the line is to scale, else { ev: the px of each event, am: [from, to] px of each stretch of amber };
-   * this._map: the line as it is drawn, for whoever asks where a moment is or which moment is at a px.
+   * The line while a finger rests on it (see _expand): the stretch from z.a to z.b fills it, and the rest has moved off
+   * its ends. What would still stand too close to be told apart there gets a place of its own, moved as little as can be
+   * (see spread). things: [{ key, t, x }] in order (x: where each is drawn on the whole line); amber: [[from, to]];
+   * size: how far things stand apart (apart), from the line's own ends (lead, tail), and from now where now is on the
+   * line (now, clear). -> null while the line is whole, else { k: how far it has got (0 to 1), at: the px of a moment,
+   * ev: the px of each thing, am: [from, to] px of each stretch of amber, off: whether the line goes on at each end }.
    */
-  _fanOut(l, amber, groups, start, end, width, want) {
-    const f = this._fan, span2 = Math.max(1, end - start), px = (t2) => Math.min(1, Math.max(0, (t2 - start) / span2)) * width, ease = (u2) => 1 - (1 - u2) ** 3, back = (y) => 1 - Math.cbrt(1 - y);
-    const t = performance.now(), calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (want !== f.on) {
-      f.on = want;
-      f.at = t - (calm ? FAN : back(want ? f.k : 1 - f.k) * FAN);
-    }
-    const u = Math.min(1, Math.max(0, (t - f.at) / FAN)), k = want ? ease(u) : 1 - ease(u);
-    f.k = k;
-    this._map = { ts: [start, end], xs: [0, width] };
+  _stretch(things, amber, { start, end, width, apart: apart2, lead, tail, now = null, clear = 0 }) {
+    const z = this._zoom, u = Math.min(1, Math.max(0, (performance.now() - z.at) / GROW)), k = z.on ? ease(u) : 1 - ease(u);
+    z.k = k;
+    this._map = null;
     if (u < 1) this._refresh();
-    else if (!want) f.pin = null;
-    if (!k || !(l.length + amber.length)) return null;
-    const home = [];
-    groups.forEach((g2) => g2.of.forEach((i) => {
-      home[i] = g2.x;
-    }));
-    const pts = [...l.map((e, i) => {
-      const at2 = Math.min(end, Math.max(start, e.t)), j = amber.findIndex(([a, b]) => at2 >= a && at2 <= b);
-      return { t: at2, x: home[i], ev: i, ord: j < 0 ? 0 : 3 * j + 1 };
-    }), ...amber.flatMap(([a, b], j) => [{ t: a, x: px(a), am: j, ord: 3 * j }, { t: b, x: px(b), am: j, ord: 3 * j + 2 }])].sort((p, q) => p.t - q.t || p.ord - q.ord);
-    const is = (p) => p.ev !== void 0, last2 = PIC / 2 + (this._trip.out ? 24 : 0), within = (e, a) => e.ord === 3 * a.am + 1;
-    const apart2 = (a, b) => !a ? is(b) ? PIC / 2 : 0 : !b ? is(a) ? last2 : 0 : is(a) && is(b) ? APART : !is(a) && !is(b) ? a.am === b.am ? WIDE : 4 : (is(a) ? within(a, b) : within(b, a)) ? PIC : APART / 2;
-    const gaps = [];
-    for (let i = 0; i <= pts.length; i++) gaps.push(apart2(pts[i - 1], pts[i]));
-    let tail = pts.length - 1;
-    while (tail >= 0 && !is(pts[tail])) tail--;
-    if (tail >= 0 && tail < pts.length - 1) gaps[tail + 1] = Math.max(gaps[tail + 1], last2 - gaps.slice(tail + 2).reduce((a, b) => a + b, 0));
-    const need = gaps.reduce((a, b) => a + b, 0), free = gaps[0] + gaps[gaps.length - 1];
-    if (need > FILL * width && need > free) {
-      const cut = Math.max(0, FILL * width - free) / (need - free);
-      for (let i = 1; i < gaps.length - 1; i++) gaps[i] *= cut;
+    else if (!z.on && z.sync) {
+      z.sync = false;
+      setTimeout(() => {
+        if (this._drag !== null && !this._zoom.on) {
+          this._stop = null;
+          this._at = null;
+          this._scrubTo(this._x, performance.now());
+        }
+      }, 0);
     }
-    let pin = null;
-    if (f.pin) {
-      const x = f.pin.x * (width / (f.pin.w || width));
-      if (f.pin.key !== void 0) {
-        const i = pts.findIndex((p) => is(p) && l[p.ev].key === f.pin.key);
-        if (i >= 0) pin = { i, x, tight: TIGHT };
-      } else {
-        let i = pts.findIndex((p) => p.t > f.pin.t);
-        if (i < 0) i = pts.length;
-        const g2 = gaps[i], a = pts[i - 1], b = pts[i], left = Math.max(0, x - (a ? a.x : 0)), right = Math.max(0, (b ? b.x : width) - x), of = left + right;
-        pts.splice(i, 0, { t: Math.min(end, Math.max(start, f.pin.t)), x: px(f.pin.t) });
-        gaps.splice(i, 1, ...!a ? [0, Math.max(0, g2 - x)] : !b ? [Math.max(0, g2 - (width - x)), 0] : of ? [g2 * left / of, g2 * right / of] : [g2 / 2, g2 / 2]);
-        pin = { i, x, tight: TIGHT };
+    if (!k) return null;
+    if (z.last) z.b = end;
+    const { a, b } = z, px = (t) => (t - start) / Math.max(1, end - start) * width, wide = (t) => (t - a) / (b - a) * width, clip = (t) => Math.min(end, Math.max(start, t));
+    const pts = [
+      ...things.map((e, i) => {
+        const t = clip(e.t), j = amber.findIndex(([p, q]) => t >= p && t <= q);
+        return { t, x: e.x, ev: i, ord: j < 0 ? 0 : 3 * j + 1 };
+      }),
+      ...amber.flatMap(([p, q], j) => [{ t: p, x: px(p), am: j, ord: 3 * j }, { t: q, x: px(q), am: j, ord: 3 * j + 2 }]),
+      ...now === null ? [] : [{ t: now, x: px(now), now: true, ord: 3 * amber.length }]
+    ].sort((p, q) => p.t - q.t || p.ord - q.ord);
+    for (const p of pts) p.to = wide(p.t);
+    const list2 = pts.filter((p) => p.t >= a && p.t <= b), is = (p) => p.ev !== void 0, within = (e, m) => e.ord === 3 * m.am + 1;
+    const gap = (p, q) => !p ? a <= start && is(q) ? lead : 0 : !q ? b >= end && is(p) ? tail : 0 : is(p) && is(q) ? apart2 : p.now || q.now ? is(p) || is(q) ? clear : 0 : !is(p) && !is(q) ? p.am === q.am ? WIDE : 4 : (is(p) ? within(p, q) : within(q, p)) ? apart2 - 4 : apart2 / 2;
+    if (list2.length) {
+      const gaps = [];
+      for (let i2 = 0; i2 <= list2.length; i2++) gaps.push(gap(list2[i2 - 1], list2[i2]));
+      let last2 = list2.length - 1;
+      while (last2 >= 0 && !is(list2[last2])) last2--;
+      if (b >= end && last2 >= 0 && last2 < list2.length - 1) gaps[last2 + 1] = Math.max(gaps[last2 + 1], tail - gaps.slice(last2 + 2).reduce((p, q) => p + q, 0));
+      const need = gaps.reduce((p, q) => p + q, 0), free = gaps[0] + gaps[gaps.length - 1];
+      if (need > FILL * width && need > free) {
+        const cut = Math.max(0, FILL * width - free) / (need - free);
+        for (let i2 = 1; i2 < gaps.length - 1; i2++) gaps[i2] *= cut;
       }
+      const x = z.pin.x * (width / (z.pin.w || width));
+      let i = z.pin.key !== void 0 ? list2.findIndex((p) => is(p) && things[p.ev].key === z.pin.key) : -1;
+      if (i < 0 && z.pin.t !== void 0) {
+        i = list2.findIndex((p2) => p2.t > z.pin.t);
+        if (i < 0) i = list2.length;
+        const g2 = gaps[i], p = list2[i - 1], q = list2[i], left = Math.max(0, x - (p ? p.to : 0)), right = Math.max(0, (q ? q.to : width) - x), of = left + right;
+        list2.splice(i, 0, { t: clip(z.pin.t), x: px(clip(z.pin.t)), to: x });
+        gaps.splice(i, 1, ...!p ? [0, Math.max(0, g2 - x)] : !q ? [Math.max(0, g2 - (width - x)), 0] : of ? [g2 * left / of, g2 * right / of] : [g2 / 2, g2 / 2]);
+      }
+      spread(list2.map((p) => p.to), gaps, width, i >= 0 ? { i, x, tight: TIGHT } : null).forEach((v, j) => {
+        list2[j].to = v;
+      });
     }
-    for (let i = 1; i < pts.length; i++) pts[i].x = Math.max(pts[i].x, pts[i - 1].x);
-    const to = spread(pts.map((p) => p.x), gaps, width, pin), xs = pts.map((p, i) => p.x + k * (to[i] - p.x)), ev = [], am = amber.map(() => [0, 0]);
-    pts.forEach((p, i) => {
-      if (is(p)) ev[p.ev] = xs[i];
-      else if (p.am !== void 0) am[p.am][p.ord % 3 ? 1 : 0] = xs[i];
-    });
-    this._map = { ts: [start, ...pts.map((p) => p.t), end], xs: [0, ...xs, width] };
-    return { ev, am };
+    const all = [{ t: start, x: 0, to: wide(start) }, ...pts.filter((p) => p.t < a), { t: a, x: px(a), to: 0 }, ...list2, { t: b, x: px(b), to: width }, ...pts.filter((p) => p.t > b), { t: end, x: width, to: wide(end) }];
+    const ev = [], am = amber.map(() => [0, 0]), xs = [];
+    for (const p of all) {
+      const v = p.x + k * (p.to - p.x);
+      if (is(p)) ev[p.ev] = v;
+      else if (p.am !== void 0) am[p.am][p.ord % 3 ? 1 : 0] = v;
+      xs.push(Math.max(v, xs.length ? xs[xs.length - 1] : v));
+    }
+    this._map = { ts: all.map((p) => p.t), xs };
+    const { ts } = this._map;
+    return { k, at: (t) => place(ts, xs, t), ev, am, off: [a > start, b < end] };
+  }
+  /** The hours under a stretched line, as many as fit, each at its place: { x, text }. day: how midnight is called there. */
+  _fine(zoom, width, tz, o, day) {
+    const { a, b } = this._zoom, step = [300, 600, 900, 1800, 3600, 7200, 10800, 21600].find((v) => v / (b - a) * width >= 62) || 43200, out = [];
+    for (let t = midnight(Math.floor(a), tz), n = 0; t <= b && n < 600; t += step, n++) {
+      const x = zoom.at(t), l = local(t, tz);
+      if (t < a || x < 18 || x > width - 18 || out.length && x - out[out.length - 1].x < 46) continue;
+      out.push({ x, text: l.mi ? clock(t, tz, { ...o, ampm: false }) : l.h === 0 ? day(l) : !o.h12 ? clock(t, tz, o) : l.h === 12 ? "noon" : `${l.h % 12} ${l.h < 12 ? "am" : "pm"}` });
+    }
+    return out;
+  }
+  _under(list2, width, seen2) {
+    return list2.map(({ x, text: text2 }) => `<span class="${x >= width ? "last" : ""}" style="${x >= width ? "right:0" : `left:${(x / width * 100).toFixed(2)}%`};opacity:${seen2.toFixed(2)}">${esc(text2)}</span>`).join("");
+  }
+  /** What the stretch does to the line's parts: its ends fade where it goes on, and the knob is not drawn where now or the moment shown is not on it. */
+  _ends(zoom, width, x) {
+    const root = this.shadowRoot, marks2 = root.querySelector(".marks"), knob = root.querySelector(".knob"), fade = (on) => `${zoom && on ? (26 * zoom.k).toFixed(1) : 0}px`;
+    marks2.className = zoom ? "marks wide" : "marks";
+    marks2.style.setProperty("--from", fade(zoom?.off[0]));
+    marks2.style.setProperty("--to", fade(zoom?.off[1]));
+    knob.style.left = `${(x / width * 100).toFixed(2)}%`;
+    knob.style.opacity = zoom && (x < -1 || x > width + 1) ? "0" : "";
   }
   /** The trip: from when the last one left until now, and what happened on the way, as pictures in their place. */
   _tripLine(said, now, T, live, o) {
     const root = this.shadowRoot, w = this._world, line = root.querySelector(".line"), tr = this._trip, l = this._events, { start, end } = this._range(now);
-    const width = line.getBoundingClientRect().width || 338, share = (t) => Math.min(1, Math.max(0, (t - start) / Math.max(1, end - start))), pc = (x) => `${(x * 100).toFixed(2)}%`;
+    const width = line.getBoundingClientRect().width || 338, share = (t) => Math.min(1, Math.max(0, (t - start) / Math.max(1, end - start))), pc = (x) => `${(Math.min(width + 60, Math.max(-60, x)) / width * 100).toFixed(2)}%`;
     const open = live ? [...said.loose, ...said.alarm].filter((x) => x.since !== null) : [], amber = this._amber(now, open.length > 0, end);
     const room2 = width - (tr.out ? 24 : 0), chosen = l.length ? this._chosen() : -1, ring = chosen >= 0 && l.length > 1 && live && (this._pick !== null || said.tone === "calm"), groups = gather(l.map((e2) => share(e2.t) * width), room2, PIC);
-    const fan = this._fanOut(l, amber, groups, start, end, width, this._drag !== null || this._pick !== null || this._scrub !== null), map = this._map, at2 = fan ? (t) => place(map.ts, map.xs, t) / width : share;
+    const home = [];
+    for (const g2 of groups) for (const i of g2.of) home[i] = g2.x;
+    const zoom = this._stretch(l.map((e2, i) => ({ key: e2.key, t: e2.t, x: home[i] })), amber, { start, end, width, apart: APART, lead: PIC / 2, tail: PIC / 2 + (tr.out ? 24 : 0) }), at2 = zoom ? zoom.at : (t) => share(t) * width;
+    const seg = (x, y, cls) => y > -20 && x < width + 20 ? `<div class="seg ${cls}" style="left:${pc(x)};width:calc(${pc(y)} - ${pc(x)})"></div>` : "";
     let m = `<div class="track"></div><div class="seg out" style="left:0;width:100%"></div>`;
     amber.forEach(([a, b], j) => {
-      const [x, y] = fan ? fan.am[j].map((v) => v / width) : [share(a), share(b)];
-      m += `<div class="seg late" style="left:${pc(x)};width:${pc(y - x)}"></div>`;
+      m += zoom ? seg(...zoom.am[j], "late") : `<div class="seg late" style="left:${pc(at2(a))};width:${((share(b) - share(a)) * 100).toFixed(2)}%"></div>`;
     });
-    for (const e2 of l) if (e2.kind === "offline") m += `<div class="seg gap" style="left:${pc(at2(e2.t))};width:${pc(at2(e2.end) - at2(e2.t))}"></div>`;
+    for (const e2 of l) if (e2.kind === "offline") m += seg(at2(e2.t), at2(e2.end), "gap");
     this._spots = [];
     const ev = (x, pic, sel, more) => `<div class="ev${pic ? "" : " bare"}${more}${sel ? " sel" : ""}" style="left:${x.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}`;
-    if (fan) {
-      const put = (i) => !!l[i].cleared && i !== chosen;
-      l.forEach((e2, i) => this._spots.push({ key: e2.key, x: fan.ev[i] }));
-      for (const i of l.map((_, j) => j).sort((a, b) => put(b) - put(a) || a - b)) {
+    if (zoom) {
+      const put = (i) => !!l[i].cleared && i !== chosen, on = (i) => zoom.ev[i] > -PIC / 2 && zoom.ev[i] < width + PIC / 2;
+      l.forEach((e2, i) => {
+        if (on(i)) this._spots.push({ key: e2.key, x: zoom.ev[i] });
+      });
+      for (const i of l.map((_, j) => j).filter(on).sort((a, b) => put(b) - put(a) || a - b)) {
         const e2 = l[i], old = put(i), pic = old ? null : this._picOf(e2);
-        m += `${ev(fan.ev[i], pic, ring && i === chosen, old ? " old" : !pic && e2.kind === "danger" ? " bad" : !pic && e2.kind === "offline" ? " hole" : "")}</div>`;
+        m += `${ev(zoom.ev[i], pic, ring && i === chosen, old ? " old" : !pic && e2.kind === "danger" ? " bad" : !pic && e2.kind === "offline" ? " hole" : "")}</div>`;
       }
     } else for (const g2 of groups) {
       const news = g2.of.filter((i) => !l[i].cleared), old = !news.length && !g2.of.includes(chosen), top = g2.of.includes(chosen) ? chosen : (news.length ? news : g2.of)[(news.length ? news : g2.of).length - 1], e2 = l[top], pic = old ? null : this._picOf(e2), n = g2.of.length, count = old ? 0 : news.length || n;
@@ -4195,10 +4308,10 @@ var SimpleStatusCard = class extends HTMLElement {
       m += `${ev(g2.x, pic, ring && top === chosen, old ? " old" : !pic && g2.of.some((i) => l[i].kind === "danger") ? " bad" : !pic && g2.of.every((i) => l[i].kind === "offline") ? " hole" : "")}${count > 1 ? `<i>${count}</i>` : ""}</div>`;
     }
     this._set(root.querySelector(".marks"), m);
-    const knob = root.querySelector(".knob");
-    knob.style.left = pc(at2(T));
-    knob.className = `knob${live ? tr.out ? this._stale ? " away" : open.length ? " late" : "" : " gone" : " away"}`;
-    this._set(root.querySelector(".hours"), ends(this._stale && tr.out ? { ...tr, out: false } : tr, w.tz, o).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${((fan && t.at ? at2(start + t.at * (end - start)) : t.at) * 100).toFixed(1)}%`}">${esc(t.text)}</span>`).join(""));
+    root.querySelector(".knob").className = `knob${live ? tr.out ? this._stale ? " away" : open.length ? " late" : "" : " gone" : " away"}`;
+    this._ends(zoom, width, at2(T));
+    const far = this._stale && tr.out ? { ...tr, out: false } : tr;
+    this._set(root.querySelector(".hours"), zoom && zoom.k > 0.5 ? this._under([...this._fine(zoom, width - (this._zoom.last && far.out ? 34 : 0), w.tz, o, (d) => d.weekday.slice(0, 3)), ...this._zoom.last && far.out ? [{ x: width, text: "now" }] : []], width, 2 * zoom.k - 1) : ends(far, w.tz, o).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${(t.at * 100).toFixed(1)}%`}${zoom ? `;opacity:${(1 - 2 * zoom.k).toFixed(2)}` : ""}">${esc(t.text)}</span>`).join(""));
     const e = l[chosen];
     line.setAttribute("aria-valuetext", !live ? clock(T, w.tz, o) : e ? label(e, false, w.tz, { ...o, now }).join(", ") : `Now, ${clock(now, w.tz, o)}`);
   }
@@ -4906,7 +5019,7 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
     }
   });
   const card = new (customElements.get("simple-status-card"))();
-  let stopped = false, link = null, house = null, last2 = null, sent = "", sending = false, owed = false, flight = null, retry = null, calm = null, opts = null, first, gaveUp, timer = null, looking = null;
+  let stopped = false, link = null, house = null, last2 = null, sent = "", sending = false, owed = false, flight = null, retry = null, calm2 = null, opts = null, first, gaveUp, timer = null, looking = null;
   const ready = new Promise((ok) => {
     first = ok;
   }), refused = new Promise((ok) => {
@@ -4957,11 +5070,11 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
     log(`${last2.state}${[last2.people, last2.detail, last2.next].filter(Boolean).map((x) => `  \xB7  ${x}`).join("")}`);
     said(last2);
     first(last2);
-    clearTimeout(calm);
+    clearTimeout(calm2);
     if (last2.tone === "alarm" || !settle) write();
     else {
-      calm = setTimeout(write, settle);
-      calm.unref?.();
+      calm2 = setTimeout(write, settle);
+      calm2.unref?.();
     }
   });
   async function follow() {
@@ -5002,11 +5115,11 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
     card.hass = h.hass();
     if (last2) {
       sent = "";
-      clearTimeout(calm);
+      clearTimeout(calm2);
       if (last2.tone === "alarm" || !settle) write(true);
       else {
-        calm = setTimeout(() => write(true), settle);
-        calm.unref?.();
+        calm2 = setTimeout(() => write(true), settle);
+        calm2.unref?.();
       }
     }
     await l.closed;
@@ -5055,7 +5168,7 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
       clearTimeout(timer);
       clearTimeout(looking);
       clearTimeout(retry);
-      clearTimeout(calm);
+      clearTimeout(calm2);
       if (card.isConnected) {
         card.isConnected = false;
         card.disconnectedCallback();

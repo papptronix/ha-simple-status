@@ -486,102 +486,154 @@ test("on a trip, a quick pass does not skip the amber, and the finger at now is 
 
 /** The pictures and dots on a trip's line: [px, the count on it or ""], as drawn. */
 const evs = (c) => [...marks(c.el).matchAll(/<div class="ev[^"]*" style="left:([\d.]+)px">(?:<img[^>]*>)?(?:<i>(\d+)<\/i>)?/g)].map((m) => [+m[1], m[2] || ""]);
-/** Two frames: the one in which the line begins to move, and the one after it has. */
-const settle = () => { advance(200); advance(200); };
+/** The words under the line, in order. */
+const hoursOf = (c) => [...c.el.shadowRoot.parts[".hours"].innerHTML.matchAll(/>([^<]+)<\/span>/g)].map((m) => m[1]);
+/** The finger rests where it is: half a second, and the time the line takes to stretch. */
+const rest = () => { advance(500); advance(300); };
 
-test("on a trip, things too close to tell apart move apart while the line is looked at, and back when it shows now", async () => {
+test("a finger that rests on the line of a time out stretches it: what it rests on stays under it, and a small move is a small step", async () => {
   // Moment I, a week away on a line of 288 px: six things, three of them one picture with a count.
   const c = await open("I");
   advance(5000);
-  const keys = c.el._events.map((e) => e.key), scale = evs(c);
-  assert.deepEqual(scale.map((e) => e[1]), ["", "3", "", ""], "to scale: three of them stand as one");
-  drag(c.el, [[285, 0]]); // a finger comes down at now
-  assert.deepEqual(evs(c), scale, "it begins where it stood");
-  advance(60);
-  assert.equal(evs(c).length, 6, "on its way: each by itself");
-  advance(200);
-  const apart = evs(c), xs = apart.map((e) => e[0]).sort((a, b) => a - b);
-  assert.deepEqual(apart.map((e) => e[1]), ["", "", "", "", "", ""], "no count: each has its own place");
-  assert.ok(xs.every((x, i) => !i || x - xs[i - 1] >= 36), `a picture apart: ${xs}`);
-  assert.ok(xs[0] >= 17 && xs[5] <= 288 - 41, `inside the line, clear of the knob at now: ${xs}`);
-  assert.deepEqual(c.el._spots.map((s) => s.key), keys, "in the order they happened");
-  assert.doesNotMatch(when(c.el), /^Earlier/, "the finger at now is still now");
-  // A slow drag to the left end finds every one of them, one after the other.
-  const found = [];
-  for (let x = 285, t = 1000; x > 8; x -= 3, t += 30) { drag(c.el, [[x, t]], true); if (c.el._pick !== null && found[found.length - 1] !== c.el._pick) found.push(c.el._pick); }
-  assert.deepEqual(found, [...keys].reverse());
-  assert.equal(caught(c), 6, "and each is felt");
-  // Back at now, and let go: the line stands to scale again.
-  drag(c.el, [[285, 60000]], true); lift(c.el);
-  settle();
-  assert.deepEqual(evs(c), scale);
-  assert.equal(c.el._fan.pin, null);
-  c.done();
+  const whole = evs(c), words = hoursOf(c), [a, b, d] = c.el._spots.slice(1, 4), x = b.x + 3, at = (k) => c.el._spots.find((s) => s.key === k.key)?.x;
+  assert.deepEqual(whole.map((e) => e[1]), ["", "3", "", ""]);
+  drag(c.el, [[x, clock.perf]]);
+  assert.equal(c.el._pick, b.key);
+  advance(480);
+  assert.deepEqual([evs(c).map((e) => e[0]), hoursOf(c)], [whole.map((e) => e[0]), words], "a touch alone moves nothing");
+  const before = ticks(c).length;
+  advance(20); advance(60);
+  const k = c.el._zoom.k;
+  assert.ok(k > 0.2 && k < 1, `on its way: ${k}`);
+  assert.deepEqual(ticks(c).slice(before), ["light"], "it is felt");
+  drag(c.el, [[x + 2, clock.perf]], true); // (a finger never rests quite still)
+  assert.equal(c.el._pick, b.key, "what it holds stays while the line moves");
+  advance(300);
+  assert.ok(Math.abs(at(b) - x) < 0.6, `the thing it holds stands under it: ${at(b)} at ${x}`);
+  assert.ok(at(b) - at(a) > 60 && at(d) - at(b) > 60, `its neighbours, 17 px away before: ${at(a)}, ${at(d)}`);
+  assert.ok(evs(c).every((e) => e[1] === ""), "each by itself");
+  assert.notDeepEqual(hoursOf(c), words); assert.ok(hoursOf(c).includes("Sun") && hoursOf(c).includes("6 am"), `finer hours: ${hoursOf(c)}`);
+  assert.equal(c.el._zoom.b - c.el._zoom.a, 24 * 3600, "a day of the week it is");
+  // Between two of them, 10 px are less than an hour (they were more than five).
+  advance(1000);
+  drag(c.el, [[x + 60, clock.perf], [x + 61, clock.perf + 900], [x + 80, clock.perf + 916]], true);
+  const one = c.el._scrub; assert.match(when(c.el), /^Earlier · Sun \d+:\d\d AM/, "with its hour, on a day of last week too");
+  drag(c.el, [[x + 90, clock.perf + 932]], true);
+  assert.ok(c.el._scrub - one > 0 && c.el._scrub - one < 3600, `${c.el._scrub - one} s`);
+  drag(c.el, [[at(d), clock.perf + 948]], true);
+  assert.equal(c.el._pick, d.key, "and the next thing is found where it stands");
+  // Lifted, the line is whole again, and what was found stays on the screen.
+  lift(c.el);
+  assert.ok(c.el._zoom.k > 0.9, "it shrinks back");
+  advance(300);
+  assert.deepEqual([evs(c).map((e) => e[0]), hoursOf(c), c.el._zoom.k, c.el._pick], [whole.map((e) => e[0]), words, 0, d.key]);
+  assert.deepEqual(c.calls, []); c.done();
 });
 
-test("what the finger comes down on stays under the finger while the line moves apart, and its neighbours come within reach", async () => {
+test("moving off the stretch shrinks the line again, resting there stretches it anew; a finger that keeps moving never does", async () => {
   const c = await open("I");
   advance(5000);
-  const [a, b, d] = c.el._spots.slice(1, 4), at = (k) => c.el._spots.find((s) => s.key === k.key).x, x = b.x + 2;
-  assert.ok(d.x - a.x <= 34.5, "to scale the three are found within one picture");
-  drag(c.el, [[x, 0]]);
-  assert.equal(c.el._pick, b.key, "the middle one");
-  advance(60);
-  drag(c.el, [[x + 2, 70]], true); // the finger rests, as a finger does: what it holds stays while the others are on their way
-  assert.equal(c.el._pick, b.key);
-  advance(200);
-  assert.ok(Math.abs(at(b) - x) < 0.5, `it stands where the finger is: ${at(b)} at ${x}`);
-  assert.ok(at(b) - at(a) >= 36 && at(d) - at(b) >= 36, "and the others a picture away on either side");
-  drag(c.el, [[x + 30, 2000]], true);
-  assert.equal(c.el._pick, d.key, "the next one, by moving on a little");
-  drag(c.el, [[x - 30, 2100]], true);
-  assert.equal(c.el._pick, a.key, "and the one before");
-  // Let go: while one of them is shown the line stays apart, and each can be touched by itself.
-  lift(c.el); advance(3000);
-  assert.equal(evs(c).length, 6);
-  scrub(c.el, at(d));
-  assert.equal(c.el._pick, d.key);
-  assert.ok(Math.abs(at(b) - x) < 0.5, "a second touch moves nothing");
-  // It is shown for a minute; then the line shows now, to scale.
-  advance(61000); settle();
-  assert.equal(c.el._pick, null); assert.equal(evs(c).length, 4);
+  // Slowly along the whole line, never at rest.
+  drag(c.el, [[280, clock.perf]]);
+  for (let x = 274; x > 60; x -= 6) { advance(120); drag(c.el, [[x, clock.perf]], true); assert.equal(c.el._zoom.on, false, `at ${x}`); }
+  rest();
+  assert.ok(c.el._zoom.on && c.el._zoom.k === 1, "until it rests");
+  // As far as the stretch goes it stays; at its end the whole line is back, with what is under the finger there.
+  drag(c.el, [[20, clock.perf]], true); advance(300);
+  assert.ok(c.el._zoom.on);
+  const n = ticks(c).filter((t) => t === "light").length;
+  drag(c.el, [[6, clock.perf]], true);
+  assert.equal(c.el._zoom.on, false); assert.equal(ticks(c).filter((t) => t === "light").length, n + 1, "felt too");
+  advance(100);
+  assert.ok(c.el._zoom.k > 0 && c.el._zoom.k < 1, "not at once");
+  advance(200); advance(1);
+  assert.equal(c.el._zoom.k, 0); assert.match(when(c.el), /^Earlier · Thu 12:1\d PM/, "the first hours of the week, not the last end of the stretch");
+  // Resting there: the beginning of the line, stretched. Its own end is no end to leave by.
+  advance(300); advance(300);
+  assert.ok(c.el._zoom.on && c.el._zoom.k === 1);
+  // Off the right end of it, and on to now: now.
+  drag(c.el, [[284, clock.perf]], true); assert.equal(c.el._zoom.on, false);
+  advance(300); advance(1);
+  assert.equal(c.el._scrub, null); assert.doesNotMatch(when(c.el), /^Earlier/);
+  // Resting at now: the last day, up to now.
+  rest();
+  assert.ok(c.el._zoom.on && c.el._zoom.last); assert.equal(hoursOf(c).at(-1), "now");
+  drag(c.el, [[274, clock.perf]], true);
+  assert.match(when(c.el), /^Earlier · \d+:\d\d [AP]M/, "ten pixels back is this afternoon, not half a day ago");
+  drag(c.el, [[286, clock.perf]], true);
+  assert.ok(c.el._zoom.on, "and now is no end to leave by either"); assert.equal(c.el._scrub, null);
+  // The card taken off the page meanwhile: whole, and no timer left that would stretch it.
+  disconnect(c.el); connect(c.el); advance(1000);
+  assert.equal(c.el._zoom.on, false);
   c.done();
 });
 
-test("the line moves apart for the arrow keys too, at once for who wants no motion, and a narrow stretch of amber grows wide enough to find", async () => {
-  const c = await open("I"), key = (k) => { c.el.shadowRoot.parts[".line"].on.keydown({ key: k, preventDefault() {} }); frame(); };
-  advance(5000);
-  key("ArrowLeft"); settle();
-  assert.equal(evs(c).length, 6);
-  const xs = evs(c).map((e) => e[0]).sort((p, q) => p - q);
-  assert.ok(xs.every((v, i) => !i || v - xs[i - 1] >= 36), `no finger: each as near its own place as the others let it: ${xs}`);
-  c.done();
-  globalThis.matchMedia = () => ({ matches: true });
-  try {
-    const d = await open("I");
-    advance(5000);
-    drag(d.el, [[285, 0]]);
-    assert.equal(evs(d).length, 6, "no sliding: there at once");
-    drag(d.el, [[285, 100]], true); lift(d.el); advance(20);
-    assert.equal(evs(d).length, 4, "and back at once");
-    d.done();
-  } finally { delete globalThis.matchMedia; }
+test("a stretched line: a narrow stretch of amber is wide enough to read; none for a few minutes out; no sliding for who wants no motion", async () => {
   // A week away, and the garage lit by the schedule for three hours of it, two days ago: 5 px of amber, beside a picture.
   const f = await open("I", { change: (m) => {
     const e = "light.garage", t = m.now - 50 * 3600, by = (at, state) => ({ when: at, entity_id: e, state, context_event_type: "automation_triggered", context_entity_id: "automation.lights_by_the_clock" });
     m.ev[e] = [...(m.ev[e] || []), [t, "on"], [t + 200 * 60, "off"]]; m.log.push(by(t, "on"), by(t + 200 * 60, "off"));
   } });
   advance(5000);
-  const late = () => { const m = marks(f.el).match(/seg late" style="left:([\d.]+)%;width:([\d.]+)%/); return [(288 * +m[1]) / 100, (288 * +m[2]) / 100]; };
-  const [left, width] = late(), finger = left + width / 2;
-  assert.ok(width < 6, `to scale it is a sliver: ${width}`);
-  drag(f.el, [[finger, 0]]); settle();
-  const [l2, w2] = late(), near = evs(f).map((e) => e[0]).filter((v) => Math.abs(v - finger) < 60);
-  assert.ok(w2 >= 12, `wide enough to find: ${w2}`);
-  assert.ok(l2 <= finger && l2 + w2 >= finger, `and still under the finger: ${l2} + ${w2} at ${finger}`);
-  assert.ok(near.every((v) => v <= l2 - 16 || v >= l2 + w2 + 16), `the pictures beside it stand clear of it: ${near}`);
+  const [left, width] = (() => { const m = marks(f.el).match(/seg late" style="left:([\d.]+)%;width:([\d.]+)%/); return [2.88 * m[1], 2.88 * m[2]]; })(), finger = left + width / 2;
+  assert.ok(width < 6, `on the whole line it is a sliver: ${width}`);
+  drag(f.el, [[finger, clock.perf]]); rest();
+  const m = marks(f.el).match(/seg late" style="left:([-\d.]+)%;width:calc\(([-\d.]+)% - /), l2 = 2.88 * m[1], r2 = 2.88 * m[2];
+  assert.ok(r2 - l2 > 4 * width && l2 < finger && r2 > finger, `${l2} to ${r2}, the finger at ${finger}`);
   assert.match(heading(f.el), /^The garage lights have been on/);
+  const first = heading(f.el);
+  drag(f.el, [[l2 + 2, clock.perf]], true);
+  assert.match(heading(f.el), /^The garage lights have been on/); assert.notEqual(heading(f.el), first, "how long it was so, step by step");
   f.done();
+  const g = await open("E");
+  advance(5000);
+  g.el._range = (now) => ({ start: now - 25 * 60, end: now }); // (25 minutes out)
+  drag(g.el, [[120, clock.perf]]); rest();
+  assert.equal(g.el._zoom.on, false, "the line shows all there is already");
+  g.done();
+  globalThis.matchMedia = () => ({ matches: true });
+  try {
+    const d = await open("E");
+    advance(5000);
+    drag(d.el, [[120, clock.perf]]); advance(500);
+    assert.equal(d.el._zoom.k, 1, "there at once");
+    lift(d.el);
+    assert.equal(d.el._zoom.k, 0, "and back at once");
+    d.done();
+  } finally { delete globalThis.matchMedia; }
+});
+
+test("the day line is stretched the same way: who came by keeps its place, the hours are finer, and what is set to come is found", async () => {
+  // Moment M, 9:10 PM: dots at 80.3, 98.4, 151 and 166 of 288 px.
+  const c = await open("M");
+  advance(5000);
+  const [box, gardener] = c.el._dots, words = hoursOf(c), at = (k) => c.el._dots.find((s) => s.key === k.key)?.x;
+  assert.deepEqual(words, ["6 am", "noon", "6 pm", "midnight"]);
+  drag(c.el, [[gardener.x - 1, clock.perf]]); rest();
+  assert.equal(c.el._held, gardener.key);
+  assert.ok(Math.abs(at(gardener) - (gardener.x - 1)) < 0.6, "under the finger");
+  assert.ok(gardener.x - 1 - (at(box) ?? -99) > 80, "the box, an hour and a half before, was 18 px away");
+  assert.deepEqual(hoursOf(c), ["2 pm", "3 pm", "4 pm"]);
+  assert.doesNotMatch(marks(c.el), /class="name/, "what comes next belongs to the whole line");
+  advance(1000); drag(c.el, [[gardener.x + 11, clock.perf], [gardener.x + 12, clock.perf + 900], [gardener.x + 25, clock.perf + 916]], true);
+  assert.match(when(c.el), /^Earlier · 2:3\d PM/, "25 px are twenty minutes (they were two hours)");
+  // The clock runs on while the finger is down (the line of a day begins at the same second all day long).
+  clock.now += 0.37;
+  drag(c.el, [[gardener.x + 37, clock.perf + 932]], true);
+  assert.match(when(c.el), /^Earlier · 2:4\d PM/);
+  lift(c.el); advance(300);
+  assert.deepEqual([hoursOf(c), c.el._zoom.k], [words, 0]);
+  c.done();
+  // Moment A, 7:40 PM: the evening ahead.
+  const e = await open("A");
+  advance(5000);
+  const soon = e.el._next.soon.find((s) => s.t > clock.now + 3600), px = ((soon.t - e.el._dayStart(clock.now)) / 86400) * 288;
+  drag(e.el, [[px, clock.perf]]);
+  assert.equal(e.el._scrub, soon.t);
+  rest();
+  assert.equal(e.el._scrub, soon.t, "still that one");
+  assert.match(when(e.el), /^Later/);
+  e.done();
 });
 
 test("at home, a visit the finger passes on the day line is caught the same way", async () => {
