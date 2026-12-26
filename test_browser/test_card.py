@@ -1259,3 +1259,23 @@ def test_the_small_things_behind_one_dot_are_the_sentence_and_the_dot_keeps_its_
     told = " | ".join(heard)
     assert "Motion in the garage." in told and "A visit, music in the kitchen, TV in the living room." in told and "The TV was on in the living room 3 times." in told, told
     assert calls(pg) == [] and pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("moment", "AFKW")
+def test_the_small_line_is_one_row_in_any_font_and_the_sentence_under_it_stays(page, engine, moment):
+    pg = page(moment, engine, width=360, height=740)
+    pg.evaluate(f"() => {{ const s = document.createElement('style'); s.textContent = '.when {{ letter-spacing: .14em }}'; {CARD}.shadowRoot.append(s); }}")  # (a wide font, as some phones have)
+    look = lambda: pg.evaluate(f"() => {{ const r = {CARD}.shadowRoot, t = (q) => r.querySelector(q).getBoundingClientRect(); return [Math.round(t('.when').height), Math.round(t('h1').top - t('ha-card').top)]; }}")
+    pg.wait_for_timeout(200)
+    rest, g = look(), on_the_line(pg)
+    assert rest[0] == 20, rest
+    for x in (0.03, 0.2, 0.5):
+        pg.mouse.move(g["x"] + x * g["w"], g["y"])
+        pg.mouse.down()
+        pg.wait_for_timeout(150)
+        assert look() == rest, x
+        pg.mouse.up()
+    # What is seen of it is whole words, and the hour is among them.
+    seen = pg.evaluate(f"() => {{ const r = {CARD}.shadowRoot, c = r.querySelector('.toks').getBoundingClientRect(); return [...r.querySelectorAll('.when .tk')].map((e) => {{ const b = e.getBoundingClientRect(); return [e.textContent, b.top < c.bottom, b.right <= c.right + 1]; }}); }}")
+    assert seen[0][1] and all(whole for _, shown_, whole in seen if shown_), seen

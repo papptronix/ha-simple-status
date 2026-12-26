@@ -16,7 +16,8 @@ button:focus-visible, .line:focus-visible { outline: 2px solid var(--ink); outli
 /* The one small line over the sentence. Everything on the card begins at the same left edge. */
 .when { font-weight: 500; font-size: 14px; line-height: 20px; color: var(--soft); display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; min-height: 20px; }
 .when b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.toks { min-width: 0; overflow: hidden; padding: 14px 4px; margin: -14px -4px; } .tks { display: flex; flex-wrap: wrap; align-items: baseline; margin-left: -1.1em; } .tk { display: flex; align-items: baseline; min-width: 0; } .tk > i { flex: none; width: 1.1em; text-align: center; font-style: normal; }
+/* Always one row, so the sentence under it never moves: what has no room (a wide font, a small phone) goes to a second row far enough down to be cut off. */
+.toks { min-width: 0; overflow: hidden; box-sizing: border-box; max-height: 48px; padding: 14px 4px; margin: -14px -4px; } .tks { display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 20px; margin-left: -1.1em; } .tk { display: flex; align-items: baseline; min-width: 0; } .tk > i { flex: none; width: 1.1em; text-align: center; font-style: normal; }
 .when button { position: relative; } .when button::after { content: ""; position: absolute; inset: -14px -4px -10px; } /* (a finger's height, for 20 px of line; it ends where the sentence begins) */
 .more { padding: 0 10px 0 7px; } .see { font-size: 17px; line-height: 16px; font-weight: 500; color: var(--faint); font-style: normal; }
 /* The one way on from here: Clear, Close or Now, always in this corner, never two. */
