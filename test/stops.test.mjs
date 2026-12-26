@@ -38,13 +38,13 @@ test("from its first hour to its last", () => {
   assert.equal(h("2026-02-11T16:00:00Z", "2026-02-11T16:00:20Z"), "10:00 AM", "one minute is one hour");
   assert.equal(h("2026-02-11T16:00:00Z", "2026-02-11T17:30:00Z"), "10:00 – 11:30 AM");
   assert.equal(h("2026-02-11T17:10:00Z", "2026-02-11T19:05:00Z"), "11:10 AM – 1:05 PM");
-  assert.equal(h("2026-02-08T23:24:00Z", "2026-02-09T03:54:00Z"), "Sun 5:24 – 9:54 PM");
+  assert.equal(h("2026-02-08T20:10:00Z", "2026-02-09T00:40:00Z"), "Sun 2:10 – 6:40 PM");
   assert.equal(h("2026-02-09T05:10:00Z", "2026-02-09T07:05:00Z"), "Sun 11:10 PM – Mon 1:05 AM");
-  assert.equal(hoursOn(T("2026-02-08T23:24:00Z"), T("2026-02-09T03:54:00Z"), o.now, TZ, { h12: false }), "Sun 17:24 – 21:54");
+  assert.equal(hoursOn(T("2026-02-08T20:10:00Z"), T("2026-02-09T00:40:00Z"), o.now, TZ, { h12: false }), "Sun 14:10 – 18:40");
 });
 
 test("three days out: the small things behind one dot are told together, stay while the finger passes, and a short rest opens them", async () => {
-  // Moment X: a TV that woke by itself three times on Sunday evening is one dot; on Monday music, a visit and the TV are one.
+  // Moment X: a TV that woke by itself three times on Sunday is one dot; on Monday music, a visit and the TV are one.
   const c = await open("X"), spots = c.el._spots, first = spots.slice(0, 3), second = spots.slice(3, 6);
   assert.equal(spots.length, 7);
   assert.ok(first.every((s) => s.dot?.length === 3) && second.every((s) => s.dot?.length === 3) && spots[6].dot === null);
@@ -61,16 +61,16 @@ test("three days out: the small things behind one dot are told together, stay wh
   // The first: the sentence for all three, and under it the one the finger is on.
   advance(61000); drag(c.el, [[first[1].x, clock.perf]]);
   assert.equal(heading(c.el), "The TV was on in the living room 3 times.");
-  assert.match(caption(c.el), /^8:54 PM · The TV was on in the living room for 30 min$/);
+  assert.match(caption(c.el), /^6:12 PM · The TV was on in the living room for 24 min$/);
   // It rests there: opened after three tenths of a second, and each is by itself, in its own words.
   advance(280); assert.equal(c.el._zoom.on, false);
   advance(30); assert.equal(c.el._zoom.on, true); advance(400);
   assert.equal(heading(c.el), "The TV was on in the living room 3 times.", "the sentence does not change while the finger rests");
   const last = c.el._spots.find((s) => s.key === first[2].key);
   drag(c.el, [[last.x, clock.perf]], true);
-  assert.match(heading(c.el), /^The TV was on in the living room for 30 min, until Sun 10:24 PM\.$/); assert.equal(slot(c.el), "");
+  assert.match(heading(c.el), /^The TV was on in the living room for 24 min, until Sun 8:00 PM\.$/); assert.equal(slot(c.el), "");
   lift(c.el); advance(400);
-  assert.match(heading(c.el), /^The TV was on in the living room for 30 min/, "what was found stays as it was found");
+  assert.match(heading(c.el), /^The TV was on in the living room for 24 min/, "what was found stays as it was found");
   assert.deepEqual(c.calls, []);
   c.done();
 });

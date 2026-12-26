@@ -194,10 +194,10 @@ function moment(key, now, ev, log) {
   if (key === "S") { const left = t0(now) - 5 * DAY + 9.6 * H; for (const [e, rows] of Object.entries(ev)) if (!e.startsWith("climate.")) ev[e] = rows.filter((r) => r[0] < left); }
   if (key === "S") { ev["climate.home"] = ev["climate.home"].filter((r) => r[0] < t0(now) - 20 * H); let c = 62; for (let h = -20; h <= 11; h++) ev["climate.home"].push([t0(now) + h * H, "heat", { hvac_action: "heating", current_temperature: Math.round((c -= 0.72)), temperature: 62 }]); }
   if (key === "X") { // three days out: a TV that wakes by itself, music, somebody at the gate while it was on, and movement in the garage
-    const left = t0(now) - 3 * DAY + 13.8 * H, t = (day, h) => t0(now) - day * DAY + h * H, tv = "media_player.living_room_tv";
+    const left = t0(now) - 3 * DAY + 14.4 * H, t = (day, h) => t0(now) - day * DAY + h * H, tv = "media_player.living_room_tv";
     for (const [e, rows] of Object.entries(ev)) if (!e.startsWith("climate.")) ev[e] = rows.filter((r) => r[0] < left);
     put("person.sam", left, "not_home"); put("person.alex", left + 60, "not_home");
-    for (const [d, a, b] of [[3, 17.4, 17.9], [3, 20.9, 21.4], [3, 21.9, 22.4], [2, 16.5, 17.9]]) put(tv, t(d, a), "playing"), put(tv, t(d, b), "off");
+    for (const [d, a, b] of [[3, 16, 16.4], [3, 18.2, 18.6], [3, 19.6, 20], [2, 16.5, 17.9]]) put(tv, t(d, a), "playing"), put(tv, t(d, b), "off");
     put("media_player.kitchen_speaker", t(2, 9.2), "playing"); put("media_player.kitchen_speaker", t(2, 9.6), "paused");
     ev["binary_sensor.garage_motion"].push([t(1, 11.3), "on"], [t(1, 11.35), "off"]);
     ev["sensor.camera_timeline"] = [[t(2, 15.9), "1", { entries: [{ t: t(2, 15.9), k: ["person"], n: "Garden", c: "Gardener raking by the fence", picture: "/demo/garden.svg", path: "/demo/?clip=4" }] }]];
