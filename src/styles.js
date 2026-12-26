@@ -79,7 +79,9 @@ button.go:active { transform: scale(.985); }
 .ev.sel { z-index: 1; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--ink); }
 .ev i { position: absolute; right: -5px; top: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--bg); font: 700 10.5px/16px -apple-system, system-ui, sans-serif; text-align: center; } .ev.bare i { right: -11px; top: -11px; }
 
-.line { position: relative; height: 72px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-radius: 6px; }
+.line { position: relative; height: 72px; touch-action: none; cursor: ew-resize; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-radius: 6px; }
+/* A finger on it moves the line and never the page, and it can be taken from the edge of the card to the edge: at now the knob stands at the line's very end. */
+.line:before { content: ""; position: absolute; inset: 0 -20px -12px; }
 .line div { position: absolute; pointer-events: none; } .marks, .hours { inset: 0; } .marks.wide { left: -8px; right: -8px; border: solid transparent; border-width: 0 8px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); } /* stretched: it fades where it goes on */
 .track { left: 0; right: 0; top: 35px; height: 2px; background: var(--rule); border-radius: 2px; }
 .seg.in { top: 32px; height: 8px; border-radius: 4px; background: var(--ink); }

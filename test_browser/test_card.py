@@ -1065,3 +1065,77 @@ def test_a_visit_the_finger_passes_on_the_day_line_stays_until_the_finger_moves_
     assert "Gardener" not in slot.inner_text() and "EARLIER" in pg.locator("simple-status-card .when").inner_text().upper()
     pg.mouse.up()
     assert calls(pg) == []
+
+
+LINE = f"{CARD}.shadowRoot.querySelector('.line')"
+
+
+def tall(pg):
+    """A page that can be scrolled, with room over the card and under it; what the line hears of a finger is kept."""
+    pg.evaluate(f"""() => {{ document.body.style.padding = '400px 0 1500px'; scrollTo(0, 300);
+      window.heard = []; for (const t of ['pointerdown', 'pointercancel', 'pointerup']) {LINE}.addEventListener(t, () => heard.push(t)); }}""")
+    pg.wait_for_timeout(200)
+    return pg.evaluate(f"() => {{ const b = {LINE}.getBoundingClientRect(); return {{ x: b.left, y: b.top + 36, w: b.width, top: scrollY }}; }}")
+
+
+@pytest.mark.parametrize("moment,screen", [("I", "folded"), ("I", "small"), ("M", "phone"), ("E", "unfolded")])
+@pytest.mark.parametrize("way", [-1, 1])
+def test_a_finger_on_the_line_never_scrolls_the_page_however_it_strays(page, moment, screen, way):
+    w, h = SCREENS[screen]
+    pg = page(moment, "chromium", width=w, height=h)  # (the one engine here whose fingers can be played for real)
+    g = tall(pg)
+    cdp = pg.context.new_cdp_session(pg)
+    touch = lambda kind, x=0, y=0: cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [] if kind == "touchEnd" else [{"x": x, "y": y}]})
+    # From the knob at now, first straight up or down and then along: as a thumb goes that swings from its root.
+    x, y = g["x"] + (g["w"] + 6 if moment == "I" else knob_of(pg)["x"]), g["y"]
+    touch("touchStart", x, y)
+    for i in range(1, 13):
+        touch("touchMove", x, y + way * i * 7)
+        pg.wait_for_timeout(16)
+    for i in range(1, 26):
+        touch("touchMove", x - i * 6, y + way * (84 + i))
+        pg.wait_for_timeout(16)
+    pg.wait_for_timeout(120)
+    assert pg.evaluate("scrollY") == g["top"] and pg.evaluate("heard") == ["pointerdown"]
+    assert abs(knob_of(pg)["x"] - (x - 150 - g["x"])) <= 13  # the line has gone along
+    touch("touchEnd")
+    pg.wait_for_timeout(100)
+    assert pg.evaluate("scrollY") == g["top"] and pg.evaluate("heard") == ["pointerdown", "pointerup"]
+    # Beside the line the page scrolls as ever.
+    up = pg.evaluate(f"() => {{ const b = {CARD}.shadowRoot.querySelector('h1').getBoundingClientRect(); return [b.left + 40, b.top + 10]; }}")
+    touch("touchStart", *up)
+    for i in range(1, 13):
+        touch("touchMove", up[0], up[1] - i * 8)
+        pg.wait_for_timeout(16)
+    touch("touchEnd")
+    pg.wait_for_timeout(200)
+    assert pg.evaluate("scrollY") > g["top"] + 40
+    assert calls(pg) == []
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("moment,screen", [("I", "folded"), ("I", "small"), ("M", "phone"), ("I", "unfolded sideways")])
+def test_the_line_is_taken_from_edge_to_edge_and_keeps_the_finger_for_itself(page, engine, moment, screen):
+    w, h = SCREENS[screen]
+    pg = page(moment, engine, width=w, height=h)
+    g = tall(pg)
+    assert pg.evaluate(f"getComputedStyle({LINE}).touchAction") == "none"
+    on = lambda x, y: pg.evaluate(f"([x, y]) => {CARD}.shadowRoot.elementFromPoint(x, y)?.className", [x, y])
+    for x in (g["x"] - 14, g["x"] + 5, g["x"] + g["w"] / 2, g["x"] + g["w"] - 5, g["x"] + g["w"] + 14):
+        for y in (g["y"] - 34, g["y"], g["y"] + 44):
+            assert on(x, y) == "line", (x, y)
+    # What stands over it is still touched for itself, and nothing hangs over the card's edge.
+    over = pg.evaluate(f"() => {{ const r = {CARD}.shadowRoot, s = r.querySelector('.slot').getBoundingClientRect(), c = r.querySelector('ha-card').getBoundingClientRect(); return {{ slot: s.height ? [s.left + s.width / 2, s.bottom - 4] : null, card: [c.left, c.right, c.bottom] }}; }}")
+    assert over["slot"] is None or on(*over["slot"]) != "line"
+    assert over["card"][0] <= g["x"] - 20 and over["card"][1] >= g["x"] + g["w"] + 20 and over["card"][2] >= g["y"] + 48
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    # Where a browser asks the page instead of the style: the finger's moves are kept from it while the line has the finger.
+    kept = lambda: pg.evaluate(f"() => !{LINE}.dispatchEvent(new Event('touchmove', {{ bubbles: true, cancelable: true }}))")
+    assert not kept()
+    pg.mouse.move(g["x"] + g["w"] + 7, g["y"])  # the outer half of the knob at now
+    pg.mouse.down()
+    pg.mouse.move(g["x"] + g["w"] / 2, g["y"] - 60, steps=6)
+    pg.wait_for_timeout(350)  # (after a jump the knob glides)
+    assert kept() and abs(knob_of(pg)["x"] - g["w"] / 2) <= 13
+    pg.mouse.up()
+    assert not kept() and calls(pg) == []

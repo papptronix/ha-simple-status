@@ -102,7 +102,7 @@ Each screen offers its own person's habits: what somebody else switches on every
 
 A small dot behind now is everyone who came by or rang today, whoever was home, and what a time out told. The newest stands just behind now. Drag
 to a dot for its picture and one line about it, "Person at the front door" under "Earlier · 2:12 PM", and touch that to
-open the recording. Under your finger the knob is a clear ring that goes wherever you go and clicks into place around each
+open the recording. A finger on the line moves only the line: the page behind it holds still. Under your finger the knob is a clear ring that goes wherever you go and clicks into place around each
 dot. A dot your finger passes is not gone at once: it stays until you move on or reach the next one, however
 fast you drag. In the Home Assistant app on a phone you feel one firm tick for each thing your finger passes (a dot, amber, what
 is set to come) and nothing else, so a tick always means that something is there. What you found stays for a minute after you let go; then it is now again.

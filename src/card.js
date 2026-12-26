@@ -377,7 +377,7 @@ class SimpleStatusCard extends HTMLElement {
       const end = (e) => { if (this._drag !== e.pointerId) return; this._drag = null; clearTimeout(this._dwell); this._shrink(); this._letGo(); this._refresh(); };
       line.addEventListener("pointerup", end); line.addEventListener("pointercancel", end);
       line.addEventListener("contextmenu", (e) => { if (this._drag !== null) e.preventDefault(); }); // (a finger that rests asks for no menu)
-      line.addEventListener("touchmove", (e) => { if (this._zoom.on && e.cancelable) e.preventDefault(); }, { passive: false }); // (nor, on a stretched line, for the page to scroll when it strays up or down)
+      line.addEventListener("touchmove", (e) => { if (this._drag !== null && e.cancelable) e.preventDefault(); }, { passive: false }); // (nor for the page to scroll: a finger that has the line has only the line, however far it strays up or down)
       line.addEventListener("keydown", (e) => {
         if (!this._world) return;
         const now = this._clock(), { start, end } = this._range(now), at = this._scrub ?? Math.round((now - start) / 300) * 300 + start;
