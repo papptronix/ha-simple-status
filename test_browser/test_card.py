@@ -300,19 +300,20 @@ def test_on_a_wide_card_a_held_visit_moves_nothing_but_its_picture(page, engine)
 
 
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
-def test_a_visit_that_is_held_stays_to_be_looked_at_and_then_the_card_is_back_at_now(page, engine):
+def test_what_was_found_on_the_line_stays_to_be_looked_at_and_back_to_now_is_one_touch(page, engine):
     pg = page("M", engine=engine)
     card = "simple-status-card "
     drag_to(pg, 16, start=15.2)  # (clear of the dot at 2:12: what a finger starts on or passes stays a moment)
     assert "EARLIER · 4:00 PM" in top(pg) and pg.locator(card + ".shot").count() == 0
-    pg.wait_for_timeout(2400)
-    assert "EARLIER" not in top(pg), "an ordinary past moment lets go after two and a half seconds, as before"
+    pg.wait_for_timeout(9000)
+    assert "EARLIER · 4:00 PM" in top(pg), "it stays (for a minute: test/line.test.mjs)"
     drag_to(pg, 18.6)
     assert shown(pg) == "Neighbour with a watering can"
-    pg.wait_for_timeout(3000)
-    assert "EARLIER · 6:34 PM" in top(pg), "longer: there is a picture to look at"
-    pg.wait_for_timeout(5200)
-    assert "EARLIER" not in top(pg) and pg.locator(card + ".shot").count() == 0 and said(pg) == "All is well.", "and then it is now again"
+    pg.wait_for_timeout(9000)
+    assert "EARLIER · 6:34 PM" in top(pg) and shown(pg) == "Neighbour with a watering can"
+    pg.get_by_text("Back to now").click()
+    pg.wait_for_timeout(200)
+    assert "EARLIER" not in top(pg) and pg.locator(card + ".shot").count() == 0 and said(pg) == "All is well.", "one touch, and it is now"
     assert calls(pg) == []
 
 
@@ -897,8 +898,28 @@ def test_a_thing_the_finger_passes_on_a_trip_stays_until_the_finger_moves_on(pag
     assert shown(pg).startswith("12:41")
     pg.mouse.up()
     ticks = pg.evaluate("window.ticks")  # what the Home Assistant app turns into ticks under the finger
-    assert ticks.count("medium") == 2 and "selection" in ticks and set(ticks) <= {"medium", "selection", "light"}, ticks  # firm for each thing caught, faint for the line passing
+    assert ticks == ["medium", "medium"], ticks  # one for each thing the finger came to, and nothing for the line passing
     assert calls(pg) == []
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("screen", ["phone", "folded"])
+@pytest.mark.parametrize("moment", ["E", "K"])
+def test_the_sentence_keeps_its_size_and_its_place_along_the_line(page, engine, screen, moment):
+    w, h = SCREENS[screen]
+    pg = page(moment, engine, width=w, height=h)
+    if moment == "E":
+        pg.locator("simple-status-card [data-act=seen]").click()  # what happened is put away: "All quiet."
+        pg.wait_for_timeout(200)
+    look = lambda: pg.evaluate("() => { const e = document.querySelector('simple-status-card').shadowRoot.querySelector('h1'); return [e.innerText, getComputedStyle(e).fontSize, Math.round(e.getBoundingClientRect().top)]; }")
+    now, g = look(), on_the_line(pg)
+    assert now[0] in ("All quiet.", "All is well.")
+    for x in [0.2 * g["w"], 0.5 * g["w"], *([g["at"][0]] if g["at"] else [])]:
+        pg.mouse.move(g["x"] + x, g["y"])
+        pg.mouse.down()
+        pg.wait_for_timeout(120)
+        assert look() == now, x
+        pg.mouse.up()
 
 
 CARD = "document.querySelector('simple-status-card')"

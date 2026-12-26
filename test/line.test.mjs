@@ -61,34 +61,56 @@ test("at home the line keeps who came by: quiet dots, the finger drawn to one, i
   c.done();
 });
 
-test("a mark that is held stays for 8 seconds after letting go, an ordinary past moment for 2.5, and then the card is back at now", async () => {
+test("what was found on the line stays for a minute after the finger has left it, and then the card is back at now", async () => {
   const c = await open("M");
   await hold(c.el, 20.1);
   assert.deepEqual(shot(c.el)?.slice(1), ["", "Person at the side gate"], "no caption was written: who, and at which camera");
-  advance(7000);
+  advance(58000);
   assert.match(when(c.el), /^Earlier · 8:06 PM/, "time to look at it");
-  advance(1200);
+  advance(2500);
   assert.doesNotMatch(when(c.el), /^Earlier/);
   assert.equal(slot(c.el), "", "back at now, with nothing in the place for buttons");
   await hold(c.el, 16);
   assert.match(when(c.el), /^Earlier · 4:00 PM/);
   assert.equal(shot(c.el), null);
-  advance(2600);
-  assert.doesNotMatch(when(c.el), /^Earlier/, "a calm hour with no mark lets go as before");
+  advance(58000);
+  assert.match(when(c.el), /^Earlier · 4:00 PM/, "a calm hour with no mark as well");
+  // A new touch begins the minute anew.
+  await hold(c.el, 15); advance(58000);
+  assert.match(when(c.el), /^Earlier · 3:00 PM/);
+  advance(2500);
+  assert.doesNotMatch(when(c.el), /^Earlier/);
+  // A phone in a pocket, whose timers stand still: taken out again, it shows now.
+  await hold(c.el, 14.25); advance(5000);
+  clock.now += 40; c.el._vis(); frame(); assert.match(when(c.el), /^Earlier · 2:12 PM/, "not a minute yet");
+  clock.now += 40; c.el._vis(); frame(); assert.doesNotMatch(when(c.el), /^Earlier/);
   // "Back to now" needs no waiting.
   await hold(c.el, 12.7);
   assert.equal(shot(c.el)?.[2], "Courier ringing the bell");
   tap(c.el, "now"); advance(1);
   assert.doesNotMatch(when(c.el), /^Earlier/);
   c.done();
-  // A past moment with a loose end is held as long: at 10:20 PM the back door had been unlocked for 50 minutes.
+  // A past moment with a loose end: at 10:20 PM the back door had been unlocked for 50 minutes.
   const b = await open("B");
-  scrub(b.el, x(22.33)); advance(3000);
+  scrub(b.el, x(22.33)); advance(58000);
   assert.match(when(b.el), /^Earlier · 10:20 PM/);
   assert.match(heading(b.el), /back door/);
-  advance(5200);
+  advance(2500);
   assert.doesNotMatch(when(b.el), /^Earlier/);
   b.done();
+});
+
+test("on a time out, a thing that was touched stays for a minute, also over a loose end, whose button is one touch away", async () => {
+  const c = await open("H");
+  advance(5000);
+  assert.ok(c.el._events.length && c.el._said.tone !== "calm", "a loose end, and something that happened");
+  scrub(c.el, c.el._spots[0].x); advance(58000);
+  assert.notEqual(c.el._pick, null); assert.match(slot(c.el), /data-act="now"[^>]*>Back to now</);
+  tap(c.el, "now"); advance(1);
+  assert.equal(c.el._pick, null); assert.match(slot(c.el), /data-act="do"/);
+  scrub(c.el, c.el._spots[0].x); advance(60500);
+  assert.equal(c.el._pick, null);
+  c.done();
 });
 
 test("with the keys: a step along the line stops at a mark on its way", async () => {

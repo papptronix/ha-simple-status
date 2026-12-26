@@ -104,8 +104,8 @@ A small dot behind now is everyone who came by or rang today, whoever was home, 
 to a dot for its picture and one line about it, "Person at the front door" under "Earlier · 2:12 PM", and touch that to
 open the recording. Under your finger the knob is a clear ring that goes wherever you go and clicks into place around each
 dot. A dot your finger passes is not gone at once: it stays until you move on or reach the next one, however
-fast you drag. In the Home Assistant app on a phone the line is felt as well: a faint tick for each hour your finger passes, a
-light one at now, at amber and at what is set to come, and a firm one for each dot caught. A few seconds after you let go it is now again.
+fast you drag. In the Home Assistant app on a phone you feel one firm tick for each thing your finger passes (a dot, amber, what
+is set to come) and nothing else, so a tick always means that something is there. What you found stays for a minute after you let go; then it is now again.
 
 **Where things stand close together, hold still for half a second and the line stretches**, as a film does when you trim it
 on a phone: about four hours of the day fill it, what you hold stays under your finger, the hours underneath are finer, and a
@@ -123,7 +123,7 @@ someone is home** for the outside cameras in its options.
 Five minutes after the last one leaves, the card tells the trip: how long you have been out, what happened, and whether the
 home is secure and safe. The line runs from when you left until now, with a small picture for everyone who came by or
 rang, a package, and any door that opened. Drag it back between them for how the house stood then, "All quiet." over "Secure · Safe ·
-3 rooms lit"; where it is amber, for what was left too long. Here too what the finger passes stays until it moves on, and the line is felt (a long time out ticks in longer steps than an hour). Hold still where pictures lie on each other and it stretches here too, so each has a place of its own. A door into the house that opens and movement inside in the ten minutes after it are one
+3 rooms lit"; where it is amber, for what was left too long. Here too what the finger passes stays until it moves on, is felt as a tick, and stays for a minute after you let go. Hold still where pictures lie on each other and it stretches here too, so each has a place of its own. A door into the house that opens and movement inside in the ten minutes after it are one
 thing with a length, "Someone came in for 2 h.", with the picture of whoever was seen at the door just before; while it
 lasts, "Someone is inside, since 10:02." A door and then movement is all it knows of them, and a home without motion
 sensors is told that a door opened. A dot stands for movement inside (not a robot at work, nor in a room that moved
