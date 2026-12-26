@@ -1,4 +1,4 @@
-// Simple Status 0.9.0 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.9.1 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -1932,6 +1932,13 @@ function moment(ts, xs, x) {
   while (i < n - 1 && xs[i + 1] <= x) i++;
   return ts[i] + (x - xs[i]) / Math.max(1e-9, xs[i + 1] - xs[i]) * (ts[i + 1] - ts[i]);
 }
+function slide(x, notches) {
+  const n = notches.reduce((a, b) => a && Math.abs(a.x - x) <= Math.abs(b.x - x) ? a : b, null);
+  if (!n) return x;
+  const d = x - n.x, far = Math.abs(d), beside = notches.reduce((a, m) => (m.x - n.x) * d > 0 ? Math.min(a, Math.abs(m.x - n.x)) : a, Infinity);
+  const reach = Math.min(n.reach, beside / 2), hold = Math.min(n.hold, reach * 0.45);
+  return far <= hold ? n.x : far < reach ? n.x + Math.sign(d) * (far - hold) * reach / (reach - hold) : x;
+}
 
 // src/visits.js
 var NEAR2 = 180;
@@ -2766,7 +2773,10 @@ button.go:active { transform: scale(.985); }
 .knob.away { box-shadow: 0 0 0 2px var(--soft), 0 4px 14px rgba(0,0,0,.25); } .knob.away:after { background: var(--soft); }
 .hours { font-weight: 500; font-size: 10.5px; line-height: 1; letter-spacing: .06em; color: var(--faint); text-transform: uppercase; }
 .hours span { position: absolute; top: 58px; transform: translateX(-50%); white-space: nowrap; } .hours span.first, .hours span.last { transform: none; }
-.knob.gone { display: none; } .when em .shut { letter-spacing: 0; }
+.knob.gone { display: none; } .knob { z-index: 2; transition: top .15s, width .15s, height .15s, margin-left .15s, background-color .15s, box-shadow .15s; } .knob:after { transition: opacity .15s; }
+/* Under a finger, and on a thing that was touched: a ring to look through, as large as what it stands on. */
+.knob.lens { top: 16.5px; width: 39px; height: 39px; margin-left: -19.5px; background: transparent; } .knob.lens:after { opacity: 0; }
+.knob.lens.small { top: 23.5px; width: 25px; height: 25px; margin-left: -12.5px; } .ev.sel.held:not(.hole) { box-shadow: 0 0 0 2.5px var(--bg); } .when em .shut { letter-spacing: 0; }
 
 .list { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
 .list li { display: grid; grid-template-columns: 20px 84px 1fr; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14.5px; line-height: 1.35; color: var(--soft); }
@@ -2805,7 +2815,7 @@ button.go:active { transform: scale(.985); }
   h1 { font-size: clamp(36px, 6cqi, 60px); } h1.mid { font-size: clamp(38px, 5.6cqi, 66px) !important; } h1.big { font-size: clamp(64px, 12cqi, 116px); } h1.long { font-size: clamp(30px, 5cqi, 48px); }
   p.body { font-size: clamp(20px, 3.4cqi, 28px); }
 }
-@media (prefers-reduced-motion: reduce) { .lamp.alarm { animation: none; } ha-card, .go { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .lamp.alarm { animation: none; } ha-card, .go, .knob, .knob:after { transition: none; } }
 `;
 
 // src/touch.js
@@ -2934,7 +2944,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.9.0" : "dev";
+var VERSION = true ? "0.9.1" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -2963,7 +2973,10 @@ var SHARE = 1 / 6;
 var MIN = 1200;
 var MAX = 24 * 3600;
 var ENDS = 8;
+var CLOSE = 16;
+var THUMB = 24;
 var APART = PIC + 4;
+var BESIDE2 = 24;
 var WIDE = 14;
 var FILL = 0.85;
 var TIGHT = 0.6;
@@ -3000,6 +3013,7 @@ var SimpleStatusCard = class extends HTMLElement {
     this._zoom = toScale();
     this._map = null;
     this._rest = null;
+    this._knobWas = null;
     this._marks = [];
     this._dots = [];
     this._held = null;
@@ -3525,6 +3539,7 @@ var SimpleStatusCard = class extends HTMLElement {
         clearTimeout(this._dwell);
         this._shrink();
         this._letGo(BRIEF, true);
+        this._refresh();
       };
       line.addEventListener("pointerup", end);
       line.addEventListener("pointercancel", end);
@@ -3613,11 +3628,11 @@ var SimpleStatusCard = class extends HTMLElement {
     if (z.k > 0 && z.k < 1) this._grid = null;
     const M = this._mapOf(start, end, r.width), X = (T2) => place(M.ts, M.xs, T2), there = moment(M.ts, M.xs, Math.min(r.width, Math.max(0, px))), shown = z.on ? z.b - z.a : end - start;
     if (this._trip) {
-      const edge = end - there < Math.max(60, shown * 0.03) || (!z.on || z.last) && r.width - px < r.width * 0.03;
+      const last2 = (!z.on || z.last) && r.width - px < r.width * 0.03, edge = last2 || end - there < Math.max(60, shown * 0.03);
       const late2 = this._late(now), on = late2.find(([a, b]) => there >= a && there <= b), when2 = (k) => this._events.find((e) => e.key === k)?.t;
       const spots = (this._spots || []).filter((s) => !(on && !(when2(s.key) >= on[0] && when2(s.key) <= on[1])));
-      const at3 = spots.filter((s) => Math.abs(s.x - px) <= PIC * 0.75).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
-      const hit = at3 ? null : on || late2.filter(([a, b]) => px >= X(a) - NEAR3 && px <= X(b) + NEAR3).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px) - Math.abs(X((q[2] + q[3]) / 2) - px))[0];
+      const at3 = this._trip.out && last2 ? void 0 : spots.filter((s) => Math.abs(s.x - px) <= PIC * 0.75).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+      const hit = at3 || this._trip.out && last2 && !on ? null : on || late2.filter(([a, b]) => px >= X(a) - NEAR3 && px <= X(b) + NEAR3).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px) - Math.abs(X((q[2] + q[3]) / 2) - px))[0];
       const all2 = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, key: s.key })), ...late2.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), late: l }))];
       const under2 = at3 ? all2.find((s) => s.key === at3.key) : hit ? all2.find((s) => s.late === hit) : null;
       const home = !under2 && this._trip.out && edge, stop = this._catch(px, t, under2, all2, home);
@@ -3653,21 +3668,41 @@ var SimpleStatusCard = class extends HTMLElement {
   }
   /**
    * A finger that rests on the line stretches it, as a film is stretched where its ends are set: SHARE of the line comes
-   * to fill it, around the finger, and what the finger rests on (the thing it holds, or that moment) stays where it is.
+   * to fill it, around the finger, and what the finger rests on (the thing it is on, or that moment) stays where it is.
    * There a small move is a small step. It shrinks back when the finger reaches an end of the stretch, or is lifted.
+   * Only where there is something to tell apart: where nothing happened, or one thing by itself, the line stays whole.
    */
   _expand() {
     const z = this._zoom, r = this.shadowRoot.querySelector(".line")?.getBoundingClientRect();
     if (this._drag === null || z.on || z.k > 0 || !this._world || !r?.width) return;
-    const now = this._clock(), { start, end } = this._range(now), span2 = end - start, W = Math.min(MAX, Math.max(MIN, span2 * SHARE));
-    if (W > span2 * 0.7) return;
-    const thing = this._trip ? this._events.find((e) => e.key === this._pick) : this._marks.find((m) => m.key === this._held), home = this._trip?.out && !thing && this._scrub === null;
-    const x = home ? r.width : Math.min(r.width, Math.max(0, this._x - r.left)), t = home ? end : Math.min(end, Math.max(start, thing ? this._trip ? thing.t : thing.on : this._scrub ?? moment([start, end], [0, r.width], x)));
-    const a = Math.min(end - W, Math.max(start, t - x / r.width * W)), at2 = performance.now();
+    const now = this._clock(), { start, end } = this._range(now), span2 = end - start, some = Math.min(MAX, Math.max(MIN, span2 * SHARE));
+    if (some > span2 * 0.7) return;
+    const px = Math.min(r.width, Math.max(0, this._x - r.left)), shown = this._trip ? this._events.find((e) => e.key === this._pick) : this._marks.find((m) => m.key === this._held);
+    const thing = shown && (this._trip ? this._spots : this._dots).some((s) => s.key === shown.key && Math.abs(s.x - px) <= (this._trip ? PIC : DOT) * 0.75) ? shown : null, home = this._trip?.out && !shown && this._scrub === null;
+    const x = home ? r.width : px, t = home ? end : Math.min(end, Math.max(start, thing ? this._trip ? thing.t : thing.on : (shown ? null : this._scrub) ?? moment([start, end], [0, r.width], x)));
+    const crowd = this._crowd(t, some * 1.1, r.width / span2, now);
+    if (!crowd) return;
+    const W = Math.max(some, (crowd[1] - crowd[0]) / 0.86), a = Math.min(end - W, Math.max(start, crowd[1] + W * 0.07 - W, Math.min(crowd[0] - W * 0.07, t - x / r.width * W))), at2 = performance.now();
     this._zoom = { on: true, at: at2 - (calm() ? GROW : 0), k: 0, a, b: a + W, last: a + W > end - 1, x, pin: { ...thing ? { key: thing.key } : { t }, x, w: r.width }, sync: false };
     this._grid = null;
     this._feel("light", at2);
     this._refresh();
+  }
+  /**
+   * Whether there is something to tell apart at the finger (t): two things that stand too near each other on the whole
+   * line, or three in no more than W seconds of it. -> [from, to] of as many of those as W seconds hold, with the
+   * finger; null where there is nothing. px: of a second.
+   */
+  _crowd(t, W, px, now) {
+    const near = this._trip ? APART : CLOSE, set = this._trip ? this._events.map((e) => e.t) : [...this._marks.map((m) => m.on), ...(this._next?.soon || []).map((s) => s.t)];
+    const l = [...set, ...this._late(now).filter(([p, q]) => (q - p) * px < near).map(([p, q]) => (p + q) / 2)].sort((p, q) => p - q), off = ([p, q]) => Math.max(0, p - t, t - q);
+    const many = l.flatMap((p, i) => [...l[i + 1] !== void 0 && (l[i + 1] - p) * px < near ? [[p, l[i + 1]]] : [], ...l[i + 2] !== void 0 ? [[p, l[i + 2]]] : []]);
+    let hull = null;
+    for (const [p, q] of many.filter((m) => off(m) * px <= THUMB).sort((m, n) => off(m) - off(n) || m[1] - m[0] - (n[1] - n[0]))) {
+      const c = [Math.min(p, hull ? hull[0] : t), Math.max(q, hull ? hull[1] : t)];
+      if (c[1] - c[0] <= W) hull = c;
+    }
+    return hull;
   }
   /** And back to the whole line. left: the finger moved off the stretch (it is still down: once the line stands again, what is under it then is shown). */
   _shrink(left = false) {
@@ -4136,13 +4171,13 @@ var SimpleStatusCard = class extends HTMLElement {
     const amber = this._amber(now, open.length > 0, now), soon = nx.soon.filter((s) => s.t > now + 240 && s.t <= end);
     const groups = gather(past2.map((e) => share(e.on) * width), share(now) * width - CLEAR, DOT), home = [];
     for (const g2 of groups) for (const i of g2.of) home[i] = g2.x;
-    const zoom = this._stretch(past2.map((e, i) => ({ key: e.key, t: e.on, x: home[i] })), amber, { start, end, width, apart: 24, lead: DOT / 2, tail: DOT / 2, now, clear: CLEAR + DOT / 2 }), at2 = zoom ? zoom.at : (t) => share(t) * width;
-    const pc = (x) => `${(Math.min(width + 60, Math.max(-60, x)) / width * 100).toFixed(2)}%`, X = (t) => pc(at2(t)), on = (x) => x > -DOT && x < width + DOT;
+    const zoom = this._stretch(past2.map((e, i) => ({ key: e.key, t: e.on, x: home[i] })), amber, { start, end, width, apart: BESIDE2, lead: DOT / 2, tail: DOT / 2, now, clear: CLEAR + DOT / 2 }), at2 = zoom ? zoom.at : (t) => share(t) * width;
+    const pc = (x2) => `${(Math.min(width + 60, Math.max(-60, x2)) / width * 100).toFixed(2)}%`, X = (t) => pc(at2(t)), on = (x2) => x2 > -DOT && x2 < width + DOT;
     const seg = (from, to, cls) => {
       if (!(to > from)) return "";
       if (!zoom) return `<div class="seg ${cls}" style="left:${X(from)};width:${((share(to) - share(from)) * 100).toFixed(2)}%"></div>`;
-      const x = at2(from), y = at2(to);
-      return y > -20 && x < width + 20 ? `<div class="seg ${cls}" style="left:${pc(x)};width:calc(${pc(y)} - ${pc(x)})"></div>` : "";
+      const x2 = at2(from), y = at2(to);
+      return y > -20 && x2 < width + 20 ? `<div class="seg ${cls}" style="left:${pc(x2)};width:calc(${pc(y)} - ${pc(x2)})"></div>` : "";
     };
     let m = `<div class="track"></div>`;
     for (const s of homeBand(w, start, now)) m += seg(s.from, s.to, s.out ? "out" : "in");
@@ -4165,7 +4200,7 @@ var SimpleStatusCard = class extends HTMLElement {
       const size = (t) => t.length * 6.7, first = nx.first;
       const from = begun2 !== null && open.some((l) => l.since === begun2 && !l.atLeast) ? `since ${clock(begun2, tz, { ...o, ampm: false })}` : "";
       if (from) m += `<div class="name late" style="left:0">${esc(from)}</div>`;
-      const list2 = [...(first ? soon.filter((s) => s.say === first.say) : []).slice(0, 1), ...soon.filter((s) => s.say !== first?.say && s.t > (soon.find((x) => x.say === first?.say)?.t ?? 0))].map((s) => ({ s, at: s.kind === "set" ? clockWord(s.t, tz, { ...o, ampm: false }) : `around ${clock(about(s.t), tz, { ...o, ampm: false })}`, say: s.say.replace(/^the /, "") }));
+      const list2 = [...(first ? soon.filter((s) => s.say === first.say) : []).slice(0, 1), ...soon.filter((s) => s.say !== first?.say && s.t > (soon.find((x2) => x2.say === first?.say)?.t ?? 0))].map((s) => ({ s, at: s.kind === "set" ? clockWord(s.t, tz, { ...o, ampm: false }) : `around ${clock(about(s.t), tz, { ...o, ampm: false })}`, say: s.say.replace(/^the /, "") }));
       if (!list2.length && first) list2.push({ s: { t: end }, at: first.at, say: first.say.replace(/^the /, "") });
       const spots = fit(list2.map((l, i) => ({ x: share(l.s.t) * width, width: size(`${i ? "" : "Next "}${l.say} ${l.at}`) })), from ? size(from) + 14 : 0, width);
       for (const { i, left } of spots) {
@@ -4174,8 +4209,16 @@ var SimpleStatusCard = class extends HTMLElement {
       }
     }
     this._set(root.querySelector(".marks"), m);
-    root.querySelector(".knob").className = `knob${live && !this._stale ? open.length ? " late" : "" : " away"}`;
-    this._ends(zoom, width, at2(T));
+    const f = this._finger(width), rx = this._zoom.on ? 11 : DOT * 0.75, five = 300 * width / (zoom ? this._zoom.b - this._zoom.a : 86400);
+    const free = f === null ? null : this._clearOf(now, f, start, end, width), box = said.package?.since;
+    const dot = live ? null : this._dots.find((d) => d.key === this._held), x = f === null ? dot ? dot.x : at2(T) : slide(f, [
+      // (a dot stands clear of now: the ring goes where it is drawn)
+      ...this._dots.filter((d) => free(d.t)).map((d) => ({ x: d.x, reach: rx, hold: rx })),
+      ...[...soon.map((s) => s.t), ...box >= start ? [box] : []].map((t) => ({ x: at2(t), reach: NEAR3, hold: 4 })),
+      { x: at2(now), reach: Math.max(5, five * 2), hold: five }
+    ]);
+    this._knob(x, width, f !== null || dot ? "lens small" : live && !this._stale ? open.length ? "late" : "" : "away", f !== null ? "finger" : live ? "now" : "past", zoom);
+    this._ends(zoom);
     const hours = o.h12 ? ["6 am", "noon", "6 pm", "midnight"] : ["06:00", "12:00", "18:00", "00:00"];
     this._set(root.querySelector(".hours"), zoom && zoom.k > 0.5 ? this._under(this._fine(zoom, width, tz, o, () => o.h12 ? "midnight" : "00:00"), width, 2 * zoom.k - 1) : hours.map((t, i) => `<span class="${i ? "" : "first"}" style="left:${i * 25}%${zoom ? `;opacity:${(1 - 2 * zoom.k).toFixed(2)}` : ""}">${t}</span>`).join(""));
     const held = live ? null : past2.find((e) => e.key === this._held);
@@ -4267,49 +4310,74 @@ var SimpleStatusCard = class extends HTMLElement {
   _under(list2, width, seen2) {
     return list2.map(({ x, text: text2 }) => `<span class="${x >= width ? "last" : ""}" style="${x >= width ? "right:0" : `left:${(x / width * 100).toFixed(2)}%`};opacity:${seen2.toFixed(2)}">${esc(text2)}</span>`).join("");
   }
-  /** What the stretch does to the line's parts: its ends fade where it goes on, and the knob is not drawn where now or the moment shown is not on it. */
-  _ends(zoom, width, x) {
-    const root = this.shadowRoot, marks2 = root.querySelector(".marks"), knob = root.querySelector(".knob"), fade = (on) => `${zoom && on ? (26 * zoom.k).toFixed(1) : 0}px`;
+  /** Where the finger is on the line, px (null: none is). */
+  _finger(width) {
+    return this._drag === null ? null : Math.min(width, Math.max(0, this._x - this.shadowRoot.querySelector(".line").getBoundingClientRect().left));
+  }
+  /** Which moments a finger at x may be drawn to: all, but from a stretch of amber only those in it (as _scrubTo reads it). */
+  _clearOf(now, x, start, end, width) {
+    const M = this._mapOf(start, end, width), there = moment(M.ts, M.xs, x), on = this._late(now).find(([a, b]) => there >= a && there <= b);
+    return (t) => !on || t >= on[0] && t <= on[1];
+  }
+  /**
+   * The knob stands at what is shown: at now, at a past moment, at the thing that was touched. Under a finger it goes
+   * where the finger goes, all along the line, and clicks into place at each thing on its way (see slide); it is a ring
+   * then, so what it stands on can be seen. who: what puts it there. When that changes (a finger comes down, or lets
+   * go) it moves over, and does not jump. It is not drawn where the stretch does not reach.
+   */
+  _knob(x, width, how, who, zoom) {
+    const knob = this.shadowRoot.querySelector(".knob"), was = this._knobWas, off = how === "gone" || zoom && (x < -1 || x > width + 1);
+    knob.className = `knob${how ? ` ${how}` : ""}`;
+    knob.style.left = `${(x / width * 100).toFixed(2)}%`;
+    knob.style.opacity = off ? "0" : "";
+    if (was && !off && was.who !== who && was.width === width && Math.abs(was.x - x) > 2 && knob.animate && !calm()) knob.animate([{ translate: `${(was.x - x).toFixed(1)}px` }, { translate: "0px" }], { duration: 200, easing: "cubic-bezier(.2,.7,.3,1)" });
+    this._knobWas = off ? null : { x, who, width };
+  }
+  /** What the stretch does to the line: its ends fade where it goes on. */
+  _ends(zoom) {
+    const marks2 = this.shadowRoot.querySelector(".marks"), fade = (on) => `${zoom && on ? (26 * zoom.k).toFixed(1) : 0}px`;
     marks2.className = zoom ? "marks wide" : "marks";
     marks2.style.setProperty("--from", fade(zoom?.off[0]));
     marks2.style.setProperty("--to", fade(zoom?.off[1]));
-    knob.style.left = `${(x / width * 100).toFixed(2)}%`;
-    knob.style.opacity = zoom && (x < -1 || x > width + 1) ? "0" : "";
   }
   /** The trip: from when the last one left until now, and what happened on the way, as pictures in their place. */
   _tripLine(said, now, T, live, o) {
     const root = this.shadowRoot, w = this._world, line = root.querySelector(".line"), tr = this._trip, l = this._events, { start, end } = this._range(now);
-    const width = line.getBoundingClientRect().width || 338, share = (t) => Math.min(1, Math.max(0, (t - start) / Math.max(1, end - start))), pc = (x) => `${(Math.min(width + 60, Math.max(-60, x)) / width * 100).toFixed(2)}%`;
-    const open = live ? [...said.loose, ...said.alarm].filter((x) => x.since !== null) : [], amber = this._amber(now, open.length > 0, end);
+    const width = line.getBoundingClientRect().width || 338, share = (t) => Math.min(1, Math.max(0, (t - start) / Math.max(1, end - start))), pc = (x2) => `${(Math.min(width + 60, Math.max(-60, x2)) / width * 100).toFixed(2)}%`;
+    const open = live ? [...said.loose, ...said.alarm].filter((x2) => x2.since !== null) : [], amber = this._amber(now, open.length > 0, end);
     const room2 = width - (tr.out ? 24 : 0), chosen = l.length ? this._chosen() : -1, ring = chosen >= 0 && l.length > 1 && live && (this._pick !== null || said.tone === "calm"), groups = gather(l.map((e2) => share(e2.t) * width), room2, PIC);
     const home = [];
     for (const g2 of groups) for (const i of g2.of) home[i] = g2.x;
     const zoom = this._stretch(l.map((e2, i) => ({ key: e2.key, t: e2.t, x: home[i] })), amber, { start, end, width, apart: APART, lead: PIC / 2, tail: PIC / 2 + (tr.out ? 24 : 0) }), at2 = zoom ? zoom.at : (t) => share(t) * width;
-    const seg = (x, y, cls) => y > -20 && x < width + 20 ? `<div class="seg ${cls}" style="left:${pc(x)};width:calc(${pc(y)} - ${pc(x)})"></div>` : "";
+    const seg = (x2, y, cls) => y > -20 && x2 < width + 20 ? `<div class="seg ${cls}" style="left:${pc(x2)};width:calc(${pc(y)} - ${pc(x2)})"></div>` : "";
     let m = `<div class="track"></div><div class="seg out" style="left:0;width:100%"></div>`;
     amber.forEach(([a, b], j) => {
       m += zoom ? seg(...zoom.am[j], "late") : `<div class="seg late" style="left:${pc(at2(a))};width:${((share(b) - share(a)) * 100).toFixed(2)}%"></div>`;
     });
     for (const e2 of l) if (e2.kind === "offline") m += seg(at2(e2.t), at2(e2.end), "gap");
-    this._spots = [];
-    const ev = (x, pic, sel, more) => `<div class="ev${pic ? "" : " bare"}${more}${sel ? " sel" : ""}" style="left:${x.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}`;
+    const seen2 = (i) => zoom.ev[i] > -PIC / 2 && zoom.ev[i] < width + PIC / 2;
+    this._spots = zoom ? l.map((e2, i) => ({ key: e2.key, t: e2.t, x: zoom.ev[i] })).filter((_, i) => seen2(i)) : groups.flatMap((g2) => g2.of.map((i, k) => ({ key: l[i].key, t: l[i].t, x: g2.x + (g2.of.length > 1 ? (k / (g2.of.length - 1) - 0.5) * PIC : 0) })));
+    const f = this._finger(width), free = f === null ? null : this._clearOf(now, f, start, end, width), held = this._pick !== null && chosen >= 0, spot = chosen < 0 ? 0 : zoom ? zoom.ev[chosen] : home[chosen];
+    const x = f !== null ? slide(f, [
+      ...this._spots.filter((s) => free(s.t)).map((s) => ({ x: s.x, reach: PIC * 0.75, hold: 9 })),
+      ...amber.map(([a, b]) => [at2(a), at2(b)]).filter(([a, b]) => b - a < PIC / 2 && b > 0 && a < width).map(([a, b]) => ({ x: (a + b) / 2, reach: (b - a) / 2 + NEAR3, hold: (b - a) / 2 })),
+      ...tr.out && (!zoom || this._zoom.last) ? [{ x: width, reach: PIC * 0.75, hold: width * 0.03 }] : []
+    ]) : held ? spot : at2(T);
+    const lens = f !== null || held, beside = lens && Math.abs(x - spot) < PIC * 0.75;
+    const ev = (px, pic, sel, more) => `<div class="ev${pic ? "" : " bare"}${more}${sel ? beside ? " sel held" : " sel" : ""}" style="left:${px.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}`;
     if (zoom) {
-      const put = (i) => !!l[i].cleared && i !== chosen, on = (i) => zoom.ev[i] > -PIC / 2 && zoom.ev[i] < width + PIC / 2;
-      l.forEach((e2, i) => {
-        if (on(i)) this._spots.push({ key: e2.key, x: zoom.ev[i] });
-      });
-      for (const i of l.map((_, j) => j).filter(on).sort((a, b) => put(b) - put(a) || a - b)) {
+      const put = (i) => !!l[i].cleared && i !== chosen;
+      for (const i of l.map((_, j) => j).filter(seen2).sort((a, b) => put(b) - put(a) || a - b)) {
         const e2 = l[i], old = put(i), pic = old ? null : this._picOf(e2);
         m += `${ev(zoom.ev[i], pic, ring && i === chosen, old ? " old" : !pic && e2.kind === "danger" ? " bad" : !pic && e2.kind === "offline" ? " hole" : "")}</div>`;
       }
     } else for (const g2 of groups) {
       const news = g2.of.filter((i) => !l[i].cleared), old = !news.length && !g2.of.includes(chosen), top = g2.of.includes(chosen) ? chosen : (news.length ? news : g2.of)[(news.length ? news : g2.of).length - 1], e2 = l[top], pic = old ? null : this._picOf(e2), n = g2.of.length, count = old ? 0 : news.length || n;
-      g2.of.forEach((i, k) => this._spots.push({ key: l[i].key, x: g2.x + (n > 1 ? (k / (n - 1) - 0.5) * PIC : 0) }));
       m += `${ev(g2.x, pic, ring && top === chosen, old ? " old" : !pic && g2.of.some((i) => l[i].kind === "danger") ? " bad" : !pic && g2.of.every((i) => l[i].kind === "offline") ? " hole" : "")}${count > 1 ? `<i>${count}</i>` : ""}</div>`;
     }
     this._set(root.querySelector(".marks"), m);
-    root.querySelector(".knob").className = `knob${live ? tr.out ? this._stale ? " away" : open.length ? " late" : "" : " gone" : " away"}`;
-    this._ends(zoom, width, at2(T));
+    this._knob(x, width, lens ? "lens" : live ? tr.out ? this._stale ? "away" : open.length ? "late" : "" : "gone" : "away", f !== null ? "finger" : held ? `at ${this._pick}` : live ? "now" : "past", zoom);
+    this._ends(zoom);
     const far = this._stale && tr.out ? { ...tr, out: false } : tr;
     this._set(root.querySelector(".hours"), zoom && zoom.k > 0.5 ? this._under([...this._fine(zoom, width - (this._zoom.last && far.out ? 34 : 0), w.tz, o, (d) => d.weekday.slice(0, 3)), ...this._zoom.last && far.out ? [{ x: width, text: "now" }] : []], width, 2 * zoom.k - 1) : ends(far, w.tz, o).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${(t.at * 100).toFixed(1)}%`}${zoom ? `;opacity:${(1 - 2 * zoom.k).toFixed(2)}` : ""}">${esc(t.text)}</span>`).join(""));
     const e = l[chosen];

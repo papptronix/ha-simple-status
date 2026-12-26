@@ -462,3 +462,15 @@ export function moment(ts, xs, x) {
   while (i < n - 1 && xs[i + 1] <= x) i++;
   return ts[i] + ((x - xs[i]) / Math.max(1e-9, xs[i + 1] - xs[i])) * (ts[i + 1] - ts[i]);
 }
+/**
+ * Where a knob stands for a finger at x: under it, wherever it goes, and clicking into place at each thing on the way,
+ * as a dial does at its notches. notches: [{ x, reach, hold }]: within `hold` px it stands on the thing itself, and
+ * from there to `reach` it catches up with the finger, so it never jumps. Between two near things each reaches half way.
+ */
+export function slide(x, notches) {
+  const n = notches.reduce((a, b) => (a && Math.abs(a.x - x) <= Math.abs(b.x - x) ? a : b), null);
+  if (!n) return x;
+  const d = x - n.x, far = Math.abs(d), beside = notches.reduce((a, m) => ((m.x - n.x) * d > 0 ? Math.min(a, Math.abs(m.x - n.x)) : a), Infinity);
+  const reach = Math.min(n.reach, beside / 2), hold = Math.min(n.hold, reach * 0.45);
+  return far <= hold ? n.x : far < reach ? n.x + (Math.sign(d) * (far - hold) * reach) / (reach - hold) : x;
+}

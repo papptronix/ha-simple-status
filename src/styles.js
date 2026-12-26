@@ -93,7 +93,10 @@ button.go:active { transform: scale(.985); }
 .knob.away { box-shadow: 0 0 0 2px var(--soft), 0 4px 14px rgba(0,0,0,.25); } .knob.away:after { background: var(--soft); }
 .hours { font-weight: 500; font-size: 10.5px; line-height: 1; letter-spacing: .06em; color: var(--faint); text-transform: uppercase; }
 .hours span { position: absolute; top: 58px; transform: translateX(-50%); white-space: nowrap; } .hours span.first, .hours span.last { transform: none; }
-.knob.gone { display: none; } .when em .shut { letter-spacing: 0; }
+.knob.gone { display: none; } .knob { z-index: 2; transition: top .15s, width .15s, height .15s, margin-left .15s, background-color .15s, box-shadow .15s; } .knob:after { transition: opacity .15s; }
+/* Under a finger, and on a thing that was touched: a ring to look through, as large as what it stands on. */
+.knob.lens { top: 16.5px; width: 39px; height: 39px; margin-left: -19.5px; background: transparent; } .knob.lens:after { opacity: 0; }
+.knob.lens.small { top: 23.5px; width: 25px; height: 25px; margin-left: -12.5px; } .ev.sel.held:not(.hole) { box-shadow: 0 0 0 2.5px var(--bg); } .when em .shut { letter-spacing: 0; }
 
 .list { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
 .list li { display: grid; grid-template-columns: 20px 84px 1fr; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14.5px; line-height: 1.35; color: var(--soft); }
@@ -132,5 +135,5 @@ button.go:active { transform: scale(.985); }
   h1 { font-size: clamp(36px, 6cqi, 60px); } h1.mid { font-size: clamp(38px, 5.6cqi, 66px) !important; } h1.big { font-size: clamp(64px, 12cqi, 116px); } h1.long { font-size: clamp(30px, 5cqi, 48px); }
   p.body { font-size: clamp(20px, 3.4cqi, 28px); }
 }
-@media (prefers-reduced-motion: reduce) { .lamp.alarm { animation: none; } ha-card, .go { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .lamp.alarm { animation: none; } ha-card, .go, .knob, .knob:after { transition: none; } }
 `;

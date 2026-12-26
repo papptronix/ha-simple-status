@@ -923,6 +923,11 @@ def test_a_finger_that_rests_on_the_line_stretches_it_and_moving_off_shrinks_it(
     g, words = on_the_line(pg), under(pg)
     crowd = pg.evaluate(f"() => {{ const r = {CARD}.shadowRoot, l = r.querySelector('.line').getBoundingClientRect(), b = r.querySelector('.ev i').parentElement.getBoundingClientRect(); return b.left + b.width / 2 - l.left; }}")
     finger = crowd + 3
+    pg.mouse.move(g["x"] + g["at"][0], g["y"])
+    pg.mouse.down()
+    pg.wait_for_timeout(1000)
+    assert not zoom_of(pg)["on"] and picked() is not None  # at rest on a picture that stands by itself: nothing to tell apart
+    pg.mouse.up()
     pg.mouse.move(g["x"] + finger, g["y"])
     pg.mouse.down()
     pg.wait_for_timeout(200)
@@ -944,8 +949,8 @@ def test_a_finger_that_rests_on_the_line_stretches_it_and_moving_off_shrinks_it(
     pg.wait_for_timeout(400)
     assert zoom_of(pg)["k"] == 0 and under(pg) == words
     assert on_the_line(pg)["at"] == pytest.approx(g["at"], abs=1.5) and "THU" in pg.locator("simple-status-card .when").inner_text().upper()
-    pg.wait_for_timeout(500)  # and resting there: the first day of it
-    assert zoom_of(pg) == {"on": True, "k": 1}
+    pg.wait_for_timeout(700)  # and resting there: a quiet first day, the line stays whole
+    assert zoom_of(pg) == {"on": False, "k": 0}
     pg.mouse.up()
     pg.wait_for_timeout(400)
     assert zoom_of(pg) == {"on": False, "k": 0} and under(pg) == words
@@ -956,21 +961,63 @@ def test_a_finger_that_rests_on_the_line_stretches_it_and_moving_off_shrinks_it(
 def test_the_day_line_is_stretched_under_a_finger_that_rests(page, engine):
     pg = page("M", engine)
     g = on_the_line(pg)
-    gardener = g["at"][1]
+    gardener, gate = g["at"][1], g["at"][3]
     slot = pg.locator("simple-status-card .slot")
     pg.mouse.move(g["x"] + gardener, g["y"])
     pg.mouse.down()
     pg.wait_for_timeout(1100)
-    assert zoom_of(pg) == {"on": True, "k": 1} and "Gardener" in slot.inner_text()
-    assert min(abs(x - gardener) for x in on_the_line(pg)["at"]) <= 1.5
-    assert under(pg)[:2] == ["2 pm", "3 pm"] or "2 pm" in under(pg), under(pg)
-    pg.mouse.move(g["x"] + gardener + 48, g["y"], steps=16)
+    assert zoom_of(pg) == {"on": False, "k": 0} and "Gardener" in slot.inner_text()  # two dots, far enough apart
+    pg.mouse.up()
+    pg.mouse.move(g["x"] + gate, g["y"])
+    pg.mouse.down()
+    pg.wait_for_timeout(1100)
+    assert zoom_of(pg) == {"on": True, "k": 1} and "Person at the side gate" in slot.inner_text()  # the evening: who came by, now, and what comes next
+    assert min(abs(x - gate) for x in on_the_line(pg)["at"]) <= 1.5 and abs(knob_of(pg)["x"] - gate) <= 1.5
+    assert "8 pm" in under(pg), under(pg)
+    pg.mouse.move(g["x"] + gate - 48, g["y"], steps=16)
     pg.wait_for_timeout(150)
     top = pg.locator("simple-status-card .when").inner_text().upper()
-    assert "EARLIER · 2:" in top, top  # 48 px are half an hour; on the whole line it is three hours
+    assert "EARLIER · 7:" in top, top  # 48 px are half an hour; on the whole line it is three hours
     pg.mouse.up()
     pg.wait_for_timeout(400)
     assert zoom_of(pg) == {"on": False, "k": 0} and under(pg) == ["6 am", "noon", "6 pm", "midnight"]
+    assert calls(pg) == []
+
+
+def knob_of(pg):
+    """Where the knob is on the line, how wide its ring is, and whether it is the ring to look through."""
+    return pg.evaluate(f"() => {{ const r = {CARD}.shadowRoot, l = r.querySelector('.line').getBoundingClientRect(), e = r.querySelector('.knob'), b = e.getBoundingClientRect(); return {{ x: b.left + b.width / 2 - l.left, w: b.width, lens: e.classList.contains('lens'), left: b.left - 2, right: b.right + 2 }}; }}")
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("moment,screen", [("I", "folded"), ("I", "small"), ("M", "phone")])
+def test_the_knob_slides_with_the_finger_and_clicks_into_place(page, engine, moment, screen):
+    w, h = SCREENS[screen]
+    pg = page(moment, engine, width=w, height=h)
+    g, things = on_the_line(pg), pg.evaluate(f"() => ({CARD}._trip ? {CARD}._spots : {CARD}._dots).map((s) => s.x)")
+    rest = knob_of(pg)
+    assert not rest["lens"] and rest["w"] == pytest.approx(18, abs=0.5)
+    pg.mouse.move(g["x"] + g["w"] - 3, g["y"])
+    pg.mouse.down()
+    pg.wait_for_timeout(350)
+    end = knob_of(pg)
+    assert end["lens"] and end["right"] <= w and abs(end["x"] - g["w"]) <= 4, end  # on the screen also at the line's end
+    was = end["x"]
+    for x in range(int(g["w"]) - 6, 4, -3):  # all the way back
+        pg.mouse.move(g["x"] + x, g["y"])
+        pg.wait_for_timeout(34)
+        k = knob_of(pg)["x"]
+        assert abs(k - x) <= 13 and -0.6 <= was - k <= 10, (x, was, k)  # with the finger, no jump, never back
+        if min(abs(t - x) for t in things) <= 1.5:
+            assert min(abs(t - k) for t in things) <= 1, (x, k, things)  # it clicks into place
+        was = k
+    # Let go on a thing: the ring stays on it, and there is one ring.
+    pg.mouse.move(g["x"] + things[-1] + 2, g["y"])
+    pg.mouse.up()
+    pg.wait_for_timeout(400)
+    k = knob_of(pg)
+    assert k["lens"] and min(abs(k["x"] - x) for x in g["at"]) <= 1, (k, g["at"])  # (where its picture is)
+    assert pg.locator("simple-status-card .ev.sel:not(.held)").count() == 0
     assert calls(pg) == []
 
 

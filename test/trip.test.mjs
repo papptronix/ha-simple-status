@@ -1,7 +1,7 @@
 // A house left alone: when it is a trip, what happened in it, and how few words tell it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ends, gather, gone, happened, label, moment, place, spread, told, trip, usualDay } from "../src/trip.js";
+import { ends, gather, gone, happened, label, moment, place, slide, spread, told, trip, usualDay } from "../src/trip.js";
 import { eyes, keepUp, load, lookBack, watched } from "../src/data.js";
 import { clean } from "../src/options.js";
 import { units } from "../src/world.js";
@@ -306,4 +306,14 @@ test("a line drawn through the places that were set: where a moment stands on it
   assert.equal(moment([1000, 2000], [0, 288], 72), 1250); assert.equal(place([1000, 2000], [0, 288], 1250), 72);
   // Two things at one moment, moved apart: between them it is that moment.
   assert.equal(moment([0, 50, 50, 100], [0, 80, 120, 200], 100), 50);
+});
+
+test("a knob slides under the finger and clicks into place at each thing: it never jumps, never goes back, and is never far", () => {
+  const n = [40, 100, 138, 146].map((x) => ({ x, reach: 25, hold: 9 }));
+  assert.equal(slide(70, n), 70, "between two far things: under the finger");
+  assert.deepEqual([slide(32, n), slide(40, n), slide(48.9, n)], [40, 40, 40], "on a thing: on it");
+  assert.ok(slide(55, n) > 40 && slide(55, n) < 55, "leaving it: on the way back to the finger");
+  assert.equal(slide(119, n), 119, "half way between two near ones"); assert.equal(slide(142, n), 142);
+  for (let x = -20, was = -Infinity; x <= 220; x += 0.25) { const k = slide(x, n); assert.ok(k >= was - 1e-9 && k - was < 0.6 || was === -Infinity, `${was} to ${k} at ${x}`); assert.ok(Math.abs(k - x) <= 9.001); was = k; }
+  assert.equal(slide(12, []), 12); assert.equal(slide(41, [{ x: 40, reach: 25, hold: 9 }, { x: 40, reach: 25, hold: 9 }]), 40, "two at one place are one");
 });
