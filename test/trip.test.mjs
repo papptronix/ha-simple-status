@@ -1,7 +1,7 @@
 // A house left alone: when it is a trip, what happened in it, and how few words tell it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ends, gather, gone, happened, label, told, trip, usualDay } from "../src/trip.js";
+import { ends, gather, gone, happened, label, moment, place, spread, told, trip, usualDay } from "../src/trip.js";
 import { eyes, keepUp, load, lookBack, watched } from "../src/data.js";
 import { clean } from "../src/options.js";
 import { units } from "../src/world.js";
@@ -273,4 +273,37 @@ test("the demo's week away: everything the line can hold", async () => {
   const tr = trip(m.world, m.now), l = happened(m.world, tr);
   assert.deepEqual(l.map((e) => e.kind), ["package", "danger", "offline", "entry", "seen", "motion"]);
   assert.equal(told(l), "Water at the kitchen sink, someone came in, 4 more.");
+});
+
+test("places on a line move apart by as little as can be, and what is pinned stays where it is put", () => {
+  const r = (l) => l.map((x) => Math.round(x * 10) / 10), G = (n, lead = 17, tail = 17) => [lead, ...Array(n - 1).fill(38), tail];
+  // Nothing too close: nothing moves. Too close: the least move that parts them, about where they stood.
+  assert.deepEqual(r(spread([40, 120, 200], G(3), 300)), [40, 120, 200]);
+  assert.deepEqual(r(spread([100, 104, 108], G(3), 300)), [66, 104, 142]);
+  assert.deepEqual(r(spread([100, 104, 108, 150], G(4), 300)), [58.5, 96.5, 134.5, 172.5], "one more is pushed along, and shares the move");
+  // The line's ends are kept free, and nothing changes places.
+  assert.deepEqual(r(spread([2, 4, 6, 200], G(4), 300)), [17, 55, 93, 200]);
+  assert.deepEqual(r(spread([296, 297, 299], G(3, 17, 41), 300)), [183, 221, 259]);
+  assert.deepEqual(r(spread([30, 20, 10], G(3), 300)), [17, 55, 93], "given out of order, they stand in the order given");
+  // More than the line holds: all of them nearer by the same share.
+  const many = spread([5, 6, 7, 8, 9, 10], G(6), 120);
+  assert.deepEqual(r(many.slice(1).map((x, i) => x - many[i])), Array(5).fill(r([(38 * 120) / 224])[0]));
+  // Pinned: that one stands where it is put, the others make room on either side.
+  assert.deepEqual(r(spread([100, 104, 108], G(3), 300, { i: 0, x: 104 })), [104, 142, 180]);
+  assert.deepEqual(r(spread([100, 104, 108], G(3), 300, { i: 2, x: 104 })), [28, 66, 104]);
+  // No room on one side: by default the pinned one gives way; told how tight the others may stand, they move closer first.
+  assert.deepEqual(r(spread([40, 44, 48, 52], G(4), 300, { i: 3, x: 100 })), [17, 55, 93, 131]);
+  assert.deepEqual(r(spread([40, 44, 48, 52], G(4), 300, { i: 3, x: 100, tight: 0.6 })), [17, 44.7, 72.3, 100]);
+  assert.deepEqual(r(spread([40, 44, 48, 52], G(4), 300, { i: 3, x: 60, tight: 0.6 })), [17, 39.8, 62.6, 85.4], "and only then the pinned one");
+  assert.deepEqual(spread([], [0], 300), []);
+});
+
+test("a line drawn through the places that were set: where a moment stands on it, and which moment is where", () => {
+  const ts = [0, 100, 110, 400], xs = [0, 50, 150, 200];
+  assert.deepEqual([0, 50, 100, 105, 110, 255, 400, 500, -5].map((t) => place(ts, xs, t)), [0, 25, 50, 100, 150, 175, 200, 200, 0]);
+  assert.deepEqual([0, 25, 50, 100, 150, 175, 200, 260, -3].map((x) => moment(ts, xs, x)), [0, 50, 100, 105, 110, 255, 400, 400, 0]);
+  // To scale it is the straight line it was.
+  assert.equal(moment([1000, 2000], [0, 288], 72), 1250); assert.equal(place([1000, 2000], [0, 288], 1250), 72);
+  // Two things at one moment, moved apart: between them it is that moment.
+  assert.equal(moment([0, 50, 50, 100], [0, 80, 120, 200], 100), 50);
 });

@@ -1,4 +1,4 @@
-// Simple Status 0.8.3 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.8.4 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -1599,7 +1599,7 @@ function noted(entries, wrong = false) {
   }
   return out;
 }
-var at = (place) => `${/(?:stairs|stairway|staircase|landing|bridge)$/.test(place) ? "on" : "in"} ${place}`;
+var at = (place2) => `${/(?:stairs|stairway|staircase|landing|bridge)$/.test(place2) ? "on" : "in"} ${place2}`;
 var stretches = (l) => l.slice().sort((a, b) => a.t - b.t).reduce((out, h) => {
   const last2 = out[out.length - 1];
   if (last2 && h.t - last2.end < STILL) {
@@ -1652,13 +1652,13 @@ function movement(w, tr) {
   };
   const today2 = midnight(Math.floor(to), w.tz), empty = homeBand(w, w.start, to).filter((s) => s.out).map((s) => [s.from + SETTLE, s.to >= to ? to : s.to - COMING]);
   const rooms = /* @__PURE__ */ new Map(), tell = [], usual2 = [], often = [], ask = [];
-  for (const [e, place] of w.inside || []) rooms.set(place, [...rooms.get(place) || [], e]);
+  for (const [e, place2] of w.inside || []) rooms.set(place2, [...rooms.get(place2) || [], e]);
   const opened = () => w.units.filter(way).flatMap((u) => w.line(u).filter(([t, on], i, l) => on && i && l[i - 1][1] === false && empty.some(([a, b]) => t >= a && t <= b)).map(([t]) => ({ t }))).sort((a, b) => a.t - b.t);
   const all = () => [...rooms.values()].flat().flatMap((e) => hits(w.series(e), empty)).sort((a, b) => a.t - b.t);
   let led = null;
   const own = (h) => !(led ||= comings(opened(), all(), to)).some((c) => h.t >= c.t - LAG && h.t <= Math.min(c.end, c.doors[c.doors.length - 1].t + LED));
-  for (const [place, ents] of rooms) {
-    const lists = ents.map((e) => w.series(e)), mine3 = lists.flatMap((l) => hits(l, [[from, to]])).map((h) => ({ ...h, place }));
+  for (const [place2, ents] of rooms) {
+    const lists = ents.map((e) => w.series(e)), mine3 = lists.flatMap((l) => hits(l, [[from, to]])).map((h) => ({ ...h, place: place2 }));
     if (!mine3.length) continue;
     ask.push(...ents);
     const since2 = Math.max(w.start, Math.min(...lists.map((l) => l[0]?.[0] ?? Infinity))), spans = [], days = [];
@@ -1676,8 +1676,8 @@ function movement(w, tr) {
       if (moved) on++;
       return on >= 3 && on * 2 >= i + 1;
     }), n = days.length < 3 ? stretches(mine3).length : 0;
-    if (pets) usual2.push(at(place));
-    else if (n > 3 && n > (to - from) / 10800) often.push(`${at(place)} ${n} times`);
+    if (pets) usual2.push(at(place2));
+    else if (n > 3 && n > (to - from) / 10800) often.push(`${at(place2)} ${n} times`);
     else tell.push(...mine3);
   }
   const notes = [usual2.length && `Movement ${and2(usual2)} is usual while nobody is home.`, often.length && `Movement ${and2(often)}: taken for a pet.`].filter(Boolean);
@@ -1717,12 +1717,12 @@ function switched(w, tr) {
     const tell = mine3.filter((c) => c.on || !ons.some((o) => o.end !== null && Math.abs(o.end - c.t) < 2));
     const where = u.place || "", name = (u.label || u.name || "").replace(/^the /, "");
     const what = lit ? "lights" : u.kind === "tv" ? "tv" : "music";
-    const place = lit ? u.kind === "lights" && where ? `in ${where}` : `the ${name}` : where ? `in ${where}` : `the ${name}`;
+    const place2 = lit ? u.kind === "lights" && where ? `in ${where}` : `the ${name}` : where ? `in ${where}` : `the ${name}`;
     if (tell.length > 3 && new Set(tell.map((c) => midnight(Math.floor(c.t), w.tz))).size >= 3) {
       often.push(lit ? u.kind === "lights" && where ? `the lights in ${where}` : `the ${name}` : what === "tv" ? where ? `the TV in ${where}` : `the ${name}` : where ? `music in ${where}` : `the ${name}`);
       continue;
     }
-    for (const c of tell) events.push({ t: c.t, end: c.end, kind: "switch", what, on: c.on, lone: u.kind === "light" || !lit && !where, place, area: u.area || null, words: "", pics: [], path: "", unit: u.key });
+    for (const c of tell) events.push({ t: c.t, end: c.end, kind: "switch", what, on: c.on, lone: u.kind === "light" || !lit && !where, place: place2, area: u.area || null, words: "", pics: [], path: "", unit: u.key });
   }
   events.sort((a, b) => a.t - b.t);
   const one = events.filter((e) => !(e.what === "music" && e.area && events.some((x) => x.what === "tv" && x.area === e.area && Math.abs(x.t - e.t) <= BLIP)));
@@ -1830,7 +1830,7 @@ var words3 = (e, tz, o) => e.kind === "entry" ? e.going ? `Someone is inside, si
 function told(events, sure = true, tz, o) {
   if (!events.length) return sure ? "All quiet." : "All seems quiet.";
   const one = events.length === 1 ? events[0] : events.find((e) => e.going);
-  if (one) return `${words3(one, tz, o)}.`;
+  if (one) return `${words3(one, tz, o)}${one.kind === "switch" && one.on && one.end !== null && one.end - one.t >= 60 ? `, until ${hour(one.end, tz, o)}` : ""}.`;
   const of = (...k) => events.filter((e) => k.includes(e.kind)), bits = [], times = (l) => l.length > 1 ? ` ${l.length} times` : "";
   const bit = (list2, rank, text2) => {
     if (list2.length) bits.push({ n: list2.length, rank, text: text2(list2) });
@@ -1857,9 +1857,9 @@ function told(events, sure = true, tz, o) {
   return `${say2(first)}, ${events.length - first[0].n - first[1].n} more.`;
 }
 function label(e, alone, tz, o) {
-  const other = o?.now && midnight(Math.floor(e.t), tz) !== midnight(Math.floor(o.now), tz), at2 = e.old ? `before ${other ? local(e.t, tz).weekday.slice(0, 3) : hour(e.t, tz, o)}` : hour(e.t, tz, o), place = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
-  if (e.kind === "entry") return [at2 + (!alone && stay(e) ? ` \xB7 ${stay(e)}` : ""), e.words && cap(e.words) || place];
-  return [at2, alone ? place : e.words && cap(e.words) || e.kind === "seen" && place || words3(e)];
+  const other = o?.now && midnight(Math.floor(e.t), tz) !== midnight(Math.floor(o.now), tz), at2 = e.old ? `before ${other ? local(e.t, tz).weekday.slice(0, 3) : hour(e.t, tz, o)}` : hour(e.t, tz, o), place2 = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
+  if (e.kind === "entry") return [at2 + (!alone && stay(e) ? ` \xB7 ${stay(e)}` : ""), e.words && cap(e.words) || place2];
+  return [at2, alone ? place2 : e.words && cap(e.words) || e.kind === "seen" && place2 || words3(e)];
 }
 function ends(tr, tz, o) {
   const long = tr.to - tr.from > 20 * 3600, day = (t) => local(t, tz).weekday.slice(0, 3), at2 = (t) => `${long ? `${day(t)} ` : ""}${clock(t, tz, { ...o, ampm: false })}`;
@@ -1885,6 +1885,48 @@ function gather(xs, width, size) {
     }
   }
   return l;
+}
+function spread(xs, gaps, width, pin = null) {
+  const n = xs.length, sum = (l2) => l2.reduce((a, b) => a + b, 0), need = sum(gaps), all = need > width ? gaps.map((x2) => x2 * width / need) : gaps;
+  const fit2 = (g3, from, to, lo, hi) => {
+    const off = [], pools = [], out = [];
+    for (let i = from, s = 0; i < to; i++) {
+      s += g3[i];
+      off.push(s);
+    }
+    const room2 = Math.max(0, hi - lo - (off[off.length - 1] || 0) - g3[to]);
+    for (let i = from; i < to; i++) {
+      pools.push({ sum: xs[i] - lo - off[i - from], n: 1 });
+      for (let p = pools.length - 1; p > 0 && pools[p - 1].sum / pools[p - 1].n > pools[p].sum / pools[p].n; p--) {
+        pools[p - 1].sum += pools[p].sum;
+        pools[p - 1].n += pools[p].n;
+        pools.pop();
+      }
+    }
+    for (const p of pools) for (let k = 0; k < p.n; k++) out.push(lo + Math.min(room2, Math.max(0, p.sum / p.n)) + off[out.length]);
+    return out;
+  };
+  if (!pin || !(pin.i >= 0 && pin.i < n)) return fit2(all, 0, n, 0, width);
+  const first = all[0], end = all[n], before = sum(all.slice(0, pin.i + 1)) - first, after = sum(all.slice(pin.i + 1)) - end, tight = Math.min(1, Math.max(0, pin.tight ?? 1));
+  const x = Math.max(first + before * tight, Math.min(width - end - after * tight, pin.x)), l = before > x - first ? (x - first) / before : 1, r = after > width - end - x ? (width - end - x) / after : 1;
+  const g2 = all.map((v, i) => i === 0 || i === n ? v : v * (i <= pin.i ? l : r));
+  return [...fit2(g2, 0, pin.i, 0, x), x, ...fit2(g2, pin.i + 1, n, x, width)];
+}
+function place(ts, xs, t) {
+  const n = ts.length - 1;
+  if (!(t > ts[0])) return xs[0];
+  if (t >= ts[n]) return xs[n];
+  let i = 0;
+  while (i < n - 1 && ts[i + 1] <= t) i++;
+  return xs[i] + (t - ts[i]) / Math.max(1e-9, ts[i + 1] - ts[i]) * (xs[i + 1] - xs[i]);
+}
+function moment(ts, xs, x) {
+  const n = xs.length - 1;
+  if (!(x > xs[0])) return ts[0];
+  if (x >= xs[n]) return ts[n];
+  let i = 0;
+  while (i < n - 1 && xs[i + 1] <= x) i++;
+  return ts[i] + (x - xs[i]) / Math.max(1e-9, xs[i + 1] - xs[i]) * (ts[i + 1] - ts[i]);
 }
 
 // src/visits.js
@@ -1963,8 +2005,8 @@ function marks(w, from, now) {
 function caption(e, tz, o) {
   const [at2, what] = label(e, false, tz, { ...o, now: void 0, full: true });
   if (e.kind === "entry") return [at2.split(" \xB7 ")[0], words3(e, tz, o)];
-  const place = norm(e.place);
-  return [at2, e.kind === "seen" && !e.words ? place ? `Person ${ON.test(place) ? "on" : IN.test(place) ? "in" : "at"} ${the(place)}` : "Someone was seen" : what];
+  const place2 = norm(e.place);
+  return [at2, e.kind === "seen" && !e.words ? place2 ? `Person ${ON.test(place2) ? "on" : IN.test(place2) ? "in" : "at"} ${the(place2)}` : "Someone was seen" : what];
 }
 
 // src/data.js
@@ -1977,13 +2019,13 @@ function eyes(hass, found) {
     const a = s.attributes || {}, r = hass.entities?.[e], d = e.split(".")[0];
     if (d !== "event" && d !== "binary_sensor" || r?.hidden || r?.entity_category || found.excluded(e)) continue;
     const dev = hass.devices?.[r?.device_id], full = String(a.friendly_name || e), short2 = full.replace(/\b(?:camera|doorbell|chime|ringing|motion|person|visitor|occupancy|detected|detection)\b/gi, "").replace(/\s+/g, " ").trim();
-    const place = short2 || dev?.name_by_user || dev?.name || full;
+    const place2 = short2 || dev?.name_by_user || dev?.name || full;
     if (d === "event") {
       const types = (Array.isArray(a.event_types) ? a.event_types : []).filter((t) => /person|ring|visitor/i.test(t));
-      if (a.device_class === "doorbell") out[e] = { kind: "ring", place, types: null };
-      else if (types.length) out[e] = { kind: "seen", place, types };
-    } else if (/_(?:visitor|ringing|doorbell)$/.test(e) && [void 0, "occupancy", "sound"].includes(a.device_class)) out[e] = { kind: "ring", place, types: null };
-    else if (/_person(?:_detected|_detection|_occupancy|_motion)?(?:_\d+)?$/.test(e) && ["motion", "occupancy"].includes(a.device_class)) out[e] = { kind: "seen", place, types: null };
+      if (a.device_class === "doorbell") out[e] = { kind: "ring", place: place2, types: null };
+      else if (types.length) out[e] = { kind: "seen", place: place2, types };
+    } else if (/_(?:visitor|ringing|doorbell)$/.test(e) && [void 0, "occupancy", "sound"].includes(a.device_class)) out[e] = { kind: "ring", place: place2, types: null };
+    else if (/_person(?:_detected|_detection|_occupancy|_motion)?(?:_\d+)?$/.test(e) && ["motion", "occupancy"].includes(a.device_class)) out[e] = { kind: "seen", place: place2, types: null };
     if (out[e]) out[e].open = r?.device_id && Object.keys(hass.states).find((c) => c.startsWith("camera.") && hass.entities?.[c]?.device_id === r.device_id && !hass.entities[c].hidden) || e;
   }
   return out;
@@ -2888,7 +2930,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.8.3" : "dev";
+var VERSION = true ? "0.8.4" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -2910,6 +2952,13 @@ var DOT = 9;
 var CLEAR = 11.5;
 var NEAR3 = 10;
 var RULER = [300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
+var FAN = 160;
+var APART = PIC + 4;
+var WIDE = 14;
+var FILL = 0.85;
+var TIGHT = 0.6;
+var STILL2 = 4;
+var toScale = () => ({ on: false, at: -1e9, k: 0, pin: null });
 var STAY = 800;
 var SLIP = 12;
 var HOLD = 8e3;
@@ -2934,6 +2983,9 @@ var SimpleStatusCard = class extends HTMLElement {
     this._sig = null;
     this._goAt = 0;
     this._armedAt = 0;
+    this._drag = null;
+    this._fan = toScale();
+    this._map = null;
     this._marks = [];
     this._dots = [];
     this._held = null;
@@ -3132,6 +3184,7 @@ var SimpleStatusCard = class extends HTMLElement {
     this._pick = null;
     this._held = null;
     this._stop = null;
+    this._fan = toScale();
     clearTimeout(this._pickT);
     this._drag = null;
     v.armed = null;
@@ -3453,6 +3506,7 @@ var SimpleStatusCard = class extends HTMLElement {
         if (this._drag !== e.pointerId) return;
         this._drag = null;
         this._letGo(BRIEF, true);
+        this._refresh();
       };
       line.addEventListener("pointerup", end);
       line.addEventListener("pointercancel", end);
@@ -3524,19 +3578,22 @@ var SimpleStatusCard = class extends HTMLElement {
     if (typeof t !== "number") t = performance.now();
     clearTimeout(this._back);
     if (this._trip) {
-      const px2 = x - r.left, span2 = end - start, there = start + Math.min(1, Math.max(0, px2 / r.width)) * span2, reach = span2 / Math.max(1, r.width) * NEAR3, X = (T3) => (T3 - start) / Math.max(1, span2) * r.width;
+      const px2 = x - r.left, span2 = end - start, fan = this._fan, M = this._map && this._map.ts[0] === start ? this._map : { ts: [start, end], xs: [0, r.width] }, X = (T3) => place(M.ts, M.xs, T3);
+      if ((fan.on ? fan.k < 1 : fan.k > 0) && this._at !== null && Math.abs(px2 - this._at) < STILL2) return;
+      const there = moment(M.ts, M.xs, Math.min(r.width, Math.max(0, px2))), edge = end - there < Math.max(60, span2 * 0.03) || r.width - px2 < r.width * 0.03;
       const late2 = this._late(now), on = late2.find(([a, b]) => there >= a && there <= b), when2 = (k) => this._events.find((e) => e.key === k)?.t;
       const spots = (this._spots || []).filter((s) => !(on && !(when2(s.key) >= on[0] && when2(s.key) <= on[1])));
       const at3 = spots.filter((s) => Math.abs(s.x - px2) <= PIC * 0.75).sort((a, b) => Math.abs(a.x - px2) - Math.abs(b.x - px2))[0];
-      const hit = at3 ? null : on || late2.filter(([a, b]) => there >= a - reach && there <= b + reach).sort((p, q) => Math.abs((p[2] + p[3]) / 2 - there) - Math.abs((q[2] + q[3]) / 2 - there))[0];
+      const hit = at3 ? null : on || late2.filter(([a, b]) => px2 >= X(a) - NEAR3 && px2 <= X(b) + NEAR3).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px2) - Math.abs(X((q[2] + q[3]) / 2) - px2))[0];
       const all2 = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, key: s.key })), ...late2.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), late: l }))];
       const under2 = at3 ? all2.find((s) => s.key === at3.key) : hit ? all2.find((s) => s.late === hit) : null;
-      const home = !under2 && this._trip.out && end - there < Math.max(60, span2 * 0.03), stop = this._catch(px2, t, under2, all2, home);
+      const home = !under2 && this._trip.out && edge, stop = this._catch(px2, t, under2, all2, home);
+      if (!fan.on) fan.pin = stop && stop.key !== void 0 ? { key: stop.key, x: px2, w: r.width } : { t: stop ? Math.min(stop.late[1] - 1e-3, Math.max(stop.late[0], there)) : there, x: px2, w: r.width };
       this._ruler(px2, t, there - start, span2, r.width, home ? "now" : null);
       if (stop && stop.key !== void 0) return this._choose(stop.key);
       this._pick = null;
       const T2 = stop ? Math.min(stop.late[3], Math.max(stop.late[2], there)) : there;
-      this._scrub = this._trip.out && end - T2 < Math.max(60, span2 * 0.03) ? null : T2;
+      this._scrub = this._trip.out && (stop ? end - T2 < Math.max(60, span2 * 0.03) : edge) ? null : T2;
       this._view.sel = null;
       this._view.open = null;
       this._view.note = "";
@@ -3831,6 +3888,7 @@ var SimpleStatusCard = class extends HTMLElement {
       this._held = null;
       this._stop = null;
       this._trail = null;
+      this._fan = toScale();
     }
     this._trip = tr;
     this._events = events;
@@ -4044,26 +4102,103 @@ var SimpleStatusCard = class extends HTMLElement {
     const held = live ? null : past2.find((e) => e.key === this._held);
     line.setAttribute("aria-valuetext", live && !this._stale ? `Now, ${clock(now, tz, o)}${past2.length ? `. ${past2.length} ${past2.length === 1 ? "thing" : "things"} happened earlier.` : ""}` : held ? caption(held, tz, o).join(", ") : clock(T, tz, o));
   }
+  /**
+   * The line of a time out while it is looked at (a finger on it, or something of it shown): what stands too close to
+   * be told apart moves apart, each thing that happened a picture and a hair from the next, a stretch of amber wide
+   * enough to find, all by as little as can be (see spread), and the quiet hours between give way. It takes FAN ms, and
+   * goes back the same way when the line shows now again. Where the finger came down stays under the finger (pin).
+   * -> null while the line is to scale, else { ev: the px of each event, am: [from, to] px of each stretch of amber };
+   * this._map: the line as it is drawn, for whoever asks where a moment is or which moment is at a px.
+   */
+  _fanOut(l, amber, groups, start, end, width, want) {
+    const f = this._fan, span2 = Math.max(1, end - start), px = (t2) => Math.min(1, Math.max(0, (t2 - start) / span2)) * width, ease = (u2) => 1 - (1 - u2) ** 3, back = (y) => 1 - Math.cbrt(1 - y);
+    const t = performance.now(), calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (want !== f.on) {
+      f.on = want;
+      f.at = t - (calm ? FAN : back(want ? f.k : 1 - f.k) * FAN);
+    }
+    const u = Math.min(1, Math.max(0, (t - f.at) / FAN)), k = want ? ease(u) : 1 - ease(u);
+    f.k = k;
+    this._map = { ts: [start, end], xs: [0, width] };
+    if (u < 1) this._refresh();
+    else if (!want) f.pin = null;
+    if (!k || !(l.length + amber.length)) return null;
+    const home = [];
+    groups.forEach((g2) => g2.of.forEach((i) => {
+      home[i] = g2.x;
+    }));
+    const pts = [...l.map((e, i) => {
+      const at2 = Math.min(end, Math.max(start, e.t)), j = amber.findIndex(([a, b]) => at2 >= a && at2 <= b);
+      return { t: at2, x: home[i], ev: i, ord: j < 0 ? 0 : 3 * j + 1 };
+    }), ...amber.flatMap(([a, b], j) => [{ t: a, x: px(a), am: j, ord: 3 * j }, { t: b, x: px(b), am: j, ord: 3 * j + 2 }])].sort((p, q) => p.t - q.t || p.ord - q.ord);
+    const is = (p) => p.ev !== void 0, last2 = PIC / 2 + (this._trip.out ? 24 : 0), within = (e, a) => e.ord === 3 * a.am + 1;
+    const apart2 = (a, b) => !a ? is(b) ? PIC / 2 : 0 : !b ? is(a) ? last2 : 0 : is(a) && is(b) ? APART : !is(a) && !is(b) ? a.am === b.am ? WIDE : 4 : (is(a) ? within(a, b) : within(b, a)) ? PIC : APART / 2;
+    const gaps = [];
+    for (let i = 0; i <= pts.length; i++) gaps.push(apart2(pts[i - 1], pts[i]));
+    let tail = pts.length - 1;
+    while (tail >= 0 && !is(pts[tail])) tail--;
+    if (tail >= 0 && tail < pts.length - 1) gaps[tail + 1] = Math.max(gaps[tail + 1], last2 - gaps.slice(tail + 2).reduce((a, b) => a + b, 0));
+    const need = gaps.reduce((a, b) => a + b, 0), free = gaps[0] + gaps[gaps.length - 1];
+    if (need > FILL * width && need > free) {
+      const cut = Math.max(0, FILL * width - free) / (need - free);
+      for (let i = 1; i < gaps.length - 1; i++) gaps[i] *= cut;
+    }
+    let pin = null;
+    if (f.pin) {
+      const x = f.pin.x * (width / (f.pin.w || width));
+      if (f.pin.key !== void 0) {
+        const i = pts.findIndex((p) => is(p) && l[p.ev].key === f.pin.key);
+        if (i >= 0) pin = { i, x, tight: TIGHT };
+      } else {
+        let i = pts.findIndex((p) => p.t > f.pin.t);
+        if (i < 0) i = pts.length;
+        const g2 = gaps[i], a = pts[i - 1], b = pts[i], left = Math.max(0, x - (a ? a.x : 0)), right = Math.max(0, (b ? b.x : width) - x), of = left + right;
+        pts.splice(i, 0, { t: Math.min(end, Math.max(start, f.pin.t)), x: px(f.pin.t) });
+        gaps.splice(i, 1, ...!a ? [0, Math.max(0, g2 - x)] : !b ? [Math.max(0, g2 - (width - x)), 0] : of ? [g2 * left / of, g2 * right / of] : [g2 / 2, g2 / 2]);
+        pin = { i, x, tight: TIGHT };
+      }
+    }
+    for (let i = 1; i < pts.length; i++) pts[i].x = Math.max(pts[i].x, pts[i - 1].x);
+    const to = spread(pts.map((p) => p.x), gaps, width, pin), xs = pts.map((p, i) => p.x + k * (to[i] - p.x)), ev = [], am = amber.map(() => [0, 0]);
+    pts.forEach((p, i) => {
+      if (is(p)) ev[p.ev] = xs[i];
+      else if (p.am !== void 0) am[p.am][p.ord % 3 ? 1 : 0] = xs[i];
+    });
+    this._map = { ts: [start, ...pts.map((p) => p.t), end], xs: [0, ...xs, width] };
+    return { ev, am };
+  }
   /** The trip: from when the last one left until now, and what happened on the way, as pictures in their place. */
   _tripLine(said, now, T, live, o) {
     const root = this.shadowRoot, w = this._world, line = root.querySelector(".line"), tr = this._trip, l = this._events, { start, end } = this._range(now);
-    const width = line.getBoundingClientRect().width || 338, share = (t) => Math.min(1, Math.max(0, (t - start) / Math.max(1, end - start))), X = (t) => `${(share(t) * 100).toFixed(2)}%`;
-    let m = `<div class="track"></div><div class="seg out" style="left:0;width:100%"></div>`;
-    const open = live ? [...said.loose, ...said.alarm].filter((x) => x.since !== null) : [];
-    for (const [a, b] of this._amber(now, open.length > 0, end)) m += `<div class="seg late" style="left:${X(a)};width:${((share(b) - share(a)) * 100).toFixed(2)}%"></div>`;
-    for (const e2 of l) if (e2.kind === "offline") m += `<div class="seg gap" style="left:${X(e2.t)};width:${((share(e2.end) - share(e2.t)) * 100).toFixed(2)}%"></div>`;
+    const width = line.getBoundingClientRect().width || 338, share = (t) => Math.min(1, Math.max(0, (t - start) / Math.max(1, end - start))), pc = (x) => `${(x * 100).toFixed(2)}%`;
+    const open = live ? [...said.loose, ...said.alarm].filter((x) => x.since !== null) : [], amber = this._amber(now, open.length > 0, end);
     const room2 = width - (tr.out ? 24 : 0), chosen = l.length ? this._chosen() : -1, ring = chosen >= 0 && l.length > 1 && live && (this._pick !== null || said.tone === "calm"), groups = gather(l.map((e2) => share(e2.t) * width), room2, PIC);
+    const fan = this._fanOut(l, amber, groups, start, end, width, this._drag !== null || this._pick !== null || this._scrub !== null), map = this._map, at2 = fan ? (t) => place(map.ts, map.xs, t) / width : share;
+    let m = `<div class="track"></div><div class="seg out" style="left:0;width:100%"></div>`;
+    amber.forEach(([a, b], j) => {
+      const [x, y] = fan ? fan.am[j].map((v) => v / width) : [share(a), share(b)];
+      m += `<div class="seg late" style="left:${pc(x)};width:${pc(y - x)}"></div>`;
+    });
+    for (const e2 of l) if (e2.kind === "offline") m += `<div class="seg gap" style="left:${pc(at2(e2.t))};width:${pc(at2(e2.end) - at2(e2.t))}"></div>`;
     this._spots = [];
-    for (const g2 of groups) {
+    const ev = (x, pic, sel, more) => `<div class="ev${pic ? "" : " bare"}${more}${sel ? " sel" : ""}" style="left:${x.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}`;
+    if (fan) {
+      const put = (i) => !!l[i].cleared && i !== chosen;
+      l.forEach((e2, i) => this._spots.push({ key: e2.key, x: fan.ev[i] }));
+      for (const i of l.map((_, j) => j).sort((a, b) => put(b) - put(a) || a - b)) {
+        const e2 = l[i], old = put(i), pic = old ? null : this._picOf(e2);
+        m += `${ev(fan.ev[i], pic, ring && i === chosen, old ? " old" : !pic && e2.kind === "danger" ? " bad" : !pic && e2.kind === "offline" ? " hole" : "")}</div>`;
+      }
+    } else for (const g2 of groups) {
       const news = g2.of.filter((i) => !l[i].cleared), old = !news.length && !g2.of.includes(chosen), top = g2.of.includes(chosen) ? chosen : (news.length ? news : g2.of)[(news.length ? news : g2.of).length - 1], e2 = l[top], pic = old ? null : this._picOf(e2), n = g2.of.length, count = old ? 0 : news.length || n;
       g2.of.forEach((i, k) => this._spots.push({ key: l[i].key, x: g2.x + (n > 1 ? (k / (n - 1) - 0.5) * PIC : 0) }));
-      m += `<div class="ev${pic ? "" : " bare"}${old ? " old" : !pic && g2.of.some((i) => l[i].kind === "danger") ? " bad" : !pic && g2.of.every((i) => l[i].kind === "offline") ? " hole" : ""}${ring && top === chosen ? " sel" : ""}" style="left:${g2.x.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}${count > 1 ? `<i>${count}</i>` : ""}</div>`;
+      m += `${ev(g2.x, pic, ring && top === chosen, old ? " old" : !pic && g2.of.some((i) => l[i].kind === "danger") ? " bad" : !pic && g2.of.every((i) => l[i].kind === "offline") ? " hole" : "")}${count > 1 ? `<i>${count}</i>` : ""}</div>`;
     }
     this._set(root.querySelector(".marks"), m);
     const knob = root.querySelector(".knob");
-    knob.style.left = X(T);
+    knob.style.left = pc(at2(T));
     knob.className = `knob${live ? tr.out ? this._stale ? " away" : open.length ? " late" : "" : " gone" : " away"}`;
-    this._set(root.querySelector(".hours"), ends(this._stale && tr.out ? { ...tr, out: false } : tr, w.tz, o).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${(t.at * 100).toFixed(1)}%`}">${esc(t.text)}</span>`).join(""));
+    this._set(root.querySelector(".hours"), ends(this._stale && tr.out ? { ...tr, out: false } : tr, w.tz, o).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${((fan && t.at ? at2(start + t.at * (end - start)) : t.at) * 100).toFixed(1)}%`}">${esc(t.text)}</span>`).join(""));
     const e = l[chosen];
     line.setAttribute("aria-valuetext", !live ? clock(T, w.tz, o) : e ? label(e, false, w.tz, { ...o, now }).join(", ") : `Now, ${clock(now, w.tz, o)}`);
   }

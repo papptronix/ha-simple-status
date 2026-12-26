@@ -115,14 +115,14 @@ someone is home** for the outside cameras in its options.
 Five minutes after the last one leaves, the card tells the trip: how long you have been out, what happened, and whether the
 home is secure and safe. The line runs from when you left until now, with a small picture for everyone who came by or
 rang, a package, and any door that opened. Drag it back between them for how the house stood then, "All quiet." over "Secure · Safe ·
-3 rooms lit"; where it is amber, for what was left too long. Here too what the finger passes stays until it moves on, and the line is felt (a long time out ticks in longer steps than an hour). A door into the house that opens and movement inside in the ten minutes after it are one
+3 rooms lit"; where it is amber, for what was left too long. Here too what the finger passes stays until it moves on, and the line is felt (a long time out ticks in longer steps than an hour). On a long time out things stand too close to tell apart: while you touch the line it moves apart, each thing to a place of its own with the quiet hours between giving way, what you touched stays under your finger, and it goes back to scale when the line shows now again. A door into the house that opens and movement inside in the ten minutes after it are one
 thing with a length, "Someone came in for 2 h.", with the picture of whoever was seen at the door just before; while it
 lasts, "Someone is inside, since 10:02." A door and then movement is all it knows of them, and a home without motion
 sensors is told that a door opened. A dot stands for movement inside (not a robot at work, nor in a room that moved
 on three or more of the days the house stood empty, and on at least half of them: a pet's room is said once, under what
 was checked), for a leak or an alarm that came and went, and for the time Home Assistant itself was not running, when
 that began within the days that are read: "offline for more than 2 days". And for what switched by itself in the
-empty house: a TV or music that started, lights that came on or went off, "The TV was on in the living room for 30 min."
+empty house: a TV or music that started, lights that came on or went off, "The TV was on in the living room for 30 min, until 2:40."
 What an automation, a script or a scene did is left out, and so is what you did from the Home Assistant app. Touch one to see it large, and touch the large one to open its recording. A door left unlocked or a danger still
 comes first. **Clear** in the corner puts away what you have seen: the sentence then tells only what is new ("All quiet."),
 and the line keeps the rest as small dots that still show their picture when touched. With the two helpers under

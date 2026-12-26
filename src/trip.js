@@ -345,13 +345,15 @@ const turned = (e, brief = false) => {
 /** One thing that happened, in its own words. That someone came in is what is known: a caption does not say it for them. */
 export const words = (e, tz, o) => (e.kind === "entry" ? (e.going ? `Someone is inside, since ${hour(e.t, tz, o)}` : `Someone came in${stay(e) && ` for ${stay(e)}`}`) : e.words && e.words.length <= LONG ? cap(e.words.replace(/[.\s]+$/, "")) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? (e.old ? `A package ${e.place || "at the door"}` : "A package came") : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "switch" ? turned(e) : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${e.more ? "more than " : ""}${span(e.end - e.t)}` : "Someone was seen");
 /**
- * The trip in one line: "All quiet." / "Someone rang." / "3 visits, a package." / "Someone came in for 2 h." Someone
- * inside now is the whole line, whatever else there was: "Someone is inside, since 10:02." (tz, o: for that hour.)
+ * The trip in one line: "All quiet." / "Someone rang." / "3 visits, a package." / "Someone came in for 2 h." / "The TV
+ * was on in the office for 30 min, until 4:54." Someone inside now is the whole line, whatever else there was: "Someone
+ * is inside, since 10:02." (tz, o: for those hours.)
  */
 export function told(events, sure = true, tz, o) {
   if (!events.length) return sure ? "All quiet." : "All seems quiet.";
   const one = events.length === 1 ? events[0] : events.find((e) => e.going);
-  if (one) return `${words(one, tz, o)}.`;
+  // One thing that switched and is over: also until when, so that "was on" is not read as "is on" ("... for 1 h 25 min, until 4:54.").
+  if (one) return `${words(one, tz, o)}${one.kind === "switch" && one.on && one.end !== null && one.end - one.t >= 60 ? `, until ${hour(one.end, tz, o)}` : ""}.`;
   const of = (...k) => events.filter((e) => k.includes(e.kind)), bits = [], times = (l) => (l.length > 1 ? ` ${l.length} times` : "");
   const bit = (list, rank, text) => { if (list.length) bits.push({ n: list.length, rank, text: text(list) }); }; // rank: what matters most, when not all can be said
   bit(of("danger"), 0, (l) => (l.length > 1 ? `${l.length} alarms` : `${DANGER[l[0].cls].toLowerCase()} ${l[0].place}`));
@@ -412,4 +414,51 @@ export function gather(xs, width, size) {
     for (let i = 1; i < l.length; i++) if (l[i].x - l[i - 1].x < size + 4) { const a = l[i - 1], b = l[i], n = a.of.length + b.of.length; l.splice(i - 1, 2, { x: (a.x * a.of.length + b.x * b.of.length) / n, of: [...a.of, ...b.of] }); again = true; break; }
   }
   return l;
+}
+
+/**
+ * Places on a line moved apart: each at least gaps[i] from the one before it (gaps[0]: from where the line begins, the
+ * last of the gaps: to its end at `width`), and all of them moved as little as can be (least squares: neighbours that
+ * would stand too close share one move). xs: where each is, in px, in order; gaps: one more than xs. Gaps that do not
+ * fit the line are all cut by the same share. pin { i, x, tight }: this one stands at x. Where the others on one side
+ * of it have no room for that, their gaps are cut, to `tight` of what was asked at most (1: not at all); only then does
+ * the pinned one give way.
+ */
+export function spread(xs, gaps, width, pin = null) {
+  const n = xs.length, sum = (l) => l.reduce((a, b) => a + b, 0), need = sum(gaps), all = need > width ? gaps.map((x) => (x * width) / need) : gaps;
+  const fit = (g, from, to, lo, hi) => { // xs[from .. to) between lo and hi
+    const off = [], pools = [], out = [];
+    for (let i = from, s = 0; i < to; i++) { s += g[i]; off.push(s); }
+    const room = Math.max(0, hi - lo - (off[off.length - 1] || 0) - g[to]);
+    for (let i = from; i < to; i++) {
+      pools.push({ sum: xs[i] - lo - off[i - from], n: 1 });
+      for (let p = pools.length - 1; p > 0 && pools[p - 1].sum / pools[p - 1].n > pools[p].sum / pools[p].n; p--) { pools[p - 1].sum += pools[p].sum; pools[p - 1].n += pools[p].n; pools.pop(); }
+    }
+    for (const p of pools) for (let k = 0; k < p.n; k++) out.push(lo + Math.min(room, Math.max(0, p.sum / p.n)) + off[out.length]);
+    return out;
+  };
+  if (!pin || !(pin.i >= 0 && pin.i < n)) return fit(all, 0, n, 0, width);
+  // (What is kept free at the line's two ends is not cut: only what stands between two things.)
+  const first = all[0], end = all[n], before = sum(all.slice(0, pin.i + 1)) - first, after = sum(all.slice(pin.i + 1)) - end, tight = Math.min(1, Math.max(0, pin.tight ?? 1));
+  const x = Math.max(first + before * tight, Math.min(width - end - after * tight, pin.x)), l = before > x - first ? (x - first) / before : 1, r = after > width - end - x ? (width - end - x) / after : 1;
+  const g = all.map((v, i) => (i === 0 || i === n ? v : v * (i <= pin.i ? l : r)));
+  return [...fit(g, 0, pin.i, 0, x), x, ...fit(g, pin.i + 1, n, x, width)];
+}
+/** A line as it is drawn, straight between the places that were set (ts: moments, xs: their px, both in order): the px of a moment. */
+export function place(ts, xs, t) {
+  const n = ts.length - 1;
+  if (!(t > ts[0])) return xs[0];
+  if (t >= ts[n]) return xs[n];
+  let i = 0;
+  while (i < n - 1 && ts[i + 1] <= t) i++;
+  return xs[i] + ((t - ts[i]) / Math.max(1e-9, ts[i + 1] - ts[i])) * (xs[i + 1] - xs[i]);
+}
+/** And back: the moment at a px of that line. */
+export function moment(ts, xs, x) {
+  const n = xs.length - 1;
+  if (!(x > xs[0])) return ts[0];
+  if (x >= xs[n]) return ts[n];
+  let i = 0;
+  while (i < n - 1 && xs[i + 1] <= x) i++;
+  return ts[i] + ((x - xs[i]) / Math.max(1e-9, xs[i + 1] - xs[i])) * (ts[i + 1] - ts[i]);
 }

@@ -13,7 +13,7 @@ import { clean, inRooms } from "./options.js";
 import { report, standing } from "./report.js";
 import { code, Store } from "./store.js";
 import { STYLES } from "./styles.js";
-import { ends, gather, gone, happened, label, movement, switched, switches, told, trip, usualDay } from "./trip.js";
+import { ends, gather, gone, happened, label, moment, movement, place, spread, switched, switches, told, trip, usualDay } from "./trip.js";
 import { bedStep, did, doing, isNight, outcome, patience, side, stepper, touch } from "./touch.js";
 import { caption, marks } from "./visits.js";
 import { ALARM, isOn } from "./world.js";
@@ -36,6 +36,8 @@ const starting = (h) => h?.config?.state === "NOT_RUNNING" || h?.config?.state =
 
 const PIC = 34, DOT = 9, CLEAR = 11.5, NEAR = 10; // px: a picture on the line, a dot, how far from now the edge of a dot stays (the knob, its ring and a hair), and how near a stretch of amber a finger finds it
 const RULER = [300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800]; // s: the steps of a line that are felt as ticks
+const FAN = 160, APART = PIC + 4, WIDE = 14, FILL = 0.85, TIGHT = 0.6, STILL = 4; // ms, px, px, two shares, px: a line of a time out moves apart in this long while it is looked at, each thing a picture and a hair from the next, a stretch of amber at least this wide, all of it on this much of the line at most; what the finger came down on stays under it as long as the things on one side of it need not stand nearer than this share of that; and a finger that has moved less than this rests
+const toScale = () => ({ on: false, at: -1e9, k: 0, pin: null }); // that line to scale: not moving, and nothing held in place
 const STAY = 800, SLIP = 12; // ms, px: a thing the finger passes on the line is shown at least this long, and then until the finger moves on by this much
 const HOLD = 8000, BRIEF = 2500, LISTED = 600; // ms: the line lets go of the past after this long, sooner when it shows nothing to look at or press; s: a Best Nest home's recordings are listed again
 const SEEN = "simple-status-seen"; // the last "while you were out" that was closed, on this device
@@ -53,6 +55,7 @@ class SimpleStatusCard extends HTMLElement {
     this._view = { open: null, sel: null, armed: null, note: "", more: null, temp: null, waits: [] };
     this._keys = []; this._scrub = null; this._pick = null; this._pics = new Map(); this._trip = null; this._events = []; this._sig = null; this._goAt = 0; this._armedAt = 0;
     // marks: what the day line holds behind now (who came by, what each time out told); held: the one under the finger.
+    this._drag = null; this._fan = toScale(); this._map = null; // drag: the finger on the line; fan, map: the line of a time out, moved apart while it is looked at: see _fanOut
     this._marks = []; this._dots = []; this._held = null; this._stop = null; this._at = null; this._grid = null; this._point = null; this._feltAt = -1e9; this._drawn = null; this._long = false; this._listedAt = 0; // (dots: where each mark is drawn, in px)
     // stale: { T, since }: the screen stands at T, when the house was last heard, until it has been read again (since: ms, when that began).
     // epoch: counts what makes a reading that is under way worthless (the connection went and came, the screen slept).
@@ -163,7 +166,7 @@ class SimpleStatusCard extends HTMLElement {
     // was sent goes on in the house, but no button waits for it any more.
     const v = this._view;
     clearTimeout(v.temp?.timer);
-    this._scrub = null; this._pick = null; this._held = null; this._stop = null; clearTimeout(this._pickT); this._drag = null; v.armed = null; v.sel = null; v.note = ""; v.more = null; v.waits = []; v.temp = null;
+    this._scrub = null; this._pick = null; this._held = null; this._stop = null; this._fan = toScale(); clearTimeout(this._pickT); this._drag = null; v.armed = null; v.sel = null; v.note = ""; v.more = null; v.waits = []; v.temp = null;
   }
 
   // ---- reading the home -------------------------------------------------------------------------------------------
@@ -357,7 +360,7 @@ class SimpleStatusCard extends HTMLElement {
       const line = root.querySelector(".line");
       line.addEventListener("pointerdown", (e) => { if (!this._world || (e.button !== undefined && e.button > 0)) return; try { line.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } this._drag = e.pointerId; this._stop = null; this._at = null; this._grid = null; this._point = null; this._scrubTo(e.clientX, e.timeStamp); });
       line.addEventListener("pointermove", (e) => { if (this._drag === e.pointerId) this._scrubTo(e.clientX, e.timeStamp); });
-      const end = (e) => { if (this._drag !== e.pointerId) return; this._drag = null; this._letGo(BRIEF, true); }; // (longer where there is something to look at or to press: see _letGo)
+      const end = (e) => { if (this._drag !== e.pointerId) return; this._drag = null; this._letGo(BRIEF, true); this._refresh(); }; // (longer where there is something to look at or to press: see _letGo)
       line.addEventListener("pointerup", end); line.addEventListener("pointercancel", end);
       line.addEventListener("keydown", (e) => {
         if (!this._world) return;
@@ -399,21 +402,27 @@ class SimpleStatusCard extends HTMLElement {
       // Something that happened, near the finger: its picture. Not from a stretch of amber it did not happen in: what
       // was left too long is read where the line shows it (on a long time out that is a few pixels, beside a picture
       // of 34). Between them: what the home was like then.
-      const px = x - r.left, span = end - start, there = start + Math.min(1, Math.max(0, px / r.width)) * span, reach = (span / Math.max(1, r.width)) * NEAR, X = (T) => ((T - start) / Math.max(1, span)) * r.width;
+      // All of it on the line as it is drawn: moved apart while it is looked at (see _fanOut), else to scale.
+      const px = x - r.left, span = end - start, fan = this._fan, M = this._map && this._map.ts[0] === start ? this._map : { ts: [start, end], xs: [0, r.width] }, X = (T) => place(M.ts, M.xs, T);
+      // While the line is still moving under a finger that rests, what the finger holds stays.
+      if ((fan.on ? fan.k < 1 : fan.k > 0) && this._at !== null && Math.abs(px - this._at) < STILL) return;
+      const there = moment(M.ts, M.xs, Math.min(r.width, Math.max(0, px))), edge = end - there < Math.max(60, span * 0.03) || r.width - px < r.width * 0.03;
       const late = this._late(now), on = late.find(([a, b]) => there >= a && there <= b), when = (k) => this._events.find((e) => e.key === k)?.t;
       const spots = (this._spots || []).filter((s) => !(on && !(when(s.key) >= on[0] && when(s.key) <= on[1])));
       const at = spots.filter((s) => Math.abs(s.x - px) <= PIC * 0.75).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
       // Amber a little beside the finger draws it in, and it is read where it was said (first to last: see _late).
-      const hit = at ? null : on || late.filter(([a, b]) => there >= a - reach && there <= b + reach).sort((p, q) => Math.abs((p[2] + p[3]) / 2 - there) - Math.abs((q[2] + q[3]) / 2 - there))[0];
+      const hit = at ? null : on || late.filter(([a, b]) => px >= X(a) - NEAR && px <= X(b) + NEAR).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px) - Math.abs(X((q[2] + q[3]) / 2) - px))[0];
       // All of it is held a moment, so nothing is gone the instant the finger is past it (see _catch).
       const all = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, key: s.key })), ...late.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), late: l }))];
       const under = at ? all.find((s) => s.key === at.key) : hit ? all.find((s) => s.late === hit) : null;
-      const home = !under && this._trip.out && end - there < Math.max(60, span * 0.03), stop = this._catch(px, t, under, all, home);
+      const home = !under && this._trip.out && edge, stop = this._catch(px, t, under, all, home);
+      // Where the finger came down stays under it while the line moves apart: the thing it is on, or that moment.
+      if (!fan.on) fan.pin = stop && stop.key !== undefined ? { key: stop.key, x: px, w: r.width } : { t: stop ? Math.min(stop.late[1] - 0.001, Math.max(stop.late[0], there)) : there, x: px, w: r.width };
       this._ruler(px, t, there - start, span, r.width, home ? "now" : null);
       if (stop && stop.key !== undefined) return this._choose(stop.key);
       this._pick = null;
       const T = stop ? Math.min(stop.late[3], Math.max(stop.late[2], there)) : there;
-      this._scrub = this._trip.out && end - T < Math.max(60, span * 0.03) ? null : T;
+      this._scrub = this._trip.out && (stop ? end - T < Math.max(60, span * 0.03) : edge) ? null : T;
       this._view.sel = null; this._view.open = null; this._view.note = ""; this._view.more = null;
       return this._refresh();
     }
@@ -631,7 +640,7 @@ class SimpleStatusCard extends HTMLElement {
       p.then((found) => { if (this._looking === p) this._looking = null; if (found && this._world === w) this._refresh(); });
     }
     this._moved = moved;
-    if (tr?.out !== this._trip?.out || (tr?.out ? tr.from !== this._trip.from : tr?.to !== this._trip?.to)) { this._scrub = null; this._pick = null; this._held = null; this._stop = null; this._trail = null; }
+    if (tr?.out !== this._trip?.out || (tr?.out ? tr.from !== this._trip.from : tr?.to !== this._trip?.to)) { this._scrub = null; this._pick = null; this._held = null; this._stop = null; this._trail = null; this._fan = toScale(); }
     this._trip = tr; this._events = events; this._news = events.filter((e) => !e.cleared);
   }
   /** The address of a picture of this Home Assistant, signed when it needs to be. "": not yet, or there is none. */
@@ -830,26 +839,85 @@ class SimpleStatusCard extends HTMLElement {
     line.setAttribute("aria-valuetext", live && !this._stale ? `Now, ${clock(now, tz, o)}${past.length ? `. ${past.length} ${past.length === 1 ? "thing" : "things"} happened earlier.` : ""}` : held ? caption(held, tz, o).join(", ") : clock(T, tz, o));
   }
 
+  /**
+   * The line of a time out while it is looked at (a finger on it, or something of it shown): what stands too close to
+   * be told apart moves apart, each thing that happened a picture and a hair from the next, a stretch of amber wide
+   * enough to find, all by as little as can be (see spread), and the quiet hours between give way. It takes FAN ms, and
+   * goes back the same way when the line shows now again. Where the finger came down stays under the finger (pin).
+   * -> null while the line is to scale, else { ev: the px of each event, am: [from, to] px of each stretch of amber };
+   * this._map: the line as it is drawn, for whoever asks where a moment is or which moment is at a px.
+   */
+  _fanOut(l, amber, groups, start, end, width, want) {
+    const f = this._fan, span = Math.max(1, end - start), px = (t) => Math.min(1, Math.max(0, (t - start) / span)) * width, ease = (u) => 1 - (1 - u) ** 3, back = (y) => 1 - Math.cbrt(1 - y);
+    const t = performance.now(), calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (want !== f.on) { f.on = want; f.at = t - (calm ? FAN : back(want ? f.k : 1 - f.k) * FAN); } // (turned round on its way: from where it is)
+    const u = Math.min(1, Math.max(0, (t - f.at) / FAN)), k = want ? ease(u) : 1 - ease(u);
+    f.k = k; this._map = { ts: [start, end], xs: [0, width] };
+    if (u < 1) this._refresh(); else if (!want) f.pin = null;
+    if (!k || !(l.length + amber.length)) return null;
+    // Every place that is kept apart, in order: the things that happened (each from where it stands to scale, with
+    // the others it is drawn as one with) and both ends of each stretch of amber.
+    const home = []; groups.forEach((g) => g.of.forEach((i) => { home[i] = g.x; }));
+    const pts = [...l.map((e, i) => { const at = Math.min(end, Math.max(start, e.t)), j = amber.findIndex(([a, b]) => at >= a && at <= b); return { t: at, x: home[i], ev: i, ord: j < 0 ? 0 : 3 * j + 1 }; }), ...amber.flatMap(([a, b], j) => [{ t: a, x: px(a), am: j, ord: 3 * j }, { t: b, x: px(b), am: j, ord: 3 * j + 2 }])].sort((p, q) => p.t - q.t || p.ord - q.ord);
+    // How far each stands from the one before it: two things a picture and a hair; a thing beside a stretch of amber
+    // clear of it, and one that happened in it a picture from its ends (the amber is found on either side of it); the
+    // ends of a stretch, and two stretches, far enough to be found. At the line's ends: half a picture, and the knob.
+    const is = (p) => p.ev !== undefined, last = PIC / 2 + (this._trip.out ? 24 : 0), within = (e, a) => e.ord === 3 * a.am + 1;
+    const apart = (a, b) => (!a ? (is(b) ? PIC / 2 : 0) : !b ? (is(a) ? last : 0) : is(a) && is(b) ? APART : !is(a) && !is(b) ? (a.am === b.am ? WIDE : 4) : (is(a) ? within(a, b) : within(b, a)) ? PIC : APART / 2);
+    const gaps = []; for (let i = 0; i <= pts.length; i++) gaps.push(apart(pts[i - 1], pts[i]));
+    // (The last thing keeps clear of the line's end also when amber runs on behind it.)
+    let tail = pts.length - 1; while (tail >= 0 && !is(pts[tail])) tail--;
+    if (tail >= 0 && tail < pts.length - 1) gaps[tail + 1] = Math.max(gaps[tail + 1], last - gaps.slice(tail + 2).reduce((a, b) => a + b, 0));
+    // (Many things: nearer each other, so that some of the line stays for the hours between.)
+    const need = gaps.reduce((a, b) => a + b, 0), free = gaps[0] + gaps[gaps.length - 1];
+    if (need > FILL * width && need > free) { const cut = Math.max(0, FILL * width - free) / (need - free); for (let i = 1; i < gaps.length - 1; i++) gaps[i] *= cut; }
+    let pin = null;
+    if (f.pin) {
+      const x = f.pin.x * (width / (f.pin.w || width));
+      if (f.pin.key !== undefined) { const i = pts.findIndex((p) => is(p) && l[p.ev].key === f.pin.key); if (i >= 0) pin = { i, x, tight: TIGHT }; }
+      else {
+        // A moment: a place of its own between its neighbours. They keep their distance from each other (and from the
+        // line's ends), each its share of it by how far it is from the finger, so the finger itself moves nothing.
+        let i = pts.findIndex((p) => p.t > f.pin.t); if (i < 0) i = pts.length;
+        const g = gaps[i], a = pts[i - 1], b = pts[i], left = Math.max(0, x - (a ? a.x : 0)), right = Math.max(0, (b ? b.x : width) - x), of = left + right;
+        pts.splice(i, 0, { t: Math.min(end, Math.max(start, f.pin.t)), x: px(f.pin.t) }); gaps.splice(i, 1, ...(!a ? [0, Math.max(0, g - x)] : !b ? [Math.max(0, g - (width - x)), 0] : of ? [(g * left) / of, (g * right) / of] : [g / 2, g / 2])); pin = { i, x, tight: TIGHT };
+      }
+    }
+    for (let i = 1; i < pts.length; i++) pts[i].x = Math.max(pts[i].x, pts[i - 1].x);
+    const to = spread(pts.map((p) => p.x), gaps, width, pin), xs = pts.map((p, i) => p.x + k * (to[i] - p.x)), ev = [], am = amber.map(() => [0, 0]);
+    pts.forEach((p, i) => { if (is(p)) ev[p.ev] = xs[i]; else if (p.am !== undefined) am[p.am][p.ord % 3 ? 1 : 0] = xs[i]; });
+    this._map = { ts: [start, ...pts.map((p) => p.t), end], xs: [0, ...xs, width] };
+    return { ev, am };
+  }
+
   /** The trip: from when the last one left until now, and what happened on the way, as pictures in their place. */
   _tripLine(said, now, T, live, o) {
     const root = this.shadowRoot, w = this._world, line = root.querySelector(".line"), tr = this._trip, l = this._events, { start, end } = this._range(now);
-    const width = line.getBoundingClientRect().width || 338, share = (t) => Math.min(1, Math.max(0, (t - start) / Math.max(1, end - start))), X = (t) => `${(share(t) * 100).toFixed(2)}%`;
-    let m = `<div class="track"></div><div class="seg out" style="left:0;width:100%"></div>`;
-    const open = live ? [...said.loose, ...said.alarm].filter((x) => x.since !== null) : [];
-    for (const [a, b] of this._amber(now, open.length > 0, end)) m += `<div class="seg late" style="left:${X(a)};width:${((share(b) - share(a)) * 100).toFixed(2)}%"></div>`;
-    for (const e of l) if (e.kind === "offline") m += `<div class="seg gap" style="left:${X(e.t)};width:${((share(e.end) - share(e.t)) * 100).toFixed(2)}%"></div>`; // nothing was watching: the line breaks off
+    const width = line.getBoundingClientRect().width || 338, share = (t) => Math.min(1, Math.max(0, (t - start) / Math.max(1, end - start))), pc = (x) => `${(x * 100).toFixed(2)}%`;
+    const open = live ? [...said.loose, ...said.alarm].filter((x) => x.since !== null) : [], amber = this._amber(now, open.length > 0, end);
     const room = width - (tr.out ? 24 : 0), chosen = l.length ? this._chosen() : -1, ring = chosen >= 0 && l.length > 1 && live && (this._pick !== null || said.tone === "calm"), groups = gather(l.map((e) => share(e.t) * width), room, PIC);
+    // Looked at, the line moves apart where it is crowded (see _fanOut): `at` is where a moment stands on it then, as a share of its width.
+    const fan = this._fanOut(l, amber, groups, start, end, width, this._drag !== null || this._pick !== null || this._scrub !== null), map = this._map, at = fan ? (t) => place(map.ts, map.xs, t) / width : share;
+    let m = `<div class="track"></div><div class="seg out" style="left:0;width:100%"></div>`;
+    amber.forEach(([a, b], j) => { const [x, y] = fan ? fan.am[j].map((v) => v / width) : [share(a), share(b)]; m += `<div class="seg late" style="left:${pc(x)};width:${pc(y - x)}"></div>`; });
+    for (const e of l) if (e.kind === "offline") m += `<div class="seg gap" style="left:${pc(at(e.t))};width:${pc(at(e.end) - at(e.t))}"></div>`; // nothing was watching: the line breaks off
     this._spots = [];
-    for (const g of groups) {
+    const ev = (x, pic, sel, more) => `<div class="ev${pic ? "" : " bare"}${more}${sel ? " sel" : ""}" style="left:${x.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}`;
+    if (fan) {
+      // Each thing by itself: what was put away first (small dots, under the pictures), then as they happened.
+      const put = (i) => !!l[i].cleared && i !== chosen;
+      l.forEach((e, i) => this._spots.push({ key: e.key, x: fan.ev[i] }));
+      for (const i of l.map((_, j) => j).sort((a, b) => put(b) - put(a) || a - b)) { const e = l[i], old = put(i), pic = old ? null : this._picOf(e); m += `${ev(fan.ev[i], pic, ring && i === chosen, old ? " old" : !pic && e.kind === "danger" ? " bad" : !pic && e.kind === "offline" ? " hole" : "")}</div>`; }
+    } else for (const g of groups) {
       const news = g.of.filter((i) => !l[i].cleared), old = !news.length && !g.of.includes(chosen), top = g.of.includes(chosen) ? chosen : (news.length ? news : g.of)[(news.length ? news : g.of).length - 1], e = l[top], pic = old ? null : this._picOf(e), n = g.of.length, count = old ? 0 : news.length || n;
       g.of.forEach((i, k) => this._spots.push({ key: l[i].key, x: g.x + (n > 1 ? (k / (n - 1) - 0.5) * PIC : 0) }));
-      m += `<div class="ev${pic ? "" : " bare"}${old ? " old" : !pic && g.of.some((i) => l[i].kind === "danger") ? " bad" : !pic && g.of.every((i) => l[i].kind === "offline") ? " hole" : ""}${ring && top === chosen ? " sel" : ""}" style="left:${g.x.toFixed(1)}px">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}${count > 1 ? `<i>${count}</i>` : ""}</div>`;
+      m += `${ev(g.x, pic, ring && top === chosen, old ? " old" : !pic && g.of.some((i) => l[i].kind === "danger") ? " bad" : !pic && g.of.every((i) => l[i].kind === "offline") ? " hole" : "")}${count > 1 ? `<i>${count}</i>` : ""}</div>`;
     }
     this._set(root.querySelector(".marks"), m);
     const knob = root.querySelector(".knob");
-    knob.style.left = X(T); knob.className = `knob${live ? (tr.out ? (this._stale ? " away" : open.length ? " late" : "") : " gone") : " away"}`;
+    knob.style.left = pc(at(T)); knob.className = `knob${live ? (tr.out ? (this._stale ? " away" : open.length ? " late" : "") : " gone") : " away"}`;
     // (not live: the line ends at the hour the house was last heard, not at "now")
-    this._set(root.querySelector(".hours"), ends(this._stale && tr.out ? { ...tr, out: false } : tr, w.tz, o).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${(t.at * 100).toFixed(1)}%`}">${esc(t.text)}</span>`).join(""));
+    this._set(root.querySelector(".hours"), ends(this._stale && tr.out ? { ...tr, out: false } : tr, w.tz, o).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${((fan && t.at ? at(start + t.at * (end - start)) : t.at) * 100).toFixed(1)}%`}">${esc(t.text)}</span>`).join(""));
     const e = l[chosen];
     line.setAttribute("aria-valuetext", !live ? clock(T, w.tz, o) : e ? label(e, false, w.tz, { ...o, now }).join(", ") : `Now, ${clock(now, w.tz, o)}`);
   }

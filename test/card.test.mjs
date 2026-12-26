@@ -484,6 +484,106 @@ test("on a trip, a quick pass does not skip the amber, and the finger at now is 
   c.done();
 });
 
+/** The pictures and dots on a trip's line: [px, the count on it or ""], as drawn. */
+const evs = (c) => [...marks(c.el).matchAll(/<div class="ev[^"]*" style="left:([\d.]+)px">(?:<img[^>]*>)?(?:<i>(\d+)<\/i>)?/g)].map((m) => [+m[1], m[2] || ""]);
+/** Two frames: the one in which the line begins to move, and the one after it has. */
+const settle = () => { advance(200); advance(200); };
+
+test("on a trip, things too close to tell apart move apart while the line is looked at, and back when it shows now", async () => {
+  // Moment I, a week away on a line of 288 px: six things, three of them one picture with a count.
+  const c = await open("I");
+  advance(5000);
+  const keys = c.el._events.map((e) => e.key), scale = evs(c);
+  assert.deepEqual(scale.map((e) => e[1]), ["", "3", "", ""], "to scale: three of them stand as one");
+  drag(c.el, [[285, 0]]); // a finger comes down at now
+  assert.deepEqual(evs(c), scale, "it begins where it stood");
+  advance(60);
+  assert.equal(evs(c).length, 6, "on its way: each by itself");
+  advance(200);
+  const apart = evs(c), xs = apart.map((e) => e[0]).sort((a, b) => a - b);
+  assert.deepEqual(apart.map((e) => e[1]), ["", "", "", "", "", ""], "no count: each has its own place");
+  assert.ok(xs.every((x, i) => !i || x - xs[i - 1] >= 36), `a picture apart: ${xs}`);
+  assert.ok(xs[0] >= 17 && xs[5] <= 288 - 41, `inside the line, clear of the knob at now: ${xs}`);
+  assert.deepEqual(c.el._spots.map((s) => s.key), keys, "in the order they happened");
+  assert.doesNotMatch(when(c.el), /^Earlier/, "the finger at now is still now");
+  // A slow drag to the left end finds every one of them, one after the other.
+  const found = [];
+  for (let x = 285, t = 1000; x > 8; x -= 3, t += 30) { drag(c.el, [[x, t]], true); if (c.el._pick !== null && found[found.length - 1] !== c.el._pick) found.push(c.el._pick); }
+  assert.deepEqual(found, [...keys].reverse());
+  assert.equal(caught(c), 6, "and each is felt");
+  // Back at now, and let go: the line stands to scale again.
+  drag(c.el, [[285, 60000]], true); lift(c.el);
+  settle();
+  assert.deepEqual(evs(c), scale);
+  assert.equal(c.el._fan.pin, null);
+  c.done();
+});
+
+test("what the finger comes down on stays under the finger while the line moves apart, and its neighbours come within reach", async () => {
+  const c = await open("I");
+  advance(5000);
+  const [a, b, d] = c.el._spots.slice(1, 4), at = (k) => c.el._spots.find((s) => s.key === k.key).x, x = b.x + 2;
+  assert.ok(d.x - a.x <= 34.5, "to scale the three are found within one picture");
+  drag(c.el, [[x, 0]]);
+  assert.equal(c.el._pick, b.key, "the middle one");
+  advance(60);
+  drag(c.el, [[x + 2, 70]], true); // the finger rests, as a finger does: what it holds stays while the others are on their way
+  assert.equal(c.el._pick, b.key);
+  advance(200);
+  assert.ok(Math.abs(at(b) - x) < 0.5, `it stands where the finger is: ${at(b)} at ${x}`);
+  assert.ok(at(b) - at(a) >= 36 && at(d) - at(b) >= 36, "and the others a picture away on either side");
+  drag(c.el, [[x + 30, 2000]], true);
+  assert.equal(c.el._pick, d.key, "the next one, by moving on a little");
+  drag(c.el, [[x - 30, 2100]], true);
+  assert.equal(c.el._pick, a.key, "and the one before");
+  // Let go: while one of them is shown the line stays apart, and each can be touched by itself.
+  lift(c.el); advance(3000);
+  assert.equal(evs(c).length, 6);
+  scrub(c.el, at(d));
+  assert.equal(c.el._pick, d.key);
+  assert.ok(Math.abs(at(b) - x) < 0.5, "a second touch moves nothing");
+  // It is shown for a minute; then the line shows now, to scale.
+  advance(61000); settle();
+  assert.equal(c.el._pick, null); assert.equal(evs(c).length, 4);
+  c.done();
+});
+
+test("the line moves apart for the arrow keys too, at once for who wants no motion, and a narrow stretch of amber grows wide enough to find", async () => {
+  const c = await open("I"), key = (k) => { c.el.shadowRoot.parts[".line"].on.keydown({ key: k, preventDefault() {} }); frame(); };
+  advance(5000);
+  key("ArrowLeft"); settle();
+  assert.equal(evs(c).length, 6);
+  const xs = evs(c).map((e) => e[0]).sort((p, q) => p - q);
+  assert.ok(xs.every((v, i) => !i || v - xs[i - 1] >= 36), `no finger: each as near its own place as the others let it: ${xs}`);
+  c.done();
+  globalThis.matchMedia = () => ({ matches: true });
+  try {
+    const d = await open("I");
+    advance(5000);
+    drag(d.el, [[285, 0]]);
+    assert.equal(evs(d).length, 6, "no sliding: there at once");
+    drag(d.el, [[285, 100]], true); lift(d.el); advance(20);
+    assert.equal(evs(d).length, 4, "and back at once");
+    d.done();
+  } finally { delete globalThis.matchMedia; }
+  // A week away, and the garage lit by the schedule for three hours of it, two days ago: 5 px of amber, beside a picture.
+  const f = await open("I", { change: (m) => {
+    const e = "light.garage", t = m.now - 50 * 3600, by = (at, state) => ({ when: at, entity_id: e, state, context_event_type: "automation_triggered", context_entity_id: "automation.lights_by_the_clock" });
+    m.ev[e] = [...(m.ev[e] || []), [t, "on"], [t + 200 * 60, "off"]]; m.log.push(by(t, "on"), by(t + 200 * 60, "off"));
+  } });
+  advance(5000);
+  const late = () => { const m = marks(f.el).match(/seg late" style="left:([\d.]+)%;width:([\d.]+)%/); return [(288 * +m[1]) / 100, (288 * +m[2]) / 100]; };
+  const [left, width] = late(), finger = left + width / 2;
+  assert.ok(width < 6, `to scale it is a sliver: ${width}`);
+  drag(f.el, [[finger, 0]]); settle();
+  const [l2, w2] = late(), near = evs(f).map((e) => e[0]).filter((v) => Math.abs(v - finger) < 60);
+  assert.ok(w2 >= 12, `wide enough to find: ${w2}`);
+  assert.ok(l2 <= finger && l2 + w2 >= finger, `and still under the finger: ${l2} + ${w2} at ${finger}`);
+  assert.ok(near.every((v) => v <= l2 - 16 || v >= l2 + w2 + 16), `the pictures beside it stand clear of it: ${near}`);
+  assert.match(heading(f.el), /^The garage lights have been on/);
+  f.done();
+});
+
 test("at home, a visit the finger passes on the day line is caught the same way", async () => {
   // Moment M, 9:10 PM: who came by stands at 80.3, 98.4, 151 and 166 of 288 px (a dot is found from 7 px); now is at 182.
   const c = await open("M");
@@ -554,7 +654,7 @@ test("“Turn off the TV”, and the TV goes silent with it: the sentence lets g
   press(c.el, "Turn off the TV"); await flush(); advance(1000);
   assert.deepEqual(c.calls, [["media_player", "turn_off", tv]]);
   assert.match(caption(c.el), /^Living room TV off, \d+:\d\d\.$/);
-  assert.equal(heading(c.el), "The TV was on in the living room for 30 min.", "what is left of it is what the trip tells: it came on by itself in the empty house");
+  assert.equal(heading(c.el), "The TV was on in the living room for 30 min, until 2:40.", "what is left of it is what the trip tells: it came on by itself in the empty house");
   assert.deepEqual(buttons(c.el), []);
   c.done();
   // Silent by itself: said for two more minutes (a restart looks the same), then let go.
@@ -563,7 +663,7 @@ test("“Turn off the TV”, and the TV goes silent with it: the sentence lets g
   d.set(tv, "unavailable"); advance(60 * 1000);
   assert.match(heading(d.el), /^The TV has been on/);
   advance(90 * 1000); await flush(); advance(1000); // (the logbook has answered: nobody asked for it)
-  assert.equal(heading(d.el), "The TV was on in the living room for 30 min.");
+  assert.equal(heading(d.el), "The TV was on in the living room for 30 min, until 2:40.");
   assert.deepEqual(buttons(d.el), []);
   d.done();
 });

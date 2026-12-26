@@ -41,7 +41,9 @@ const on = (h, min) => [[ago(h), "on"], [ago(h) + min * MIN, "off"]];
 test("a TV that comes on in the empty house, by nobody's asking, is told with its length", async () => {
   const r = await house({ rows: { [TV]: on(4, 30) } });
   assert.deepEqual(r.kinds, ["switch"]);
-  assert.equal(r.said, "The TV was on in the den for 30 min.");
+  assert.equal(r.said, "The TV was on in the den for 30 min, until 8:00.");
+  // (Until when, so that "was on" is not read as "is on"; told on a later day, with the day.)
+  assert.match(told(r.events, true, TZ, { ...r.o, now: NOW + 2 * DAY }), /^The TV was on in the den for 30 min, until [A-Z][a-z]{2} 8:00\.$/);
   assert.deepEqual(r.under(0), ["7:30", ""], "the line above says it: under the mark stands when");
   assert.equal(r.asked.length, 1, "one short question");
   assert.ok(Date.parse(r.asked[0].end_time) - Date.parse(r.asked[0].start_time) <= 60000 && !r.asked[0].entity_ids);
@@ -58,7 +60,7 @@ test("what Home Assistant did is not told: an automation, a script, or a scene t
   // The same lights, and an automation that ran a minute earlier: not its doing.
   r = await house({ rows: { [L1]: on(4, 45), [L2]: on(4, 45) }, log: [{ when: ago(4) - 60, entity_id: "automation.evening_lights", message: "triggered by sunset" }, out] });
   assert.deepEqual(r.kinds, ["switch"]);
-  assert.equal(r.said, "Lights were on in the hall for 45 min.");
+  assert.equal(r.said, "Lights were on in the hall for 45 min, until 8:15.");
   // A script that ended just before did nothing.
   r = await house({ rows: { [TV]: on(4, 30) }, log: [{ when: ago(4) - 2, entity_id: "script.goodnight", state: "off" }] });
   assert.deepEqual(r.kinds, ["switch"]);
@@ -76,7 +78,7 @@ test("a rule that answers the TV coming on did not turn it on, and a TV that onl
   ];
   let r = await house({ rows: { [TV]: [[t + 0.003, "on"], [t + 30 * MIN, "off"]], [SPEAKER]: [[t, "playing"], [t + 30 * MIN, "idle"]] }, things: box, log });
   assert.deepEqual(r.kinds, ["switch"], "one thing, told once");
-  assert.equal(r.said, "The TV was on in the den for 30 min.");
+  assert.equal(r.said, "The TV was on in the den for 30 min, until 8:00.");
   // An automation that ran a moment AFTER the TV came on, set off by something else (a sensor that saw its power): an answer too.
   r = await house({ rows: { [TV]: on(4, 30) }, log: [{ when: t + 1, entity_id: "automation.tv_backlight", context_entity_id: "binary_sensor.den_tv_power" }] });
   assert.deepEqual(r.kinds, ["switch"]);
@@ -110,7 +112,7 @@ test("lights that fade out say “on” again for a moment: an echo of Home Assi
   assert.deepEqual(r.kinds, []);
   // The same an hour after the lights went out: that is somebody, or something.
   const late = await house({ rows: { [L1]: [[ago(12), "on"], [ago(5), "off"], [ago(4), "on"], [ago(4) + 20 * MIN, "off"]] }, log: [log[0]] });
-  assert.equal(late.said, "Lights were on in the hall for 20 min.");
+  assert.equal(late.said, "Lights were on in the hall for 20 min, until 7:50.");
 });
 
 test("a logbook that cannot be read tells nothing, and is asked again", async () => {
@@ -145,9 +147,9 @@ test("a blink is nothing: a soundbar that reconnects, a bulb that flickers", asy
 
 test("a TV and the speaker under it are one thing; a speaker alone is music", async () => {
   let r = await house({ rows: { [TV]: on(4, 30), [SPEAKER]: [[ago(4) + 5, "playing"], [ago(4) + 30 * MIN, "idle"]] } });
-  assert.deepEqual(r.kinds, ["switch"]); assert.equal(r.said, "The TV was on in the den for 30 min.");
+  assert.deepEqual(r.kinds, ["switch"]); assert.equal(r.said, "The TV was on in the den for 30 min, until 8:00.");
   r = await house({ rows: { [SPEAKER]: [[ago(4), "playing"], [ago(3), "idle"]] } });
-  assert.equal(r.said, "Music played in the den for 1 h.");
+  assert.equal(r.said, "Music played in the den for 1 h, until 8:30.");
   r = await house({ rows: { [SPEAKER]: [[ago(1), "playing"]] } });
   assert.match(r.events.map((e) => label(e, false, TZ, r.o).join(" ")).join("|"), /Music started in the den/);
 });
