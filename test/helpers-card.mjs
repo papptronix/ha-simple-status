@@ -93,4 +93,4 @@ export const caption = (el) => (slot(el).match(/<div class="cap(?: names)?">(.*?
 export const marks = (el) => el.shadowRoot.parts[".marks"]?.innerHTML || "";
 /** A tap on the button with these words. */
 export function press(el, label) { const i = buttons(el).indexOf(label); if (i < 0) throw new Error(`no button ${label}: ${buttons(el)}`); tap(el, "do", String(i)); }
-export const when = (el) => (top(el).match(/<div class="when">(.*?)<\/div>/) || [])[1]?.replace(/<[^>]+>/g, "") || "";
+export const when = (el) => { const h = (top(el).match(/<div class="when">(.*?)<\/div>/) || [])[1] || "", [, words, , corner] = h.match(/^(.*?)(<button class="corner"[^>]*>(.*?)<\/button>)?$/) || []; return `${words.replace(/<i class="see".*?<\/i>/g, "").replace(/<i aria-hidden="true">·<\/i>/g, " · ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/^ · /, "")}${corner ? ` | ${corner}` : ""}`; };

@@ -154,6 +154,9 @@ export async function lookBack(hass, world, now, seen = () => {}) {
     if (Object.keys(caught).length) { caughtBy(world, caught); world.sightings.sort((a, b) => a.t - b.t); more = true; }
     if (await daysBefore(hass, world, now)) more = true;
     seen();
+    // How warm it was on the days before the last two: the line says it for every moment of the trip.
+    const warm = await older(world.units.filter((u) => u.kind === "climate").map((u) => u.key), MOVED, { minimal_response: false, no_attributes: false });
+    for (const [e, rows] of Object.entries(warm)) if (Array.isArray(rows)) { const had = world.climate[e] || [], t = had[0]?.[0] ?? Infinity; world.climate[e] = [...rows.filter((r) => r && r.lu < t).map((r) => [r.lu, reading(r.a)]), ...had]; more = true; }
     const from = Math.min(far, ...day.map((t) => Math.max(t.from, dayStart(now, world.tz))));
     // (Only a start within a time out can end an outage that is told: one after everybody was home again is not asked about.)
     if (await causes(hass, world, now)) more = true;

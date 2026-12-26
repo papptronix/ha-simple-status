@@ -80,7 +80,7 @@ test("at night an unlocked door is a loose end whatever the habit, and says how 
   const s = m.tell();
   assert.equal(text(s.hero), "The front door is unlocked.");
   assert.equal(s.loose[0].why, "night");
-  assert.equal(s.why, "Locked at this hour on 10 of the last 10 nights.");
+  assert.equal(s.because, "Locked at this hour on 10 of the last 10 nights.");
   assert.deepEqual(s.go.calls.map((c) => [c.how, c.entity, c.ask]), [["lock", "lock.front_door", true]]);
   assert.equal(s.go.label, "Lock the front door");
 });
@@ -92,7 +92,7 @@ test("a lock the house cannot turn is said, but gets no button", () => {
   const s = m.tell();
   assert.equal(text(s.hero), "The front door is unlocked.");
   assert.equal(s.go, null);
-  assert.equal(s.does, "This one needs a hand: the house cannot do it.");
+  assert.equal(s.does, "");
 });
 
 test("lights in a room someone is using are no loose end; once the room is empty they are", () => {
@@ -102,7 +102,7 @@ test("lights in a room someone is using are no loose end; once the room is empty
   const empty = tiny({ areas: AREAS, things: base({ ...lights, "binary_sensor.garage_motion": ["Garage motion", "garage", { device_class: "motion" }, "off", NOW - 35 * 60] }), history: { "light.garage": [[LONG, "off"]], "binary_sensor.garage_motion": [[LONG, "off"], [NOW - 36 * 60, "on"]] } });
   const s = empty.tell();
   assert.equal(text(s.hero), "The garage lights are still on.");
-  assert.equal(s.why, "Off at this hour on 10 of the last 10 nights.");
+  assert.equal(s.because, "Off at this hour on 10 of the last 10 nights.");
   assert.deepEqual(s.go.calls.map((c) => [c.how, c.key]), [["off", "lights:garage"]]);
 });
 

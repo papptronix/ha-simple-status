@@ -89,7 +89,7 @@ test("a sitter twice a day for six days: “Someone came in 11 times.”, eleven
   assert.ok(m.events.every((e) => e.kind === "entry" && Math.abs(e.end - e.t - 21 * 60) < 1));
   assert.equal(m.said, "Someone came in 11 times.");
   assert.deepEqual(m.notes, [], "movement that a door led to is nobody's habit");
-  assert.deepEqual(m.under(10), ["Mon 6:00 · 21 min", "Front door"]);
+  assert.deepEqual(m.under(10), ["Mon 6:00 PM · 21 min", "Front door"]);
   // With a cat in the kitchen all the while: the kitchen is the cat's, said once, and the comings are told by the hall.
   const cat = house({ left: day(6, 9), rows: { ...rows, [KIT]: moved(...visits.flatMap((h) => [h - 3 * MIN, h - 12 * MIN]), ...[5, 4, 3, 2, 1, 0].flatMap((k) => [day(k, 11), day(k, 14)])) } });
   assert.deepEqual(cat.notes, ["Movement in the kitchen is usual while nobody is home."]);
@@ -114,10 +114,10 @@ test("still going on: “Someone is inside, since 11:27.”, until the house has
   assert.deepEqual(more.under(1), ["11:27", "Front door"], "no length yet");
   // A sensor that stays on while someone is in the room: inside for as long as it says so, and on another day it says which.
   const stays = { [FRONT]: used(3 * MIN), [LIV]: [[ago(2 * MIN), "on"]] };
-  assert.equal(house({ rows: stays, now: NOW + 3 * H }).said, "Someone is inside, since Tue 11:27.");
+  assert.equal(house({ rows: stays, now: NOW + 3 * H }).said, "Someone is inside, since Tue 11:27 PM.");
   const left = house({ rows: { ...stays, [LIV]: [[ago(2 * MIN), "on"], [NOW + 3 * H - 180, "off"]] }, now: NOW + 3 * H + 20 * 60 });
   assert.equal(left.said, "Someone came in for 3 h.");
-  assert.deepEqual(left.under(0, false), ["Tue 11:27 · 3 h", "Front door"]);
+  assert.deepEqual(left.under(0, false), ["Tue 11:27 PM · 3 h", "Front door"]);
 });
 
 test("a door with nothing moving after it stays a door, and a home without motion sensors is told as before", () => {
@@ -193,7 +193,7 @@ test("the demo's week away: the neighbour who came in to water the plants is one
   await lookBack(m.hass, m.world, m.now);
   const tr = trip(m.world, m.now), l = happened(m.world, tr), o = { h12: true, now: m.now }, e = l.find((x) => x.kind === "entry");
   assert.equal(l.filter((x) => ["entry", "door", "motion"].includes(x.kind)).length, 2, "her coming, and whatever it was in the garage");
-  assert.deepEqual(label(e, false, TZ, o), ["Sun 3:15 · 20 min", "Neighbour with a watering can"]);
+  assert.deepEqual(label(e, false, TZ, o), ["Sun 3:15 PM · 20 min", "Neighbour with a watering can"]);
   assert.deepEqual([e.place, e.pics, e.path], ["the back door", ["/demo/neighbour.svg"], "/demo/?clip=5"]);
   assert.deepEqual(movement(m.world, tr).notes, []);
 });

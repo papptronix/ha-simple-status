@@ -83,7 +83,7 @@ export function touch(w, said, k, T, hass, keep) {
   }
   if (u?.kind === "climate") {
     const r = w.climateAt(u, T), guarded = u.area && said.guarded?.has(u.area), step = guarded ? null : stepper(hass, k, keep);
-    return { title: bare(u.name), text: known(r?.current) && Number.isFinite(+r.current) ? `${w.deg(r.current)}° now` : "", open: k, step, keys: [] };
+    return { title: bare(u.name), text: known(r?.current) && Number.isFinite(+r.current) ? `${w.deg(r.current)}° now` : "", open: k, step, keys: f?.group === "cold" && f.tier === "loose" ? [{ label: night ? "Fine tonight" : "Fine today", act: "fine", quiet: true, link: true, always: "" }] : [] }; // (a workshop that is meant to be cold can be let off: a quiet word)
   }
   // One room's lights that are on as usual: the same line as lights left on, its own "Turn off" in one tap, and
   // nothing to teach. In a guarded room the line, and no button.

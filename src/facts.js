@@ -56,6 +56,8 @@ export function facts(w, T, { live = false, teach = {} } = {}) {
       continue;
     }
     if (!a.on) continue;
+    const ice = k === "climate" ? w.cold(u, T) : null; // the heating does not keep up: the one thing about warmth that cannot wait
+    if (ice) { const f = { u, tier: "loose", group: "cold", why: "cold", fix: null, since: ice.since, atLeast: ice.atLeast, lasted: T - ice.since, current: w.deg(ice.current), target: w.deg(ice.target), least: ice.least }; if (hushed(u, { since: ice.since }, "away")) out.push({ ...f, tier: "going", group: "heating" }); else out.push(f); continue; }
     const lasted = Math.max(0, T - a.since), d = () => (fact.usual ??= daysLike(w, u, T));
     const fact = { u, since: a.since, lasted, atLeast: a.atLeast, open: a.open, ...(held === undefined ? {} : { held }) };
     // Once clearly unusual, it stays worth a word until it ends or becomes ordinary for the hour: was it rare at any

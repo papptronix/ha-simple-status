@@ -7,8 +7,10 @@ import { DAY, NOW, tiny } from "./helpers.mjs";
 import { advance, card, clock, disconnect, flush, frame, heading, scrub, sleep, slot, tap, when } from "./helpers-card.mjs";
 import { makeHome, OPTIONS } from "../demo/home.js";
 import { text } from "../src/say.js";
-import { gone, happened, movement, tales, told, trip } from "../src/trip.js";
+import { happened, movement, outSince, tales, told, trip } from "../src/trip.js";
 import { caption } from "../src/visits.js";
+/** How long they have been out, as the line over the sentence says it. */
+const gone = (tr) => outSince(tr, "America/Chicago", { h12: true }, NOW);
 
 const H = 3600, MIN = 60, LONG = NOW - 30 * DAY, TZ = "America/Chicago"; // NOW: Tuesday 11:30 PM
 const upTo = (rows, now) => Object.fromEntries(Object.entries(rows).map(([e, l]) => [e, l.filter((r) => r[0] <= now)]));
@@ -82,7 +84,7 @@ test("nobody home for five minutes is the trip; back home, an errand with nothin
   assert.equal(trip(errand.world, NOW, () => false), null, "and with nothing to tell at all there is no “while you were out”");
   // Out again for fourteen minutes: that is the trip, and somebody who comes in now is on the screen.
   const out = house([...week, [NOW - 14 * MIN, "not_home"]]);
-  assert.deepEqual([the(trip(out.world, NOW)), gone(trip(out.world, NOW)), tales(out.world, NOW)], [[NOW - 14 * MIN, NOW, true], "Away · 14 min", []]);
+  assert.deepEqual([the(trip(out.world, NOW)), gone(trip(out.world, NOW)), tales(out.world, NOW)], [[NOW - 14 * MIN, NOW, true], "Out since 11:16", []]);
 });
 
 /** One of the made-up moments on a card. */
@@ -103,11 +105,11 @@ test("“Close” on a trip longer than the days that are read stays closed when
   // Three weeks away, both back an hour ago. Where such a trip begins moves with every reading: it is kept by when they came back.
   const home = (m, who, t) => { m.ev[who].push([t, "home"]); m.hass.states[who] = { ...m.hass.states[who], state: "home", last_changed: iso(t), last_updated: iso(t) }; };
   const c = await open("L", (m) => { home(m, "person.sam", m.now - 3600); home(m, "person.alex", m.now - 3500); });
-  assert.match(when(c.el), /^While you were out/);
+  assert.equal(when(c.el), "While you were out | Close", "since when they were out is not known");
   advance(1000); tap(c.el, "seen"); frame(); advance(1000);
   assert.equal(heading(c.el), "All is well.");
   sleep(10 * 60 * 1000); c.hand({ ...c.made.hass, states: { ...c.made.hass.states } }); await flush(); advance(1000); await flush(); // the phone slept: the house is read again
-  assert.doesNotMatch(when(c.el), /^While you were out/);
+  assert.doesNotMatch(when(c.el), /^While|^Out /);
   assert.equal(heading(c.el), "All is well.");
   c.done();
 });
@@ -117,10 +119,10 @@ test("on the day line, amber under the finger is read where it stands, also righ
   const c = await open("M", (m) => { const e = "binary_sensor.kitchen_sink_leak", t = m.now - 3 * H; m.ev[e] = [...(m.ev[e] || []), [t, "on"], [t + 600, "off"]]; m.hass.states[e] = { ...m.hass.states[e], state: "off", last_changed: iso(t + 600), last_updated: iso(t + 600) }; });
   const x = (hour) => (288 * (hour - 6)) / 24;
   scrub(c.el, x(18.25)); await flush();
-  assert.match(when(c.el), /^Earlier · 6:15 PM/);
+  assert.match(when(c.el), /^6:15 PM/);
   assert.equal(heading(c.el), "Water at the kitchen sink.", "not the visit of twenty minutes later");
   scrub(c.el, x(18.55)); await flush();
-  assert.match(when(c.el), /^Earlier · 6:34 PM/);
+  assert.match(when(c.el), /^6:34 PM/);
   assert.match(slot(c.el), /Neighbour with a watering can/);
   c.done();
 });

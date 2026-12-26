@@ -2,7 +2,7 @@
 // (from the last one leaving until now, or until somebody came back) and what the home saw in it: someone at a camera
 // or the bell, a package, a door that opened, movement inside, someone who came in (a door, then movement), a leak that
 // came and went, and when nothing was watching. Few words: the pictures and their place on the line say the rest.
-import { clock, local, midnight, nextDay, span } from "./clock.js";
+import { dayOf, clock, local, midnight, nextDay, span } from "./clock.js";
 import { homeBand } from "./day.js";
 import { cap, DANGER } from "./say.js";
 import { ALARM, GRACE, norm, SWITCHED } from "./world.js";
@@ -107,9 +107,9 @@ export function noted(entries, wrong = false) {
 
 const at = (place) => `${/(?:stairs|stairway|staircase|landing|bridge)$/.test(place) ? "on" : "in"} ${place}`;
 /** Hits that follow each other closely are one stretch. */
-const stretches = (l) => l.slice().sort((a, b) => a.t - b.t).reduce((out, h) => {
+const stretches = (l, cut = 0) => l.slice().sort((a, b) => a.t - b.t).reduce((out, h) => {
   const last = out[out.length - 1];
-  if (last && h.t - last.end < STILL) { last.end = Math.max(last.end, h.end); if (!last.places.includes(h.place)) last.places.push(h.place); } else out.push({ t: h.t, end: h.end, places: [h.place] });
+  if (last && h.t - last.end < STILL && !(last.t <= cut && h.t > cut)) { last.end = Math.max(last.end, h.end); if (!last.places.includes(h.place)) last.places.push(h.place); } else out.push({ t: h.t, end: h.end, places: [h.place] });
   return out;
 }, []);
 /**
@@ -245,14 +245,14 @@ export function switched(w, tr) {
  * Water, smoke or gas that a sensor told of: [{ t, place, cls, over: gone again }]. Read from what the sensor said, its
  * silences left out: one that fell silent wet is not over, one that came back dry, or fell silent dry, is.
  */
-function dangers(w, from, to) {
+function dangers(w, from, to, cut = 0) {
   const out = [];
   for (const u of w.units) if (u.kind === "bad" && ALARM.has(u.cls)) {
     let last = null;
     w.line(u).filter((r) => r[1] !== null).filter((r, i, l) => !i || l[i - 1][1] !== r[1]).forEach(([t, on], i, l) => {
       if (!on || !i || t < from || t > to) return; // (the first row: wet already, when is not known)
       const over = l[i + 1]?.[1] === false && l.at(-1)[1] === false;
-      if (last && t - last.end < AGAIN) { last.end = l[i + 1]?.[0] ?? to; last.over = over; return; }
+      if (last && t - last.end < AGAIN && !(last.t <= cut && t > cut)) { last.end = l[i + 1]?.[0] ?? to; last.over = over; return; }
       out.push((last = { t, end: l[i + 1]?.[0] ?? to, place: u.label === u.place ? `in ${u.place}` : `at ${u.label || u.name}`, cls: u.cls, over }));
     });
   }
@@ -262,13 +262,15 @@ function dangers(w, from, to) {
 /**
  * What happened in the trip, oldest first: [{ t, kind, place, words, pics, path, key }]. moved: movement(), if it is at hand.
  * kind "entry": someone came in, from t to end, by the door `place`; going: and the house has not been still since.
+ * cut: up to when it was seen and put away ("Clear"). What comes after that is news of its own, however soon: it never
+ * joins what was put away, or the bell that rings two minutes after "Clear" would be "All quiet."
  */
-export function happened(w, tr, moved = movement(w, tr), own = switched(w, tr)) {
+export function happened(w, tr, moved = movement(w, tr), own = switched(w, tr), cut = 0) {
   const from = tr.from + GOING, to = tr.out ? tr.to : tr.to - COMING, within = (t, end = to) => t >= from && t <= end;
   const all = noted(w.states[w.timeline]?.attributes?.entries), seen = w.timeline ? all : w.sightings || [], out = [];
   for (const e of seen.filter((x) => x.kind !== "door" && within(x.t, x.kind === "ring" ? tr.to : to)).sort((a, b) => a.t - b.t)) {
     const last = out[out.length - 1];
-    if (last && e.t - last.end < SAME) { // the same person, seen by the next camera or a moment later
+    if (last && e.t - last.end < SAME && !(last.end <= cut && e.t > cut)) { // the same person, seen by the next camera or a moment later
       last.end = e.t; last.pics.push(...(e.pics || [])); last.of.push(e);
       if (e.kind === "ring") last.kind = "ring";
       if (!last.words && e.words) { last.words = e.words; last.place = e.place; last.path = e.path; last.pics = [...(e.pics || []), ...last.pics]; }
@@ -276,8 +278,8 @@ export function happened(w, tr, moved = movement(w, tr), own = switched(w, tr)) 
   }
   const p = w.opts.package, came = p?.entity ? w.series(p.entity).filter(([t, s], i, l) => s === "on" && i > 0 && l[i - 1][1] === "off" && t >= from && t <= tr.to).pop() : null;
   if (came) {
-    const by = out.filter((e) => came[0] - e.t <= PARCEL && e.t - came[0] <= 120).pop();
-    if (by) { by.kind = "package"; by.path ||= p.path; if (!by.pics.length && p.camera) by.pics.push(p.camera); }
+    const by = out.filter((e) => came[0] - e.t <= PARCEL && e.t - came[0] <= 120 && !(e.end <= cut && came[0] > cut)).pop();
+    if (by) { by.kind = "package"; by.end = Math.max(by.end, came[0]); by.path ||= p.path; if (!by.pics.length && p.camera) by.pics.push(p.camera); }
     else out.push({ t: came[0], kind: "package", place: p.where || "", words: "", pics: p.camera ? [p.camera] : [], path: p.path });
   } else if (tr.open && p?.entity) {
     // One that lay there already where the record begins, and still does: whether it came before they left is not
@@ -291,7 +293,7 @@ export function happened(w, tr, moved = movement(w, tr), own = switched(w, tr)) 
     w.line(u).forEach(([t, on], i, l) => {
       if (!on || !i || l[i - 1][1] !== false || !within(t)) return;
       const name = u.label || u.name, shot = all.find((e) => e.kind === "door" && u.ents.includes(e.entity) && Math.abs(e.t - t) < 60);
-      const twin = doors.find((d) => d.place === name && Math.abs(d.t - t) < PARCEL); // its lock and its contact are one door
+      const twin = doors.find((d) => d.place === name && Math.abs(d.t - t) < PARCEL && !(d.t <= cut && t > cut)); // its lock and its contact are one door
       if (twin) { twin.t = Math.min(twin.t, t); twin.way ||= way(u); if (u.kind === "door") twin.how = "opened"; if (shot) { twin.pics = [...twin.pics, ...shot.pics]; twin.path ||= shot.path; twin.of.push(shot); } return; }
       doors.push({ t, kind: "door", place: name, words: "", how: u.kind === "door" ? "opened" : "unlocked", way: way(u), pics: shot?.pics || [], path: shot?.path || "", of: shot ? [shot] : [] });
     });
@@ -317,18 +319,18 @@ export function happened(w, tr, moved = movement(w, tr), own = switched(w, tr)) 
     entries.push({ t: c.t, end: c.end, kind: "entry", going: tr.out && lasts, place: c.doors[0].place, words: lead?.words || "", pics: shown.flatMap((x) => x.pics), path: shown.find((x) => x.path)?.path || "", of: shown.flatMap((x) => x.of || []) });
   }
   const rest = (l) => l.filter((x) => !part.has(x));
-  const stir = stretches(rest(moved.hits)).map((m) => ({ ...m, kind: "motion", place: m.places.length > 1 ? `in ${m.places.length} rooms` : at(m.places[0]), words: "", pics: [], path: "" }));
-  const bad = dangers(w, tr.from, tr.to).map((d) => ({ ...d, kind: "danger", words: "", pics: [], path: "" }));
+  const stir = stretches(rest(moved.hits), cut).map((m) => ({ ...m, kind: "motion", place: m.places.length > 1 ? `in ${m.places.length} rooms` : at(m.places[0]), words: "", pics: [], path: "" }));
+  const bad = dangers(w, tr.from, tr.to, cut).map((d) => ({ ...d, kind: "danger", words: "", pics: [], path: "" }));
   const blind = (w.gaps || []).filter((g) => g.to > tr.from && g.from < tr.to).map((g) => ({ t: Math.max(g.from, tr.from), end: Math.min(g.to, tr.to), more: !!g.more, kind: "offline", place: "", words: "", pics: [], path: "" }));
   // What switched by itself: not while someone who came in was about (that is theirs, and told with them).
   const lit = own.events.filter((e) => !entries.some((c) => e.t >= c.t - LAG && e.t <= c.end + LED));
-  return [...rest(out), ...rest(doors), ...entries, ...stir, ...lit, ...bad, ...blind].sort((a, b) => a.t - b.t).map((e) => ({ ...e, key: `${e.kind}:${Math.round(e.t)}` }));
+  return [...rest(out), ...rest(doors), ...entries, ...stir, ...lit, ...bad, ...blind].sort((a, b) => a.t - b.t).map((e) => ({ ...e, key: `${e.kind}:${Math.round(e.t)}${["switch", "danger", "door"].includes(e.kind) ? `:${e.unit || e.place}` : ""}` })); // (power that comes back lights three rooms in one second: three things)
 }
 
-const bare = (n) => cap(String(n).replace(/^(?:the|at the|at) /, ""));
+export const bare = (n) => cap(String(n).replace(/^(?:the|at the|at) /, ""));
 const LONG = 48; // a caption longer than this is no headline
-/** "10:02", and on another day than o.now which one: "Sat 10:02". */
-const hour = (t, tz, o) => `${o?.now && midnight(Math.floor(t), tz) !== midnight(Math.floor(o.now), tz) ? `${local(t, tz).weekday.slice(0, 3)} ` : ""}${clock(t, tz, { ...o, ampm: !!o?.full })}`; // (full: "2:12 PM", on a line that holds a whole day)
+/** "10:02", and on another day than o.now which one: "Sat 10:02 PM", "Feb 4 10:02 PM". */
+const hour = (t, tz, o) => `${o?.now && dayOf(t, tz, o.now) ? `${dayOf(t, tz, o.now)} ` : ""}${clock(t, tz, { ...o, ampm: !!o?.full || !!(o?.now && dayOf(t, tz, o.now)) })}`; // (with its half of the day: on another day, and with full, on a line that holds a whole day)
 /** How long someone was inside, once it is over and worth a word: "2 h". */
 const stay = (e) => (!e.going && e.end - e.t >= 60 ? span(e.end - e.t) : "");
 /**
@@ -343,7 +345,7 @@ const turned = (e, brief = false) => {
   return `${e.what === "tv" ? "The TV" : "Lights"} ${!e.on ? "went off" : over ? `${e.what === "tv" ? "was" : "were"} on` : "came on"} ${e.place}${run}`;
 };
 /** One thing that happened, in its own words. That someone came in is what is known: a caption does not say it for them. */
-export const words = (e, tz, o) => (e.kind === "entry" ? (e.going ? `Someone is inside, since ${hour(e.t, tz, o)}` : `Someone came in${stay(e) && ` for ${stay(e)}`}`) : e.words && e.words.length <= LONG ? cap(e.words.replace(/[.\s]+$/, "")) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? (e.old ? `A package ${e.place || "at the door"}` : "A package came") : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "switch" ? turned(e) : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${e.more ? "more than " : ""}${span(e.end - e.t)}` : "Someone was seen");
+export const words = (e, tz, o) => (e.kind === "entry" ? (e.going ? `Someone is inside, since ${hour(e.t, tz, o)}` : `Someone came in${stay(e) && ` for ${stay(e)}`}`) : e.words && e.words.length <= LONG && e.kind !== "package" ? cap(e.words.replace(/[.\s]+$/, "")) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? (e.old ? `A package ${e.place || "at the door"}` : "A package came") : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "switch" ? turned(e) : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${e.more ? "more than " : ""}${span(e.end - e.t)}` : "Someone was seen");
 /**
  * The trip in one line: "All quiet." / "Someone rang." / "3 visits, a package." / "Someone came in for 2 h." / "The TV
  * was on in the office for 30 min, until 4:54." Someone inside now is the whole line, whatever else there was: "Someone
@@ -351,7 +353,7 @@ export const words = (e, tz, o) => (e.kind === "entry" ? (e.going ? `Someone is 
  */
 export function told(events, sure = true, tz, o) {
   if (!events.length) return sure ? "All quiet." : "All seems quiet.";
-  const one = events.length === 1 ? events[0] : events.find((e) => e.going);
+  const one = events.length === 1 && !o?.then ? events[0] : events.find((e) => e.going); // (o.then: a past moment, where the picture has the words: counted, also when it is one)
   // One thing that switched and is over: also until when, so that "was on" is not read as "is on" ("... for 1 h 25 min, until 4:54.").
   if (one) return `${words(one, tz, o)}${one.kind === "switch" && one.on && one.end !== null && one.end - one.t >= 60 ? `, until ${hour(one.end, tz, o)}` : ""}.`;
   const of = (...k) => events.filter((e) => k.includes(e.kind)), bits = [], times = (l) => (l.length > 1 ? ` ${l.length} times` : "");
@@ -362,9 +364,13 @@ export function told(events, sure = true, tz, o) {
   bit(of("seen", "ring"), 4, (l) => (l.length === 1 ? "a visit" : `${l.length} visits`));
   bit(of("package"), 5, () => "a package");
   bit(of("door"), 3, (l) => { const how = l.some((d) => d.how === "opened") ? "opened" : "unlocked", names = new Set(l.map((d) => d.place)); return names.size > 1 ? `${names.size} doors ${how}` : `${bare(l[0].place).toLowerCase()} ${how}${times(l)}`; });
-  bit(of("switch"), 3.5, (l) => { // how long stands under its mark
-    if (new Set(l.map((e) => e.unit)).size > 1) return `${l.length} things switched`;
+  const own = new Map(); for (const e of of("switch")) own.set(e.unit, [...(own.get(e.unit) || []), e]);
+  // (o.each: all that stands behind one dot of the line. Two things that switched are both named there: "music in the kitchen, TV in the den 2 times".)
+  if (o?.each && own.size && (own.size > 1 || bits.length) && own.size + bits.length <= 3) for (const l of own.values()) bit(l, 3.5, () => `${l[0].lone ? l[0].place : `${l[0].what === "tv" ? "TV" : l[0].what === "music" ? "music" : "lights"} ${l[0].place}`}${times(l)}`);
+  else bit(of("switch"), 3.5, (l) => { // how long stands under its mark
+    if (own.size > 1) return `${l.length} things switched`;
     const e = l[0];
+    if (o?.each && e.what === "tv" && !e.lone && l.every((x) => x.on)) return `the TV was on ${e.place}${times(l)}`;
     // One: in the past, so that it is not read as how things are ("the TV was on in the office"). Several: counted.
     if (l.length === 1) return ((x) => x[0].toLowerCase() + x.slice(1))(turned(e, true));
     return `${e.lone ? `${e.place} ${e.what === "lights" ? "switched" : "on"}` : e.what === "music" ? `music ${e.place}` : `${e.what === "tv" ? "TV on" : "lights switched"} ${e.place}`}${times(l)}`;
@@ -382,9 +388,9 @@ export function told(events, sure = true, tz, o) {
  */
 export function label(e, alone, tz, o) {
   // (What lay there already where the record begins: the day it begins, never its hour, which is only when the house was last read.)
-  const other = o?.now && midnight(Math.floor(e.t), tz) !== midnight(Math.floor(o.now), tz), at = e.old ? `before ${other ? local(e.t, tz).weekday.slice(0, 3) : hour(e.t, tz, o)}` : hour(e.t, tz, o), place = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
+  const other = o?.now && dayOf(e.t, tz, o.now), at = e.old ? `before ${other || hour(e.t, tz, o)}` : hour(e.t, tz, o), place = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
   if (e.kind === "entry") return [at + (!alone && stay(e) ? ` · ${stay(e)}` : ""), (e.words && cap(e.words)) || place];
-  return [at, alone ? place : (e.words && cap(e.words)) || (e.kind === "seen" && place) || words(e)];
+  return [at, alone && !(e.kind === "package" && e.words) ? place : (e.words && cap(e.words)) || (e.kind === "seen" && place) || words(e)];
 }
 
 /**
@@ -392,16 +398,18 @@ export function label(e, alone, tz, o) {
  * is not known: nothing at the left end, or the day the ten days that are read begin ("since Sun"), and never an hour.
  */
 export function ends(tr, tz, o) {
-  const long = tr.to - tr.from > 20 * 3600, day = (t) => local(t, tz).weekday.slice(0, 3), at = (t) => `${long ? `${day(t)} ` : ""}${clock(t, tz, { ...o, ampm: false })}`;
+  const long = tr.to - tr.from > 20 * 3600, now = o?.now ?? tr.to, day = (t) => dayOf(t, tz, now) || local(t, tz).weekday.slice(0, 3), week = /\d/.test(day(tr.from)), at = (t) => `${long ? `${day(t)} ` : ""}${clock(t, tz, { ...o, ampm: false })}`;
   const out = [{ at: 0, text: !tr.open ? at(tr.from) : tr.far ? `since ${day(tr.from)}` : "" }, { at: 1, text: tr.out ? "now" : at(tr.to) }], days = (tr.to - tr.from) / 86400;
-  if (days >= 1.5) for (let m = nextDay(midnight(tr.from, tz), tz), i = 0; m < tr.to && i < 40; m = nextDay(m, tz), i++) { const x = (m - tr.from) / (tr.to - tr.from); if (x > 0.24 && x < 0.86 && (days <= 5 || i % Math.ceil(days / 4) === 0)) out.push({ at: x, text: day(m + 3600) }); }
+  if (days >= 1.5) for (let m = nextDay(midnight(tr.from, tz), tz), i = 0; m < tr.to && i < 40; m = nextDay(m, tz), i++) { const x = (m - tr.from) / (tr.to - tr.from); if (x > (week ? 0.4 : 0.24) && x < 0.86 && (days <= 5 || i % Math.ceil(days / 4) === 0)) out.push({ at: x, text: day(m + 3600) }); }
   return out;
 }
-/** The hour they are usually back is a guess for an ordinary day: once it has passed with nobody there, or on a longer trip, it says nothing. */
-export const usualDay = (tr, back, now) => now - tr.from < 20 * 3600 && back - 86400 <= tr.from;
-/** "Away · 3 h"; when they left is not known, how long at least in whole days ("Away · more than 3 days"), or nothing. */
-export const gone = (tr) => (!tr.open ? `Away · ${span(tr.to - tr.from)}` : tr.least && tr.to - tr.from >= 86400 ? `Away · more than ${span(Math.floor((tr.to - tr.from) / 86400) * 86400)}` : "Away");
-
+/** "Out since 9:06", "Out since yesterday", "Out 6 days"; when they left is not known: "Out 10+ days", or "Nobody home". Back home: "Out 9:06 – 5:26". It is where the line begins, so the line need not say it. */
+export const outSince = (tr, tz, o, now) => {
+  if (!tr.out) { const [a, b] = ends(tr, tz, o); return a.text && !tr.open ? `Out ${a.text} – ${b.text}` : "While you were out"; }
+  if (tr.open) return tr.least && tr.to - tr.from >= 86400 ? `Out ${Math.floor((tr.to - tr.from) / 86400)}+ days` : "Nobody home";
+  const days = Math.round((midnight(now, tz) - midnight(tr.from, tz)) / 86400);
+  return days <= 0 ? `Out since ${clock(tr.from, tz, { ...o, ampm: false })}` : days === 1 ? "Out since yesterday" : `Out ${days} days`;
+};
 /**
  * Pictures on the line that would cover each other stand as one with a count.
  * xs: where each event is, in px, in order. -> [{ x, of: [indices] }]
@@ -463,14 +471,14 @@ export function moment(ts, xs, x) {
   return ts[i] + ((x - xs[i]) / Math.max(1e-9, xs[i + 1] - xs[i])) * (ts[i + 1] - ts[i]);
 }
 /**
- * Where a knob stands for a finger at x: under it, wherever it goes, and clicking into place at each thing on the way,
- * as a dial does at its notches. notches: [{ x, reach, hold }]: within `hold` px it stands on the thing itself, and
- * from there to `reach` it catches up with the finger, so it never jumps. Between two near things each reaches half way.
+ * Where a knob stands for a finger at x: under it, wherever it goes, and drawn in by each thing on the way, as a dial is
+ * by its notches. notches: [{ x, reach }]: within `reach` px it comes to rest on the thing and leaves it again without a
+ * jump and without a stop: never faster than 4/3 of the finger, and never further from it than 0.15 of reach. Between two
+ * near things each reaches half way.
  */
 export function slide(x, notches) {
   const n = notches.reduce((a, b) => (a && Math.abs(a.x - x) <= Math.abs(b.x - x) ? a : b), null);
   if (!n) return x;
-  const d = x - n.x, far = Math.abs(d), beside = notches.reduce((a, m) => ((m.x - n.x) * d > 0 ? Math.min(a, Math.abs(m.x - n.x)) : a), Infinity);
-  const reach = Math.min(n.reach, beside / 2), hold = Math.min(n.hold, reach * 0.45);
-  return far <= hold ? n.x : far < reach ? n.x + (Math.sign(d) * (far - hold) * reach) / (reach - hold) : x;
+  const d = x - n.x, beside = notches.reduce((a, m) => ((m.x - n.x) * d > 0 ? Math.min(a, Math.abs(m.x - n.x)) : a), Infinity), u = Math.abs(d) / Math.min(n.reach, beside / 2);
+  return u < 1 ? n.x + d * u * (2 - u) : x;
 }

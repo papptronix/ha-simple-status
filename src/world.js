@@ -521,6 +521,19 @@ export class World {
     if (s && T >= this.now - 120) return reading(s.attributes); // (steady for hours, or never recorded: as it stands now)
     return null;
   }
+  /**
+   * Is the heating not keeping the house warm at T: colder than COLD (pipes freeze not long after), three degrees or
+   * more under what it is set to, and no warmer than an hour before? Since when, and both numbers; else null. One that
+   * is off, or set to no more than it is, is as somebody wants it.
+   */
+  cold(u, T) {
+    const r = this.climateAt(u, T), least = this.celsius ? 10 : 50, by = this.celsius ? 1.5 : 3, num = (x) => (known(x) ? +x : NaN);
+    if (!r || !(num(r.current) < least) || !(num(r.target) - num(r.current) >= by) || this.stateAt(u.key, T)[0] === "off") return null;
+    const rows = this.climate[u.key] || []; let i = bisect(rows, T), since = T;
+    for (; i >= 0 && num(rows[i][1].current) < least; i--) since = rows[i][0];
+    const j = bisect(rows, T - 3600);
+    return j >= 0 && num(rows[j][1].current) < num(r.current) ? null : { since: Math.min(since, T), atLeast: i < 0, current: num(r.current), target: num(r.target), least };
+  }
   /** Is this the bed of whoever looks at this screen: "your bed". */
   mine(u) { return !!this.me && !!u.person && this.states[u.person]?.attributes?.user_id === this.me; }
   /**

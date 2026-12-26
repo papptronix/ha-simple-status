@@ -5,8 +5,10 @@ import assert from "node:assert/strict";
 import { daysBefore, load, lookBack } from "../src/data.js";
 import { homeBand } from "../src/day.js";
 import { clean } from "../src/options.js";
-import { ends, gone, happened, label, movement, told, trip } from "../src/trip.js";
+import { ends, happened, label, movement, outSince, told, trip } from "../src/trip.js";
 import { DAY, NOW, tiny } from "./helpers.mjs";
+/** How long they have been out, as the line over the sentence says it. */
+const gone = (tr) => outSince(tr, "America/Chicago", { h12: true }, NOW);
 
 const H = 3600, ago = (h) => NOW - h * H, LONG = NOW - 12 * DAY, TZ = "America/Chicago";
 /** An hour of the day (0 to 24) on the day `k` days ago, in hours ago. (Now is 11:30 PM.) */
@@ -134,7 +136,7 @@ const LOCK = { things: { "lock.back": ["Back door", "hall", {}, "locked", ago(95
 test("a phone that cannot be told of for an hour in the middle of a trip does not begin the trip anew", () => {
   const out = [[LONG, "home"], [ago(144), "not_home"]];
   const m = house({ ...LOCK, sam: [...out, [ago(3), "unavailable"], [ago(2), "not_home"]] });
-  assert.deepEqual([m.tr.from, m.tr.out, gone(m.tr)], [ago(144), true, "Away · 6 days"]);
+  assert.deepEqual([m.tr.from, m.tr.out, gone(m.tr)], [ago(144), true, "Out 6 days"]);
   assert.equal(told(m.events), "Back door unlocked.", "what happened on day 2 is still of the trip");
   assert.deepEqual(homeBand(m.world, ago(12), NOW).map((s) => s.out), [true]);
   assert.deepEqual(homeBand(m.world, ago(2.8), ago(2.2)).map((s) => s.out), [true], "whatever part of it is asked for");
@@ -144,7 +146,7 @@ test("a phone that cannot be told of for an hour in the middle of a trip does no
   assert.deepEqual([back.tr.from, back.tr.to, back.tr.out], [ago(144), ago(3), false]);
   // Silent for longer than half a day: that is no blink, and nothing is said of the time before.
   const long = house({ ...LOCK, sam: [...out, [ago(20), "unavailable"], [ago(2), "not_home"]] });
-  assert.deepEqual([long.tr.from, gone(long.tr)], [ago(2), "Away · 2 h"]);
+  assert.deepEqual([long.tr.from, gone(long.tr)], [ago(2), "Out since 9:30"]);
 });
 
 test("a recorder that keeps fewer days than the trip gives no leaving time", () => {
@@ -152,29 +154,29 @@ test("a recorder that keeps fewer days than the trip gives no leaving time", () 
   // Its first row of Sam is stamped where what it keeps begins; or it has no row of him at all.
   for (const sam of [{ "person.sam": [[edge, "not_home"]] }, {}]) {
     const m = tiny({ things, history: { ...sam, "lock.a": [[edge, "locked"]] } }), tr = trip(m.world, NOW);
-    assert.deepEqual([tr.from, tr.open, gone(tr)], [edge, true, "Away · more than 3 days"]);
+    assert.deepEqual([tr.from, tr.open, gone(tr)], [edge, true, "Out 3+ days"]);
     assert.equal(ends(tr, TZ, { h12: true })[0].text, "", "no hour at the left end, as if they had left then");
   }
   // Of two people, when the one who was last to be out is first known of: the same, and not as if she had left then.
   const two = tiny({ things: { ...things, "person.alex": ["Alex", null, {}, "not_home", NOW - 21 * DAY] }, history: { "person.sam": [[edge - DAY, "not_home"]], "person.alex": [[edge, "not_home"]] } }), t2 = trip(two.world, NOW);
-  assert.deepEqual([t2.from, t2.open, gone(t2)], [edge, true, "Away · more than 3 days"]);
+  assert.deepEqual([t2.from, t2.open, gone(t2)], [edge, true, "Out 3+ days"]);
   // Leaving that it did see is told as ever.
   const m = tiny({ things, history: { "person.sam": [[edge, "home"], [NOW - 2 * DAY, "not_home"]], "lock.a": [[edge, "locked"]] } }), tr = trip(m.world, NOW);
-  assert.deepEqual([tr.open, gone(tr), ends(tr, TZ, { h12: true })[0].text], [false, "Away · 2 days", "Sun 11:30"]);
+  assert.deepEqual([tr.open, gone(tr), ends(tr, TZ, { h12: true })[0].text], [false, "Out 2 days", "Sun 11:30"]);
   // Before any history is read nothing is claimed about how long.
-  assert.equal(gone(trip(tiny({ things }).world, NOW)), "Away");
+  assert.equal(gone(trip(tiny({ things }).world, NOW)), "Nobody home");
 });
 
 test("over ten days: the header and the left end say so, and a package that lay there before the record keeps its mark", () => {
   const start = NOW - 10 * DAY, parcel = { package: { entity: "binary_sensor.parcel", where: "at the front door", camera: "camera.porch", path: "/x" } };
   const things = { "person.sam": ["Sam", null, {}, "not_home", NOW - 21 * DAY], "lock.a": ["Front door", null, {}, "locked", NOW - 21 * DAY], "binary_sensor.parcel": ["Parcel", null, {}, "on", NOW - 12 * DAY] };
   const m = tiny({ things, options: parcel, history: { "person.sam": [[start, "not_home"]], "lock.a": [[start, "locked"]], "binary_sensor.parcel": [[start, "on"]] } }), tr = trip(m.world, NOW);
-  assert.deepEqual([tr.from, tr.open, gone(tr)], [start, true, "Away · more than 10 days"]);
-  assert.equal(ends(tr, TZ, { h12: true })[0].text, "since Sat", "the day the record begins, and no hour");
+  assert.deepEqual([tr.from, tr.open, gone(tr)], [start, true, "Out 10+ days"]);
+  assert.equal(ends(tr, TZ, { h12: true })[0].text, "since Feb 7", "the day the record begins, and no hour");
   const l = happened(m.world, tr);
   assert.deepEqual(l.map((e) => [e.kind, e.t, e.pics, e.path]), [["package", start, ["camera.porch"], "/x"]]);
   assert.equal(told(l), "A package at the front door.", "when it came is not known: not “came”");
-  assert.deepEqual(label(l[0], true, TZ, { h12: true, now: NOW }), ["before Sat", "Front door"]);
+  assert.deepEqual(label(l[0], true, TZ, { h12: true, now: NOW }), ["before Feb 7", "Front door"]);
   assert.equal(told([...l, { t: NOW, kind: "seen", place: "x", words: "" }]), "A visit, a package.");
   // One that was taken in meanwhile is no mark, and one that came on the trip is told as ever.
   const taken = tiny({ things: { ...things, "binary_sensor.parcel": ["Parcel", null, {}, "off", ago(30)] }, options: parcel, history: { "person.sam": [[start, "not_home"]], "binary_sensor.parcel": [[start, "on"], [ago(30), "off"]] } });

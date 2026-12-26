@@ -25,15 +25,15 @@ test("a danger that falls silent stays a danger, for as long as the sensor says 
     const s = smoke(on, silent).tell();
     assert.equal(s.tone, "alarm", `silent for ${silent} min`);
     assert.equal(text(s.hero), "Smoke in the hall.");
-    assert.match(text(s.body), new RegExp(`^Detected .* ago\\. The sensor has not answered since ${since}\\.$`));
+    assert.match(text(s.body), new RegExp(`^.* ago\\. The sensor has not answered since ${since}\\.$`));
     assert.deepEqual(s.proof, []);
     assert.equal(row(s, "Safe").ok, false);
   }
-  assert.equal(text(smoke(41, 31).tell().body), "Detected 41 min ago. The sensor has not answered since 10:59 PM.");
+  assert.equal(text(smoke(41, 31).tell().body), "41 min ago. The sensor has not answered since 10:59 PM.");
   // In the first two minutes nothing is said of the sensor (a restart); from then on it is, though the alarm was never in doubt.
-  assert.equal(text(smoke(12, 1).tell().body), "Detected 12 min ago.");
-  assert.equal(text(smoke(12, 3).tell().body), "Detected 12 min ago. The sensor has not answered since 11:27 PM.");
-  assert.equal(text(smoke(12, null).tell().body), "Detected 12 min ago.");
+  assert.equal(text(smoke(12, 1).tell().body), "12 min ago.");
+  assert.equal(text(smoke(12, 3).tell().body), "12 min ago. The sensor has not answered since 11:27 PM.");
+  assert.equal(text(smoke(12, null).tell().body), "12 min ago.");
 });
 
 test("it ends when the sensor answers clear, or with “It’s handled”", () => {
@@ -45,7 +45,7 @@ test("it ends when the sensor answers clear, or with “It’s handled”", () =
   assert.equal(quiet.why, "Silenced until 11:39 PM. The sensor has not answered since 10:59 PM.", "not “still reports it”: it reports nothing");
   // Back, and still smoke: the same alarm. Back, and clear: over.
   m.world.push("binary_sensor.smoke", "on", NOW);
-  assert.equal(text(m.tell().body), "Detected more than 41 min ago.", "it may have cleared and come again unseen");
+  assert.equal(text(m.tell().body), "More than 41 min ago.", "it may have cleared and come again unseen");
   m.world.push("binary_sensor.smoke", "off", NOW + 1);
   assert.equal(text(m.tell().hero), "All is well.");
   // One that was quiet when it fell silent is as before: not called quiet, and no alarm.
@@ -58,7 +58,7 @@ test("a leak whose sensor died wet keeps “Shut off the water”", () => {
     "binary_sensor.sink": ["Kitchen sink leak", "kitchen", { device_class: "moisture" }, state, changed] }, history: { "binary_sensor.sink": [[LONG, "off"], [NOW - 100 * MIN, "on"]] } }).tell();
   const s = leak("unavailable", NOW - 40 * MIN);
   assert.deepEqual([s.tone, text(s.hero), s.go?.label], ["alarm", "Water at the kitchen sink.", "Shut off the water"]);
-  assert.equal(text(s.body), "Detected 1 h 40 min ago. The sensor has not answered since 10:50 PM.");
+  assert.equal(text(s.body), "1 h 40 min ago. The sensor has not answered since 10:50 PM.");
   assert.equal(leak("on", NOW - 100 * MIN).go.label, "Shut off the water");
 });
 
@@ -75,7 +75,7 @@ test("a lock that was unlocked when it fell silent is still said, as what it was
   assert.equal(text(s.title), text(s.hero), "how long it has been unlocked is not known, and not said");
   assert.equal(s.hero.find((p) => p.k === "lock.front").m, true, "the name is amber, and can be touched");
   assert.equal(s.go, null);
-  assert.equal(s.does, "This one needs a hand: the house cannot do it.");
+  assert.equal(s.does, "");
   assert.equal(s.loose[0].reason, "Unlocked when it stopped answering at 10:50 PM; nobody is home.");
   assert.equal(s.blind, true);
   assert.equal(row(s, "Secure").text, "front door not answering", "never “unlocked” as of now");
@@ -134,7 +134,7 @@ test("two that fell silent unlocked are one clause, without their times", () => 
   const s = tiny({ things: { ...sam("not_home", NOW - 5 * H), "lock.front": ["Front door", null, {}, "unavailable", NOW - 40 * MIN], "lock.back": ["Back door", null, {}, "unavailable", NOW - 30 * MIN] },
     history: { "lock.front": [[LONG, "locked"], [NOW - 6 * H, "unlocked"]], "lock.back": [[LONG, "locked"], [NOW - 5.5 * H, "unlocked"]], "person.sam": [[LONG, "home"]] } }).tell();
   assert.equal(text(s.hero), "The front door and the back door were unlocked when they stopped answering, and nobody’s home.");
-  assert.equal(s.does, "These need a hand: the house cannot do them.");
+  assert.equal(s.does, "");
 });
 
 // ---- Comfort: let go ---------------------------------------------------------------------------------------------

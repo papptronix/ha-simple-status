@@ -6,7 +6,7 @@ import { facts } from "./facts.js";
 import { common, daysLike, ENOUGH, rare } from "./usual.js";
 import { ALARM, known } from "./world.js";
 
-const ORDER = ["unlocked", "open", "running", "lit", "bed", "tv", "speaker", "heating", "cooling", "cleaning", "returning"];
+const ORDER = ["cold", "unlocked", "open", "running", "lit", "bed", "tv", "speaker", "heating", "cooling", "cleaning", "returning"];
 export const BED = { heat: "warming", cool: "cooling", dry: "drying", fan_only: "airing" }; // what a bed is doing, when no number says it
 const STATE = { unlocked: ["unlocked", "locked"], open: ["open", "closed"], lit: ["on", "off"], tv: ["on", "off"], speaker: ["playing", "off"], running: ["running", "off"] };
 const VERB = { lock: "Lock", close: "Close", off: "Turn off", pause: "Pause", stop: "Stop", dock: "Send home" };
@@ -95,6 +95,7 @@ function clause(w, group, fs, m) {
     }
     return [...and(fs.map((f) => named(f.u, m))), ` ${n === 1 && fs[0].u.kind === "light" && !several(fs[0].u) ? "is" : "are"}${still} on`];
   }
+  if (group === "cold") return [`it’s only `, X(`${fs[0].current}°`, fs[0]), ` ${w.units.filter((u) => u.kind === "climate").length > 1 && fs[0].u.place ? `in ${fs[0].u.place}` : "inside"}`];
   if (group === "bed") {
     // One's own first. Each with the number it is set to, and that number is the word; "cooling" where it is none.
     // The second one short: "your bed is at 88°, Sam’s at 84°".
@@ -138,9 +139,13 @@ function clauses(w, fs, m) {
   return [...by.values()].map((l) => ({ group: l[0].group, facts: l, parts: l[0].held === undefined ? clause(w, l[0].group, l, m) : last(l, m) })).filter((c) => c.parts.length);
 }
 
+/** The house does not get warm: what it is set to, and for how long it has been cold. */
+const chill = (f) => `set to ${f.target}°${f.lasted >= 60 ? `, and under ${f.least}° for ${f.atLeast ? "more than " : ""}${span(f.lasted)}` : ""}`;
+
 /** Why a loose end is one, in a line: how long, and what the home's own days say. */
 function reason(w, T, f, many, inside) {
   const st = STATE[f.group] || ["on", "off"], h = local(T, w.tz).h, nights = h >= 18 || h < 6 ? "nights" : "days", it = f.u.kind === "lights" || several(f.u) ? "they were" : "it was";
+  if (f.group === "cold") return `${f.current}°, ${chill(f)}.`;
   const first = f.held !== undefined ? `${f.how || st[0]} when it stopped answering ${f.when}` : `${f.how || st[0]} ${f.atLeast ? "for more than" : "for"} ${span(f.lasted)}`;
   const d = f.usual || (f.why === "night" ? daysLike(w, f.u, T) : null);
   let ev = "";
@@ -153,14 +158,17 @@ function reason(w, T, f, many, inside) {
 }
 
 /** What makes the sentence worth saying, in one short line: how long is in the sentence already. "Locked at this hour on 10 of the last 10 nights." */
-function because(w, T, told) {
+function because(w, T, told, brief = false) { // brief: "Usually locked at this hour." where that is so on most days (the count is under what was checked)
   const h = local(T, w.tz).h, nights = h >= 18 || h < 6 ? "nights" : "days", ev = [];
   for (const f of told) {
     const st = STATE[f.group] || ["on", "off"], d = f.usual || (f.why === "night" ? daysLike(w, f.u, T) : null);
-    if (f.why === "long") ev.push({ f, text: `usually ${st[0]} for under ${span(f.run)}${f.seen >= 1200 ? `, and nobody seen there for ${span(f.seen)}` : ""}` });
+    if (f.why === "cold") ev.push({ f, text: chill(f) });
+    else if (f.why === "long") ev.push({ f, text: `usually ${st[0]} for under ${span(f.run)}${f.seen >= 1200 ? `, and nobody seen there for ${span(f.seen)}` : ""}` });
     else if ((f.why === "rare" && d) || (f.why === "night" && d?.days >= 3)) { const as = d.on * 2 <= d.days; ev.push({ f, word: as ? st[1] : st[0], k: as ? d.days - d.on : d.on, n: d.days }); }
   }
   if (!ev.length) return "";
+  const most = (e) => e.n && e.k >= 0.7 * e.n;
+  if (brief && ev.every(most)) return `${told.length > ev.length ? `${cap((ev[0].f.u.label || ev[0].f.u.name).replace(/^the /, ""))}: usually` : "Usually"} ${[...new Set(ev.map((e) => e.word))].join(" and ")} at this hour.`;
   const [a, b] = ev, on = (e) => `${e.k} of the last ${e.n} ${nights}`;
   if (told.length === 2 && ev.length === 2 && a.n && a.n === b.n) {
     if (a.k === b.k) return `${cap(a.word === b.word ? a.word : `${a.word} and ${b.word}`)} at this hour on ${on(a)}.`;
@@ -196,8 +204,9 @@ function checked(w, T, x, going, past) {
     const blind = list.filter((i) => i.a.on === null && i.a.since !== null && !i.u.quiet), on = list.filter((i) => i.a.on === true), seen = list.filter((i) => i.a.on !== null);
     if (!seen.length && !blind.length) return null; // (off on purpose: nothing to say of it)
     const n = seen.length - on.length, bits = [], bare = (i) => (i.u.label || i.u.name).replace(/^the /, "");
-    if (seen.length) bits.push([on.length ? `${n} of ${seen.length} ${seen.length === 1 ? one : many} ${fine}` : seen.length === 1 ? `${fine === "quiet" ? `${(DANGER[seen[0].u.cls] || "").toLowerCase()} alarm`.trim() : bare(seen[0])} ${fine}` : `${seen.length} ${many} ${fine}`]);
-    if (on.length) bits.push([`${words(on.slice(0, 3).map(bare))} ${fine === "dry" ? "wet" : fine === "locked" ? (on.some((i) => stuck.has(i.u.key)) ? "not locked" : "unlocked") : fine === "quiet" ? "sounding" : "open"}`]);
+    // (Of several, what is open or unlocked is counted, not named again: the sentence names it, or the line under it.)
+    if (seen.length > 1 || (seen.length && !on.length)) bits.push([on.length ? `${n} of ${seen.length} ${seen.length === 1 ? one : many} ${fine}` : seen.length === 1 ? `${fine === "quiet" ? `${(DANGER[seen[0].u.cls] || "").toLowerCase()} alarm`.trim() : bare(seen[0])} ${fine}` : `${seen.length} ${many} ${fine}`]);
+    if (on.length && seen.length === 1) bits.push([`${words(on.slice(0, 3).map(bare))} ${fine === "dry" ? "wet" : fine === "locked" ? (on.some((i) => stuck.has(i.u.key)) ? "not locked" : "unlocked") : fine === "quiet" ? "sounding" : "open"}`]);
     // (What does not answer is named as a word: touched, it says since when, and its name there opens its own page.)
     if (blind.length) bits.push([...and(blind.slice(0, 3).map((i) => [{ t: bare(i), k: i.u.key }])), " not answering"]);
     const parts = joined(bits, ", ");
@@ -216,7 +225,7 @@ function checked(w, T, x, going, past) {
   const warm = w.units.filter((u) => u.kind === "climate").map((u) => ({ ...w.climateAt(u, T), key: u.key })).filter((r) => known(r.current) && Number.isFinite(+r.current)).sort((a, b) => a.current - b.current);
   // Of several, the one that is at work, with its own target ("66° and warming to 70°", never one's reading beside another's target); else the middle one.
   const work = going.find((g) => g.group === "heating" || g.group === "cooling"), own = work && warm.find((r) => r.key === work.u.key), heat = own || warm[(warm.length - 1) >> 1];
-  if (heat) rows.push({ name: "Inside", ok: true, key: heat.key, text: `${w.deg(heat.current)}°${own ? ` and ${work.group === "heating" ? "warming" : "cooling"} to ${work.target}°` : ""}` });
+  if (heat) rows.push({ name: "Inside", ok: !loose.some((f) => f.group === "cold"), key: heat.key, text: `${w.deg(heat.current)}°${own ? ` and ${work.group === "heating" ? "warming" : "cooling"} to ${work.target}°` : ""}` });
   const set = x.aside.filter((f) => f.tier !== "alarm").map((f) => ({ key: f.u.key, text: `${(f.u.label || f.u.name).replace(/^the /, "")} ${f.aside === "hush" ? (f.u.kind === "lights" ? "left as they are for now" : "left as it is for now") : f.u.kind === "lights" ? "are normal here at this hour" : "is normal here at this hour"}` }));
   const days = Math.floor((w.now - w.since) / 86400 + 0.05), learning = days < ENOUGH;
   rows.push({ name: "In order", ok: !loose.length, text: loose.length ? `${loose.length} ${loose.length === 1 ? "thing" : "things"} out of the ordinary` : !past ? "nothing left open or on that should not be" : learning ? `nothing left open or on that should not be; what is usual here is still being learned (${Math.max(0, days)} of ${ENOUGH} days)` : [...x.lit, ...going.filter((f) => f.group === "tv" || f.group === "speaker").map((f) => f.u)].some((u) => rare(daysLike(w, u, T))) ? "nothing that needs you" : "nothing on that is usually off", more: set });
@@ -274,10 +283,11 @@ function whereabouts(w, T, x, h12) {
  * holds may be from before (the proof then claims nothing). "unread": the home's history has not been read (again),
  * so what is unusual cannot be told. past: false when there is no history in the world at all: nothing is being learned.
  */
-export function say(w, T, { live = false, teach, upkeep = [], alone = false, inside = false, doubt = "", past = true } = {}) { // alone: the screen says already that nobody is home; inside: and that someone came in and is there now (see trip)
+export function say(w, T, { live = false, teach, upkeep = [], alone = false, inside = false, doubt = "", past = true, warm = true } = {}) { // warm: false where the screen itself says how warm it is (see card._warm)
+  const single = w.units.filter((u) => u.kind === "climate" && !u.quiet).length === 1; // alone: the screen says already that nobody is home; inside: and that someone came in and is there now (see trip)
   const x = facts(w, T, { live, teach }), tier = (t) => x.facts.filter((f) => f.tier === t);
   const alarm = tier("alarm").sort(worst), loose = tier("loose"), going = tier("going"), small = tier("small");
-  const l = local(T, w.tz), h12 = w.opts.h24 !== true;
+  const h12 = w.opts.h24 !== true;
   const who = people(w, T, x, h12);
   for (const f of going) if (f.group === "cleaning" || f.group === "heating" || f.group === "cooling") f.progress = w.progress(f.u, T);
   for (const f of x.facts) if (f.held !== undefined) f.when = whenAt(f.held, T, w.tz, { h12 });
@@ -285,7 +295,7 @@ export function say(w, T, { live = false, teach, upkeep = [], alone = false, ins
   const silent = small.filter((f) => f.group === "silent");
   const parcel = w.opts.package?.entity ? w.stateAt(w.opts.package.entity, T) : null, pack = parcel?.[0] === "on" ? { ...w.opts.package, since: parcel[1] } : null;
   const look = checked(w, T, x, going, past);
-  let tone, hero, title = null, why = "";
+  let tone, hero, title = null, why = "", evidence = "";
   const where = (a) => (a.u.place && a.u.label === a.u.place ? ` in ${a.u.place}` : ` at ${a.u.label || a.u.name}`);
   const quieted = x.aside.filter((f) => f.tier === "alarm").sort(worst); // danger a person has silenced: said, but no longer shouted
   // Two dangers of different kinds are both named ("Smoke in the kitchen, and water at the basement."); the rest counted.
@@ -310,7 +320,7 @@ export function say(w, T, { live = false, teach, upkeep = [], alone = false, ins
     let short = false; // "has been" is said once
     for (const c of shown) { const p = lasting(c.group, c.facts, true, short); timed.push(p || c.parts); short = !!p; }
     title = capParts([...and(timed, ", and "), ...end]);
-    why = because(w, T, shown.flatMap((c) => c.facts));
+    evidence = because(w, T, shown.flatMap((c) => c.facts)); why = because(w, T, shown.flatMap((c) => c.facts), true);
   } else {
     tone = "calm";
     hero = [look.none ? (w.units.some((u) => u.kind !== "person") ? "Nothing here answers." : "Nothing to watch here yet.") : look.blind.length || doubt ? "All seems well." : "All is well."];
@@ -321,13 +331,13 @@ export function say(w, T, { live = false, teach, upkeep = [], alone = false, ins
   const busy = on.length ? [...capParts(and(on.map((c) => c.parts), ", and ")), "."] : []; // (for a screen that tells the warmth by itself)
   if (alarm.length) {
     const a = alarm[0];
-    body.push(`Detected ${a.open ? "some time ago" : a.atLeast ? `more than ${span(a.lasted)} ago` : ago(a.lasted)}.`); // (before the history begins: no time at all)
+    body.push(`${cap(a.open ? "some time ago" : a.atLeast ? `more than ${span(a.lasted)} ago` : ago(a.lasted))}.`); // (before the history begins: no time at all)
     if (mute(a)) body.push(` ${mute(a)}`);
     if (loose.length) body.push(" Also, ", ...and(clauses(w, loose, false).slice(0, 2).map((c) => c.parts), ", and "), ".");
   } else {
     if (x.unsure.length && who) body.push(who); // (who can be told of is in the corner)
     if (quieted.length && loose.length) body.push(body.length ? " " : "", "Also, ", ...and(clauses(w, loose, false).slice(0, 2).map((c) => c.parts), ", and "), ".");
-    const run = clauses(w, going, false).slice(0, 3);
+    const run = clauses(w, warm || !single ? going : going.filter((f) => f.group !== "heating" && f.group !== "cooling"), false).slice(0, 3);
     if (alone) body.push(...busy); // (the trip shows its package, and there is no room for how warm it is)
     else if (run.length) body.push(body.length ? " " : "", ...capParts(and(run.map((c) => c.parts), ", and ")), ".");
     if (pack && !alone) body.push(body.length ? " " : "", "A ", { t: "package", k: "package" }, ` has been ${pack.where || "at the door"} since ${since(pack.since, T, w.tz, { h12, ampm: false })}.`); // news, never amber: it asks for nothing
@@ -335,7 +345,7 @@ export function say(w, T, { live = false, teach, upkeep = [], alone = false, ins
       const bits = [], n = x.lit.length, at = [...new Set(x.lit.map((u) => u.place).filter(Boolean))];
       // One room or two are named, and each name is a word of its own; more are counted, and named when the count is touched.
       if (n) bits.push(n < 3 && at.length === n ? ["lights are on in ", ...and(x.lit.map(room))] : ["lights are on in ", { t: x.lit.every((u) => u.kind === "lights") ? `${n} ${n === 1 ? "room" : "rooms"}` : `${n} ${n === 1 ? "place" : "places"}`, k: "lit" }]);
-      if (look.heat && !going.some((f) => f.group === "heating" || f.group === "cooling")) bits.push([bits.length ? "it’s " : "It’s ", { t: `${w.deg(look.heat.current)}°`, k: look.heat.key }, " inside"]);
+      if (warm && look.heat && !going.some((f) => f.group === "heating" || f.group === "cooling")) bits.push([bits.length ? "it’s " : "It’s ", { t: `${w.deg(look.heat.current)}°`, k: look.heat.key }, " inside"]);
       if (bits.length) body.push(body.length ? " " : "", ...capParts(and(bits, ", and ")), ".");
     }
     for (const f of silent.slice(0, 2)) body.push(body.length ? " " : "", ...capParts(unheard(f, silentFor(f.since, T, w.tz, { h12 }))));
@@ -347,15 +357,15 @@ export function say(w, T, { live = false, teach, upkeep = [], alone = false, ins
   const fix = alarm.length ? named.filter((f) => f.fix) : [...named.filter((f) => f.fix), ...loose.filter((f) => f.fix)];
   const go = button(fix), does0 = go?.does || ((alarm.length ? alarm : quieted).some((f) => f.shut) ? "The main water valve is closed." : "");
   let does = does0;
+  // (Nothing here that the house could do: then there is no button, and that says so. Of several, those it cannot do are named.)
   const unfixable = loose.filter((f) => !f.fix);
-  if (tone === "note" && unfixable.length && loose.length && !go?.does) does = unfixable.length === loose.length ? (loose.length === 1 ? "This one needs a hand: the house cannot do it." : "These need a hand: the house cannot do them.") : `${cap(words(unfixable.slice(0, 2).map((f) => f.u.label || f.u.name)))} ${unfixable.length === 1 ? "needs" : "need"} a hand.`;
+  if (tone === "note" && unfixable.length && unfixable.length < loose.length && !go?.does) does = `${cap(words(unfixable.slice(0, 2).map((f) => f.u.label || f.u.name)))} ${unfixable.length === 1 ? "needs" : "need"} a hand.`;
 
   // What can wait, three of it: a battery or a camera is named as a word (touched: its own page behind its name).
   const later = [...small.filter((f) => f.group === "look").map((f) => [`${f.u.name.toLowerCase()} needs a look`]), ...upkeep.map((i) => [{ t: i.name, k: i.entity }, ` ${i.what}${i.since ? ` since ${since(i.since, T, w.tz, { h12 })}` : ""}`])];
   const wait = [...joined(later.slice(0, 3), " · "), ...(later.length > 3 ? [` · ${later.length - 3} more`] : [])];
   return {
-    t: T, tone, blind: look.blind.length > 0 || !!doubt, hero, title: title || hero, why, body, busy, go, does, package: pack, who: whereabouts(w, T, x, h12), people: who,
-    stamp: tone === "alarm" ? `Right now · ${clock(T, w.tz, { h12, ampm: false })}` : `${l.weekday} · ${clock(T, w.tz, { h12, ampm: false })}`,
+    t: T, because: evidence, tone, blind: look.blind.length > 0 || !!doubt, hero, title: title || hero, why, body, busy, go, does, package: pack, who: whereabouts(w, T, x, h12), people: who,
     look, proof: tone === "calm" && doubt !== "starting" ? look.proof : [], unseen: tone === "calm" ? upkeep.filter((i) => i.kind === "camera").map((i) => i.text) : [], checked: look.rows, facts: x.facts, lit: x.lit, guarded: x.guarded, usual: look.usual,
     later: text(wait), wait, upkeep,
     loose: loose.map((f) => ({ key: f.u.key, name: f.u.label || f.u.name, group: f.group, why: f.why, since: f.since, lasted: f.lasted, atLeast: !!f.atLeast, held: f.held, fix: f.fix, reason: reason(w, T, f, false, inside), usual: f.usual || daysLike(w, f.u, T) })),

@@ -292,7 +292,7 @@ test("gates are gates, and the sensors are called what they are", () => {
 
 test("a danger back from a silence says “more than”, and one from before the history says no time", () => {
   const leak = (history, changed) => tiny({ things: { ...sam(), "binary_sensor.sink": ["Sink", null, { device_class: "moisture" }, "on", changed] }, history: { "binary_sensor.sink": history } }).tell();
-  assert.equal(text(leak([[LONG, "off"], [NOW - 3 * H, "on"], [NOW - 2 * H, "unavailable"]], NOW - 60).body).split(".")[0], "Detected more than 3 h ago");
-  assert.equal(text(leak([], NOW - 40 * DAY).body).split(".")[0], "Detected some time ago");
-  assert.equal(text(leak([[LONG, "off"]], NOW - 300).body).split(".")[0], "Detected 5 min ago");
+  assert.equal(text(leak([[LONG, "off"], [NOW - 3 * H, "on"], [NOW - 2 * H, "unavailable"]], NOW - 60).body).split(".")[0], "More than 3 h ago");
+  assert.equal(text(leak([], NOW - 40 * DAY).body).split(".")[0], "Some time ago");
+  assert.equal(text(leak([[LONG, "off"]], NOW - 300).body).split(".")[0], "5 min ago");
 });

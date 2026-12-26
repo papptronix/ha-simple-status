@@ -215,7 +215,7 @@ test("on the card: a lock that does not answer is a word in the sentence and in 
   assert.deepEqual(c.el.events.filter((e) => e.type === "hass-more-info").map((e) => e.detail.entityId), ["lock.back_door"]);
   tap(c.el, "word", "lock.back_door"); frame(); advance(1000);
   tap(c.el, "proof"); frame();
-  assert.match(top(c.el), /<b>Secure<\/b><span>front door locked, <button class="u n" data-act="word" data-k="lock\.back_door">back door<\/button> not answering · garage door closed<\/span>/);
+  assert.match(top(c.el), /<em>\?<\/em><span>front door locked, <button class="u n" data-act="word" data-k="lock\.back_door">back door<\/button> not answering · garage door closed<\/span>/);
   tap(c.el, "word", "lock.back_door"); frame(); advance(1000);
   assert.equal(caption(c.el), "Back door not answering since 4:40 PM");
   assert.deepEqual(c.calls, [], "nothing is sent");
@@ -226,7 +226,7 @@ test("on the card: under “For later” the battery and the camera are words, a
   const c = await open("B");
   advance(5000);
   tap(c.el, "proof"); frame();
-  const later = (top(c.el).match(/<b>For later<\/b><span>(.*?)<\/span>/) || [])[1] || "";
+  const later = (top(c.el).match(/<li><em>·<\/em><span>(<button[^>]*sensor\.back_door_battery.*?)<\/span>/) || [])[1] || "";
   assert.equal(plain(later), "Back door battery 8 % · Side camera offline since 3:00 PM");
   assert.deepEqual(wordsIn(later), [["Back door battery", "sensor.back_door_battery"], ["Side camera", "camera.side"]]);
   tap(c.el, "word", "camera.side"); frame(); advance(1000);

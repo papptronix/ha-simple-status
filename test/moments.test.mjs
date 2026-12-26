@@ -12,7 +12,6 @@ test("A calm evening: all is well, with its proof and what runs", async () => {
   assert.deepEqual([s.who, s.people], ["Everyone home", "Everyone’s home."]);
   assert.ok(Math.abs(s.body.find((p) => p.k === "climate.home").p - 1 / 3) < 0.01, "the way from 67° at 5 PM to 70°: a third");
   assert.equal(s.go, null);
-  assert.equal(s.stamp, "Tuesday · 7:40");
   assert.deepEqual(s.checked.map((r) => [r.name, r.ok]), [["Secure", true], ["Safe", true], ["Inside", true], ["In order", true], ["Seen", true]]);
   assert.equal(s.checked[0].text, "2 doors locked · garage door closed");
   assert.equal(s.checked[4].text, "all 6 door and safety sensors connected");
@@ -26,14 +25,15 @@ test("B two loose ends: one sentence, the reasons as counts, one button that ask
   assert.equal(s.tone, "note");
   assert.equal(m.text(s.hero), "The back door is still unlocked, and the garage lights are still on.", "what the screen reader is told");
   assert.equal(m.text(s.title), "The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min.");
-  assert.equal(s.why, "Locked and off at this hour on 10 of the last 10 nights.");
+  assert.equal(s.why, "Usually locked and off at this hour.");
+  assert.equal(s.because, "Locked and off at this hour on 10 of the last 10 nights.", "the counts, once it is opened");
   assert.equal(s.loose[0].reason, "Unlocked for 1 h 20 min; at this hour it was locked on 10 of the last 10 nights.");
   assert.deepEqual(s.proof, [], "no proof line under a loose end");
   assert.equal(s.go.label, "Lock up, lights off");
   assert.deepEqual(s.go.calls.map((c) => [c.how, c.entity, c.ask]), [["lock", "lock.back_door", true], ["off", "lights:garage", false]]);
   assert.equal(s.later, "Back door battery 8 % · Side camera offline since 3:00 PM");
   assert.equal(s.checked.find((r) => r.name === "Secure").ok, false);
-  assert.equal(s.checked.find((r) => r.name === "Secure").text, "1 of 2 doors locked, back door unlocked · garage door closed");
+  assert.equal(s.checked.find((r) => r.name === "Secure").text, "1 of 2 doors locked · garage door closed");
   const n = m.after();
   assert.equal(n.offer.entity, "script.good_night");
   assert.ok(n.offer.days <= n.offer.of && n.offer.days >= 3, "the offer's count is of the nights it could have happened");
@@ -57,11 +57,10 @@ test("D water at night: danger first, and the button is only for the danger", as
   const m = await at("D"), s = m.tell();
   assert.equal(s.tone, "alarm");
   assert.equal(m.text(s.hero), "Water at the kitchen sink.");
-  assert.equal(s.stamp, "Right now · 3:12");
-  assert.equal(m.text(s.body), "Detected 40 seconds ago.");
+  assert.equal(m.text(s.body), "40 seconds ago.");
   assert.deepEqual(s.go.calls.map((c) => [c.how, c.entity, c.ask]), [["shut", "valve.main_water", false]]);
   assert.equal(s.go.label, "Shut off the water");
-  assert.equal(s.checked.find((r) => r.name === "Safe").text, "1 of 2 leak sensors dry, kitchen sink wet · smoke alarm quiet");
+  assert.equal(s.checked.find((r) => r.name === "Safe").text, "1 of 2 leak sensors dry · smoke alarm quiet");
 });
 
 test("D with a loose end too: the button still does only what the danger needs", async () => {

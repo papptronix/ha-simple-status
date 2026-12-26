@@ -97,14 +97,14 @@ test("a danger that was on when the connection dropped stays red", async () => {
   assert.equal(heading(c.el), "Water at the kitchen sink.");
   assert.ok(look(c).includes("alarm") && !faded(c), "red and loud, not faded");
   assert.equal(when(c.el), "Not connected · last heard 3:12 AM");
-  assert.match(words(c), /Detected 40\sseconds ago\./, "as it stood when it was last heard: no minute of it is made up");
+  assert.match(words(c), /40\sseconds ago\./, "as it stood when it was last heard: no minute of it is made up");
   assert.deepEqual(buttons(c.el), []);
   // Back: read again, and the button is there again.
   c.hand({ ...c.made.hass, connected: true });
   await flush(); advance(500);
   assert.equal(heading(c.el), "Water at the kitchen sink.");
   assert.equal(button(c.el), "Shut off the water");
-  assert.match(when(c.el), /^Right now/);
+  assert.equal(when(c.el), "Everyone home");
   c.done();
 });
 
@@ -185,7 +185,7 @@ test("a wake with a recorder that does not answer: the card speaks from the pres
   assert.equal(heading(c.el), "All is well.");
   advance(5000);
   assert.ok(!faded(c), "not faded for good");
-  assert.match(when(c.el), /10:41/);
+  assert.match(when(c.el), /^Everyone home/);
   // From the present: Home Assistant's own stamp says since when the door is unlocked, and that is all that is said of it.
   assert.doesNotMatch(words(c), /back door has been unlocked|unlocked for/);
   assert.match(words(c), /The back door is unlocked/);
@@ -264,7 +264,7 @@ test("Home Assistant still starting: “All seems well.” with no proof, and th
   const n = reads(c);
   c.hand({ ...c.made.hass, config: { ...c.made.hass.config, state: "RUNNING" } });
   assert.equal(heading(c.el), "All is well.");
-  assert.match(top(c.el), /Locked · Closed · Dry · No smoke/);
+  assert.doesNotMatch(list(c), /still starting/);
   advance(9000); await flush();
   assert.equal(reads(c), n, "its integrations get ten seconds");
   advance(2000); await flush();

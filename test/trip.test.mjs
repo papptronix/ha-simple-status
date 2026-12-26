@@ -1,11 +1,13 @@
 // A house left alone: when it is a trip, what happened in it, and how few words tell it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ends, gather, gone, happened, label, moment, place, slide, spread, told, trip, usualDay } from "../src/trip.js";
+import { ends, gather, happened, label, moment, outSince, place, slide, spread, told, trip } from "../src/trip.js";
 import { eyes, keepUp, load, lookBack, watched } from "../src/data.js";
 import { clean } from "../src/options.js";
 import { units } from "../src/world.js";
 import { at, DAY, NOW, tiny } from "./helpers.mjs";
+/** How long they have been out, as the line over the sentence says it. */
+const gone = (tr) => outSince(tr, "America/Chicago", { h12: true }, NOW);
 
 const PEOPLE = { "person.a": ["Ana", null, {}, "not_home"], "person.b": ["Ben", null, {}, "not_home"] };
 /** A home whose people left at these times (hours ago) and, if given, came back. */
@@ -102,8 +104,8 @@ test("the ends of the line: hours for an afternoon, days for a holiday", () => {
   assert.match(week[0].text, /^Wed 11:30$/);
   assert.ok(week.length >= 4 && week.length <= 7 && week.slice(2).every((x) => /^[A-Z][a-z]{2}$/.test(x.text) && x.at > 0.2 && x.at < 0.9));
   assert.equal(ends(out(3, { open: true }), tz, o)[0].text, "");
-  assert.equal(gone(out(3)), "Away · 3 h");
-  assert.equal(gone(out(3, { open: true })), "Away");
+  assert.equal(gone(out(3)), "Out since 8:30");
+  assert.equal(gone(out(3, { open: true })), "Nobody home");
 });
 
 test("pictures on the line never cover each other or leave it, and none is lost", () => {
@@ -177,16 +179,9 @@ test("a leak that came and went is told after it is over; one that began before 
   assert.equal(told(leak([[ago(100), "off"], [ago(5), "unavailable"], [ago(4), "off"]]).events), "All quiet.");
 });
 
-test("the usual hour of coming back is a guess for an ordinary day only", () => {
-  const tr = { from: ago(6), out: true };
-  assert.equal(usualDay(tr, NOW + 3600, NOW), true);
-  assert.equal(usualDay({ from: ago(30) }, NOW + 3600, NOW), false, "the second day");
-  assert.equal(usualDay({ from: ago(19) }, NOW + 12 * 3600, NOW), false, "that hour has come and gone since they left");
-});
-
 test("on a longer trip a time says its day too", () => {
   const e = { kind: "seen", t: ago(30), place: "Garden", words: "" }, o = { h12: true };
-  assert.equal(label(e, true, "America/Chicago", { ...o, now: NOW })[0], "Mon 5:30");
+  assert.equal(label(e, true, "America/Chicago", { ...o, now: NOW })[0], "Mon 5:30 PM");
   assert.equal(label({ ...e, t: ago(2) + 0.37 }, true, "America/Chicago", { ...o, now: NOW + 0.81 })[0], "9:30");
 });
 
@@ -308,12 +303,16 @@ test("a line drawn through the places that were set: where a moment stands on it
   assert.equal(moment([0, 50, 50, 100], [0, 80, 120, 200], 100), 50);
 });
 
-test("a knob slides under the finger and clicks into place at each thing: it never jumps, never goes back, and is never far", () => {
-  const n = [40, 100, 138, 146].map((x) => ({ x, reach: 25, hold: 9 }));
+test("a knob slides under the finger and comes to rest on each thing: it never stops short, never jumps, never goes back, and is never far", () => {
+  const n = [40, 100, 138, 146].map((x) => ({ x, reach: 25 }));
   assert.equal(slide(70, n), 70, "between two far things: under the finger");
-  assert.deepEqual([slide(32, n), slide(40, n), slide(48.9, n)], [40, 40, 40], "on a thing: on it");
-  assert.ok(slide(55, n) > 40 && slide(55, n) < 55, "leaving it: on the way back to the finger");
+  assert.equal(slide(40, n), 40, "on a thing: on it"); for (const d of [-3, -1, 1, 3]) assert.ok(Math.abs(slide(40 + d, n) - 40) < 0.7, "and as good as on it for a few px");
+  assert.ok(slide(50, n) > 40 && slide(50, n) < 50, "leaving it: on the way back to the finger");
   assert.equal(slide(119, n), 119, "half way between two near ones"); assert.equal(slide(142, n), 142);
-  for (let x = -20, was = -Infinity; x <= 220; x += 0.25) { const k = slide(x, n); assert.ok(k >= was - 1e-9 && k - was < 0.6 || was === -Infinity, `${was} to ${k} at ${x}`); assert.ok(Math.abs(k - x) <= 9.001); was = k; }
-  assert.equal(slide(12, []), 12); assert.equal(slide(41, [{ x: 40, reach: 25, hold: 9 }, { x: 40, reach: 25, hold: 9 }]), 40, "two at one place are one");
+  for (let x = -20, was = null, step = null; x <= 220; x += 0.25) {
+    const k = slide(x, n); assert.ok(Math.abs(k - x) <= 0.15 * 25, `${k} at ${x}`);
+    if (was !== null) { const s = k - was; assert.ok(s >= -1e-9 && s <= 0.34, `${was} to ${k} at ${x}`); if (step !== null) assert.ok(Math.abs(s - step) < 0.12, `no jerk: ${step} then ${s} at ${x}`); step = s; }
+    was = k;
+  }
+  assert.equal(slide(12, []), 12); assert.ok(Math.abs(slide(41, [{ x: 40, reach: 25 }, { x: 40, reach: 25 }]) - 40) < 0.1, "two at one place are one");
 });

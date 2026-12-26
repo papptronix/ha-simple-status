@@ -26,7 +26,7 @@ test("a window that is open at this hour on most nights is said quietly, as usua
   assert.equal(text(s.hero), "All is well.");
   assert.equal(text(s.body), "The bedroom window is open, as usual at this hour.");
   assert.equal(s.go, null);
-  assert.deepEqual([row(s, "Secure").ok, row(s, "Secure").text], [true, "front door locked · 0 of 1 window closed, bedroom window open"], "still shown open where the house is checked");
+  assert.deepEqual([row(s, "Secure").ok, row(s, "Secure").text], [true, "front door locked · bedroom window open"], "still shown open where the house is checked");
   assert.equal(s.proof.includes("Closed"), false, "CLOSED is not claimed while it is open");
   // Seven nights of the last ten are enough, six are not: then the night speaks, as it did.
   const seven = atNight("binary_sensor.bedroom_window", WINDOW, { skip: (k) => [3, 6, 9].includes(k) }).tell();
@@ -39,7 +39,8 @@ test("a window that is open at this hour on most nights is said quietly, as usua
 test("a door that was closed on the nights before is still the night's loose end, and can still be taught", () => {
   const m = atNight("binary_sensor.side_door", ["Side door", "kitchen", { device_class: "door" }], { skip: (k) => k > 0 }), s = m.tell();
   assert.equal(text(s.hero), "The side door is still open.");
-  assert.equal(s.why, "Closed at this hour on 10 of the last 10 nights.");
+  assert.equal(s.why, "Usually closed at this hour.");
+  assert.equal(s.because, "Closed at this hour on 10 of the last 10 nights.", "the count is one touch away");
   const one = touch(m.world, s, "binary_sensor.side_door", NIGHT, { states: m.states });
   assert.deepEqual(one.keys.map((k) => [k.label, k.always]), [["Fine tonight", "Always fine at night"]]);
   const taught = m.tell(NIGHT, { normal: { "binary_sensor.side_door": "n" } });
@@ -94,7 +95,7 @@ test("a fridge door open much longer than it ever is: that is still said, and ca
   const m = tiny({ now, areas: AREAS, things: { "person.sam": ["Sam", null, {}, "home"], ...LOCK, "binary_sensor.fridge": ["Fridge door", "kitchen", { device_class: "door" }, "on", now - 25 * 60] }, history: { "binary_sensor.fridge": [[now - 30 * DAY, "off"], ...quick] } });
   const s = m.tell();
   assert.equal(text(s.title), "The fridge door has been open for 25 min.");
-  assert.deepEqual([s.loose[0].why, s.why, s.go, s.does], ["long", "Usually open for under 1 min.", null, "This one needs a hand: the house cannot do it."]);
+  assert.deepEqual([s.loose[0].why, s.why, s.go, s.does], ["long", "Usually open for under 1 min.", null, ""]);
   assert.equal(row(s, "Secure").text, "front door locked");
   const one = touch(m.world, s, "binary_sensor.fridge", now, { states: m.states });
   assert.deepEqual(one.keys.map((k) => [k.label, k.always]), [["Fine tonight", "Always fine in the evening"]]);
@@ -174,7 +175,7 @@ test("K, the made-up home with a window open every night and the dishwasher left
   const m = await at("K"), s = m.tell();
   assert.deepEqual([s.tone, m.text(s.hero), m.text(s.body)], ["calm", "All is well.", "The bedroom window is open, as usual at this hour. It’s 69° inside."]);
   assert.deepEqual(s.checked.map((r) => [r.name, r.ok]), [["Secure", true], ["Safe", true], ["Inside", true], ["In order", true], ["Seen", true]]);
-  assert.equal(s.checked[0].text, "2 doors locked · 1 of 2 doors and windows closed, bedroom window open");
+  assert.equal(s.checked[0].text, "2 doors locked · 1 of 2 doors and windows closed", "which one is said in the sentence");
   assert.equal(s.checked[4].text, "all 7 door, window and safety sensors connected", "the dishwasher's is not one of them");
   assert.deepEqual(s.proof, ["Locked", "Dry", "No smoke"]);
   assert.equal(m.world.byKey.get("binary_sensor.dishwasher_door").kind, "lid");
@@ -185,7 +186,7 @@ test("K, the made-up home with a window open every night and the dishwasher left
 test("three nights are not “every night”: seven must be known before a window is let off", () => {
   const e = "binary_sensor.bedroom_window", three = [[NIGHT - 3.5 * DAY, "off"], ...daily(NIGHT, 22, 31, "on", "off", { n: 4 })]; // known since Saturday afternoon
   const m = tiny({ now: NIGHT, areas: AREAS, things: { "person.sam": ["Sam", null, {}, "home"], ...LOCK, [e]: [...WINDOW, "on", NIGHT - 3.5 * H] }, history: { [e]: three } }), s = m.tell();
-  assert.deepEqual([s.tone, text(s.hero), s.why], ["note", "The bedroom window is still open.", "Open at this hour on 3 of the last 3 nights."]);
+  assert.deepEqual([s.tone, text(s.hero), s.because], ["note", "The bedroom window is still open.", "Open at this hour on 3 of the last 3 nights."]);
 });
 
 test("a garage door by its class alone, whatever it is called, is never let off", () => {

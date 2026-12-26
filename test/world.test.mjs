@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DAY, NOW, tiny } from "./helpers.mjs";
-import { clock, clockWord, dayBefore, hourOf, local, midnight, nextDay, partOfDay, secondOfDay, since, span, wall } from "../src/clock.js";
+import { clock, clockWord, dayBefore, hourOf, local, midnight, nextDay, secondOfDay, since, span, wall } from "../src/clock.js";
 import { planned } from "../src/next.js";
 import { text } from "../src/say.js";
 import { daysLike, rare, uncommon, usualRun } from "../src/usual.js";
@@ -41,7 +41,7 @@ test("time on the wall: the days the clocks change have 23 and 25 hours", () => 
 
 test("words for time", () => {
   const t = at("2026-02-18T05:30:00Z"); // Tuesday 11:30 PM
-  assert.deepEqual([local(t, TZ).weekday, hourOf(t, TZ), secondOfDay(t, TZ), partOfDay(t, TZ)], ["Tuesday", 23, 23.5 * H, "night"]);
+  assert.deepEqual([local(t, TZ).weekday, hourOf(t, TZ), secondOfDay(t, TZ)], ["Tuesday", 23, 23.5 * H]);
   assert.deepEqual([clock(t, TZ), clock(t, TZ, { ampm: false }), clock(t, TZ, { h12: false }), clockWord(t + 0.5 * H, TZ), clockWord(t - 11.5 * H, TZ)], ["11:30 PM", "11:30", "23:30", "midnight", "noon"]);
   assert.deepEqual([40, 300, 4800, 3 * H, 5 * H + 58 * 60, 2 * DAY].map(span), ["40 sec", "5 min", "1 h 20 min", "3 h", "6 h", "2 days"]);
   assert.deepEqual([since(t - H, t, TZ), since(t - DAY, t, TZ), since(t - 3 * DAY, t, TZ), since(t - 8 * DAY, t, TZ)], ["10:30 PM", "yesterday 11:30 PM", "Saturday", "8 days ago"]);

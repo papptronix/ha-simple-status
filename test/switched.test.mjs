@@ -43,7 +43,7 @@ test("a TV that comes on in the empty house, by nobody's asking, is told with it
   assert.deepEqual(r.kinds, ["switch"]);
   assert.equal(r.said, "The TV was on in the den for 30 min, until 8:00.");
   // (Until when, so that "was on" is not read as "is on"; told on a later day, with the day.)
-  assert.match(told(r.events, true, TZ, { ...r.o, now: NOW + 2 * DAY }), /^The TV was on in the den for 30 min, until [A-Z][a-z]{2} 8:00\.$/);
+  assert.match(told(r.events, true, TZ, { ...r.o, now: NOW + 2 * DAY }), /^The TV was on in the den for 30 min, until [A-Z][a-z]{2} 8:00 [AP]M\.$/);
   assert.deepEqual(r.under(0), ["7:30", ""], "the line above says it: under the mark stands when");
   assert.equal(r.asked.length, 1, "one short question");
   assert.ok(Date.parse(r.asked[0].end_time) - Date.parse(r.asked[0].start_time) <= 60000 && !r.asked[0].entity_ids);

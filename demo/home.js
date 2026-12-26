@@ -1,11 +1,11 @@
-// A made-up home for the demo page and the tests: Sam and Alex, six rooms, ten ordinary days, and thirteen moments.
+// A made-up home for the demo page and the tests: Sam and Alex, six rooms, ten ordinary days, and the moments worth a look.
 // Nothing in here comes from a real house. It runs in a browser and in node.
 import { local, midnight } from "../src/clock.js";
 
 export const TZ = "America/Chicago";
 const H = 3600, DAY = 86400;
 const at = (iso) => Date.parse(iso) / 1000;
-/** The moments: four of the day, and four of a house left alone. */
+/** The moments: of the day at home, and of a house left alone. */
 export const MOMENTS = {
   A: { now: at("2026-02-11T01:40:00Z"), title: "A calm evening", dark: true },            // Tuesday 7:40 PM
   B: { now: at("2026-02-11T04:50:00Z"), title: "Two loose ends at bedtime", dark: true }, // Tuesday 10:50 PM
@@ -22,6 +22,11 @@ export const MOMENTS = {
   M: { now: at("2026-02-12T03:10:00Z"), title: "Home again: who came by today", dark: true }, // Wednesday 9:10 PM
   N: { now: at("2026-02-11T05:20:00Z"), title: "In bed", dark: true },                         // Tuesday 11:20 PM
   O: { now: at("2026-02-11T12:41:00Z"), title: "A weekday morning", dark: false },             // Wednesday 6:41 AM
+  P: { now: at("2026-02-11T12:41:00Z"), title: "The morning after: somebody rang at 2:40", dark: false },
+  S: { now: at("2026-02-11T17:20:00Z"), title: "Out: the heating failed", dark: false },
+  T: { now: at("2026-02-11T20:50:00Z"), title: "Out: a door open since 1 PM", dark: false },
+  W: { now: at("2026-02-12T03:00:00Z"), title: "Out: lights, and a camera offline", dark: true },
+  X: { now: at("2026-02-11T20:50:00Z"), title: "Out: small things", dark: false },
 };
 
 const AREAS = { kitchen: "Kitchen", living_room: "Living room", hall: "Hall", garage: "Garage", bedroom: "Bedroom", office: "Office" };
@@ -130,7 +135,7 @@ function moment(key, now, ev, log) {
     while (log.length && log[log.length - 1].when > now - 6 * H) log.pop(); // nobody has said good night yet
   }
   if (key === "C") { put("binary_sensor.package", now - 20 * 60, "on"); put("sensor.robot_progress", now - 60, "62"); }
-  if (key === "E" || key === "G" || key === "H" || key === "J") {
+  if (key === "E" || key === "G" || key === "H" || key === "J" || key === "T") {
     const t = (h) => midnight(now, TZ) + h * H;
     put("binary_sensor.package", t(12.7), "on");
     ev["sensor.camera_timeline"] = [[t(14.2), "4", { entries: [
@@ -140,7 +145,7 @@ function moment(key, now, ev, log) {
       { t: t(10.1), k: ["person"], n: "Garden", c: "No one visible", picture: "/demo/garden.svg" },
     ] }]];
   }
-  if (key === "I") { // six days out: a delivery, a leak that dried, a night without power, a neighbour who came in, and somebody (or something) in the garage
+  if (key === "I" || key === "W") { // six days out: a delivery, a leak that dried, a night without power, a neighbour who came in, and somebody (or something) in the garage
     const left = t0(now) - 6 * DAY + 9.6 * H, t = (day, h) => t0(now) - day * DAY + h * H, came = t(3, 15.25), min = (m) => came + m * 60;
     for (const [e, rows] of Object.entries(ev)) if (!e.startsWith("climate.")) ev[e] = rows.filter((r) => r[0] < left);
     put("binary_sensor.package", t(5, 12.7), "on");
@@ -185,6 +190,20 @@ function moment(key, now, ev, log) {
     const entries = ev.seen.filter((x) => x.name).map((x) => ({ t: x.t, k: x.kinds, n: x.name, c: x.said, s: x.cam, d: x.day, b: x.base, m: 0, look: null }));
     ev["sensor.camera_timeline"] = [[t(14.2), String(entries.length), { entries }]];
   }
+  if (key === "P") { const t = t0(now) + 2.68 * H; ev["sensor.camera_timeline"] = [[t, "1", { entries: [{ t, k: ["ring"], n: "Front door", c: "Someone at the front door", picture: "/demo/driver.svg", path: "/demo/?clip=9" }] }]]; for (const [a, b] of [[-1.35, 0.4]]) put("light.garage", t0(now) + a * H, "on"), put("light.garage", t0(now) + b * H, "off"); }
+  if (key === "S") { const left = t0(now) - 5 * DAY + 9.6 * H; for (const [e, rows] of Object.entries(ev)) if (!e.startsWith("climate.")) ev[e] = rows.filter((r) => r[0] < left); }
+  if (key === "S") { ev["climate.home"] = ev["climate.home"].filter((r) => r[0] < t0(now) - 20 * H); let c = 62; for (let h = -20; h <= 11; h++) ev["climate.home"].push([t0(now) + h * H, "heat", { hvac_action: "heating", current_temperature: Math.round((c -= 0.72)), temperature: 62 }]); }
+  if (key === "X") { // three days out: a TV that wakes by itself, music, somebody at the gate while it was on, and movement in the garage
+    const left = t0(now) - 3 * DAY + 13.8 * H, t = (day, h) => t0(now) - day * DAY + h * H, tv = "media_player.living_room_tv";
+    for (const [e, rows] of Object.entries(ev)) if (!e.startsWith("climate.")) ev[e] = rows.filter((r) => r[0] < left);
+    put("person.sam", left, "not_home"); put("person.alex", left + 60, "not_home");
+    for (const [d, a, b] of [[3, 17.4, 17.9], [3, 20.9, 21.4], [3, 21.9, 22.4], [2, 16.5, 17.9]]) put(tv, t(d, a), "playing"), put(tv, t(d, b), "off");
+    put("media_player.kitchen_speaker", t(2, 9.2), "playing"); put("media_player.kitchen_speaker", t(2, 9.6), "paused");
+    ev["binary_sensor.garage_motion"].push([t(1, 11.3), "on"], [t(1, 11.35), "off"]);
+    ev["sensor.camera_timeline"] = [[t(2, 15.9), "1", { entries: [{ t: t(2, 15.9), k: ["person"], n: "Garden", c: "Gardener raking by the fence", picture: "/demo/garden.svg", path: "/demo/?clip=4" }] }]];
+  }
+  if (key === "T") put("lock.back_door", t0(now) + 13.4 * H, "unlocked");
+  if (key === "W") { put("light.kitchen", now - 11000, "on"); put("light.living_room", now - 11000, "on"); put("light.hall", now - 11000, "on"); put("camera.side", now - 7000, "unavailable"); }
   if (key === "H" || key === "J") put("lock.back_door", t0(now) + 8.9 * H, "unlocked");
   if (key === "J") put("lock.back_door", t0(now) + 13.2 * H, "unavailable"); // its battery died at 1:12 PM: what it last said still counts
   if (key === "D") put("binary_sensor.kitchen_sink_leak", now - 40, "on");

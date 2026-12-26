@@ -4,7 +4,8 @@
 // the zone of the picture it was in), another timeline sensor's entries, or the cameras' and doorbells' own entities.
 // The household itself is left out as far as that can be told: no name is known, only doors and phones.
 import { wall } from "./clock.js";
-import { COMING, GOING, happened, label, NOBODY, noted, trips, way, words } from "./trip.js";
+import { bare, COMING, GOING, happened, label, NOBODY, noted, told, trips, way, words } from "./trip.js";
+import { cap } from "./say.js";
 import { inside, norm, the } from "./world.js";
 
 const NEAR = 180;  // seen this close to a door of the house opening, or to one of them coming or going: the household
@@ -89,7 +90,7 @@ export function marks(w, from, now) {
     const m = w.nest ? told.find((e) => (e.of || []).some((x) => twin(v, x))) : null, e = m ? null : entries.find((x) => twin(v, x));
     if (m) { m.pics = [...new Set([...v.pics, ...m.pics])]; m.path = v.path || m.path; if (!m.words && m.kind !== "door") m.words = v.words; continue; }
     if (e?.no && v.kind !== "ring") continue; // the camera was wrong, by the entry's own caption
-    rest.push({ ...v, ...(e && !e.no && !v.words ? { words: e.words, place: e.place || v.place } : {}), key: `${v.kind}:${Math.round(v.t)}` });
+    rest.push({ ...v, ...(e && !e.no && !v.words ? { words: e.words, place: e.place || v.place } : {}), key: `${v.kind}:${Math.round(v.t)}:${v.of[0].cam}` });
   }
   return [...told, ...rest].sort((a, b) => a.t - b.t);
 }
@@ -103,4 +104,18 @@ export function caption(e, tz, o) {
   if (e.kind === "entry") return [at.split(" · ")[0], words(e, tz, o)];
   const place = norm(e.place);
   return [at, e.kind === "seen" && !e.words ? (place ? `Person ${ON.test(place) ? "on" : IN.test(place) ? "in" : "at"} ${the(place)}` : "Someone was seen") : what];
+}
+/**
+ * What a place on the line holds, as the sentence of the screen: all that stands behind one dot, so the small things
+ * are told too ("The TV was on in the den 2 times." would else be three blinks under a finger), and one thing in its
+ * own words. shown: its picture is on the screen, with the camera's caption on it: then only what kind of thing it was.
+ * -> [the sentence, what is left to say under it].
+ */
+export function here(events, shown, tz, o) {
+  const e = events[0], dot = (s) => `${s.replace(/[.\s]+$/, "")}.`;
+  if (events.length > 1) return [told(events, true, tz, { ...o, each: true }), ""];
+  const plain = e.kind === "seen" ? (shown ? "A visit." : dot(caption({ ...e, words: "" }, tz, o)[1])) : told([{ ...e, words: "" }], true, tz, o);
+  if (!shown && e.words && (e.kind === "seen" || e.kind === "ring")) return [dot(cap(e.words)), bare(e.place)];
+  const [, what] = label(e, false, tz, o), rest = dot(what) === plain || (!shown && e.kind === "seen") ? (shown || e.kind !== "seen" ? label({ ...e, words: "" }, true, tz, o)[1] : "") : what;
+  return [plain, e.kind === "switch" || (e.old && !e.words) ? "" : rest];
 }
