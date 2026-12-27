@@ -1009,12 +1009,18 @@ def test_the_day_line_is_stretched_under_a_finger_that_rests(page, engine):
     assert min(abs(x - gate) for x in on_the_line(pg)["at"]) <= 1.5 and abs(knob_of(pg)["x"] - gate) <= 1.5
     assert "8 pm" in under(pg), under(pg)
     pg.mouse.move(g["x"] + gate - 48, g["y"], steps=16)
-    pg.wait_for_timeout(150)
+    pg.wait_for_timeout(300)
+    drawn(pg)
     assert top(pg).startswith("7:"), top(pg)  # 48 px are half an hour; on the whole line it is three hours
     pg.mouse.up()
     pg.wait_for_timeout(400)
     assert zoom_of(pg) == {"on": False, "k": 0} and under(pg) == ["6 am", "noon", "6 pm", "midnight"]
     assert calls(pg) == []
+
+
+def drawn(pg):
+    """What the finger did last is on the screen (a slow machine takes longer for a frame than a fixed wait)."""
+    pg.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))")
 
 
 def knob_of(pg):
@@ -1038,7 +1044,7 @@ def test_the_knob_slides_with_the_finger_and_clicks_into_place(page, engine, mom
     was = end["x"]
     for x in range(int(g["w"]) - 6, 4, -3):  # all the way back
         pg.mouse.move(g["x"] + x, g["y"])
-        pg.wait_for_timeout(34)
+        drawn(pg)
         k = knob_of(pg)["x"]
         assert abs(k - x) <= 13 and -0.6 <= was - k <= 10, (x, was, k)  # with the finger, no jump, never back
         if min(abs(t - x) for t in things) <= 1.5:
@@ -1173,7 +1179,7 @@ def test_nothing_on_the_line_blinks_while_a_finger_goes_to_and_fro_over_it(page,
     told = 0
     for i in [*range(-52, 60, 4), *range(60, -56, -4)]:  # as a thumb does that looks for something
         pg.mouse.move(g["x"] + x + i, g["y"])
-        pg.wait_for_timeout(25)
+        drawn(pg)
         now = look()
         assert len(now) == len(first)
         for e, was in zip(now, first):
@@ -1201,7 +1207,7 @@ def test_the_line_never_moves_under_the_finger_whatever_is_told_over_it(page, en
     pg.mouse.down()
     for x in range(int(g["w"]) - 4, 4, -9):
         pg.mouse.move(g["x"] + x, g["y"])
-        pg.wait_for_timeout(30)
+        drawn(pg)
         tops.add(round(pg.evaluate(f"{LINE}.getBoundingClientRect().top")))
     pg.mouse.up()
     assert max(tops) - min(tops) <= 1 and abs(min(tops) + 36 - g["y"]) <= 1, tops
@@ -1251,7 +1257,7 @@ def test_the_small_things_behind_one_dot_are_the_sentence_and_the_dot_keeps_its_
     pg.mouse.down()
     for x in range(int(g["w"]) - 4, 2, -3):
         pg.mouse.move(g["x"] + x, g["y"])
-        pg.wait_for_timeout(25)
+        drawn(pg)
         if not heard or heard[-1] != said(pg):
             heard.append(said(pg))
         assert faces() == was, x
