@@ -64,7 +64,7 @@ that is always up to date. Neither is an alarm system: keep your smoke and leak 
 ### The sentence and its words
 
 The small line over the sentence says who is home and how warm it is; while nobody is, since when you are out, whether the
-house is secure and how many rooms are lit. Tap it, or a calm sentence, for what was checked. The corner beside it has the one way on, when there is one: **Clear**, **Close** or **Now**.
+house is secure and how many rooms are lit. Tap it, or a calm sentence, for what was checked. The corner beside it has the one way on, when there is one: **Clear**, **Close** or **Back**.
 
 Amber words need you. Underlined words are what is going on. Touch either and the button becomes that thing's own:
 
@@ -110,7 +110,7 @@ night is on it.
 - **Ahead of now** it is what is set to happen, or something you usually do later, which you can start early.
 
 The ring under your finger goes where you go and eases onto each thing. What it finds stays until you are well past it or reach
-the next one, and for a minute after you let go. **Now** in the corner takes you back at once. In the Home Assistant app on a
+the next one, and for a minute after you let go. **Back** in the corner takes you to now at once. In the Home Assistant app on a
 phone you feel one firm tick for each thing you pass and nothing else, so a tick always means that something is there. A
 finger on the line moves only the line: the page behind it holds still.
 

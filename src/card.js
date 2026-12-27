@@ -669,7 +669,8 @@ class SimpleStatusCard extends HTMLElement {
 
   /**
    * The one small line over the sentence: when it is (only where that is not now), who is home, and how the house stands.
-   * It opens what was checked. At its end stands the one way on from here, and never two of them: Close, Now, or Clear.
+   * It opens what was checked. At its end stands the one way on from here, and never two of them: Close, Back (to now), or Clear.
+   * Each is a verb: beside the hour of what was found, a bare "Now" read as when that happened.
    * words: strings, or [html] for a word that is a control of its own.
    */
   _head(when, words, corner, opens = false) {
@@ -828,7 +829,7 @@ class SimpleStatusCard extends HTMLElement {
     const clear = tr.out && news.length > 0 && !l.some((x) => x.going); // something to put away
     if (!one) v.sel = null;
     if (!tr.out) v.open = null;
-    const corner = v.open ? ["proof", "Close"] : at ? ["now", "Now"] : !tr.out ? ["seen", "Close"] : clear ? ["seen", "Clear"] : null;
+    const corner = v.open ? ["proof", "Close"] : at ? ["now", "Back"] : !tr.out ? ["seen", "Close"] : clear ? ["seen", "Clear"] : null;
     let words = [outSince(tr, tz, o, now)];
     if (at) words = [this._warm(said, at.e.t)];
     else if (tr.out) {
@@ -861,7 +862,7 @@ class SimpleStatusCard extends HTMLElement {
     // When it is stands over the sentence: the sentence says only what.
     const tell = (s) => (s.kind === "set" ? `At ${clockWord(s.t, w.tz, { ...o, ampm: false })}, ${s.say}.` : person(s) ? `${s.say} around ${at(s)}.` : `Around ${at(s)}, usually ${s.say}.`);
     const what = (s) => (s.kind === "set" ? `${cap(s.say)}.` : person(s) ? `${s.say}.` : `Usually ${s.say}.`), when = near ? `${near.kind === "set" ? "" : "Around "}${near.kind === "set" ? cap(clockWord(near.t, w.tz, o)) : clock(about(near.t), w.tz, o)}` : clock(T, w.tz, o);
-    let h = this._head(when, [], ["now", "Now"]);
+    let h = this._head(when, [], ["now", "Back"]);
     h += `<h1>${esc(near ? what(near) : after ? "Nothing is set." : "Nothing more is set.")}</h1>`;
     const nights = near && isNight(near.t, w.tz) ? "nights" : "days";
     const why = !near ? (after ? `Next: ${lower(tell(after))}` : "") : near.kind === "set" ? "" : near.of ? `On ${near.days} of the last ${near.of} ${nights}` : near.days ? `On ${near.days} recent days` : "";
@@ -889,7 +890,7 @@ class SimpleStatusCard extends HTMLElement {
   _earlier(said, T, now, o, held, at = null) {
     const tr = this._trip, w = this._world, tz = w.tz, e = held || at, calm = said.tone === "calm" || e?.kind === "danger", it = e && this._there(e, now, o, !calm), quiet = !!tr && !e && calm, st = standing(said, w);
     const t = it && calm ? it.t : quiet ? told(until(this._news, T), !said.blind, tz, { ...o, now, then: true }) : text(said.title);
-    let h = this._head(it ? it.when : tr ? hourOn(T, now, tz, o) : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", said.loose.some((f) => f.group === "cold") ? "" : st.heat, quiet ? st.lit : ""], ["now", "Now"]);
+    let h = this._head(it ? it.when : tr ? hourOn(T, now, tz, o) : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", said.loose.some((f) => f.group === "cold") ? "" : st.heat, quiet ? st.lit : ""], ["now", "Back"]);
     h += `<h1 class="${cut(t, (it && calm) || (quiet && !/ quiet\.$/.test(t)) ? "note" : said.tone)}">${it && calm ? (it.act ? `<button${it.act}>${esc(t)}</button>` : esc(t)) : quiet ? esc(t) : this._parts(said.title, "then")}</h1>`;
     if (said.why && !(tr && e)) h += `<p class="why">${esc(said.why)}</p>`;
     if (said.body.length && !e && !tr) h += `<p class="body">${esc(text(said.body))}</p>`;
@@ -915,7 +916,7 @@ class SimpleStatusCard extends HTMLElement {
     const one = st ? null : this._one(said, now);
     if (!one) v.sel = null; // a door that is locked now is no longer there to touch
     const hero = text(said.title), out = this._trip?.out && !alarm, at = out ? this._picked(now, o) : null, seen = said.tone !== "calm" ? "" : said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
-    const corner = v.open ? ["proof", "Close"] : at ? ["now", "Now"] : null;
+    const corner = v.open ? ["proof", "Close"] : at ? ["now", "Back"] : null;
     let h = st ? this._stood(alarm, o) : alarm ? this._head("", [said.who], null) : this._head(at ? at.when : "", at ? [this._warm(said, at.e.t)] : [out ? outSince(this._trip, w.tz, o, now) : said.who, seen, said.loose.some((f) => f.group === "cold") ? "" : this._warm(said)], corner, !at);
     h += `<h1 class="${cut(hero, said.tone)}">${said.tone === "calm" && !at ? `<button data-act="proof">${esc(hero)}</button>` : this._parts(said.title, st ? "then" : "hero")}</h1>`; // ("All is well." opens what was checked, as the line over it does)
     if (said.tone === "note" && said.why) h += `<p class="why">${esc(v.open === "checked" && said.because ? said.because : said.why)}</p>`; // (opened: with its count)
@@ -1213,7 +1214,7 @@ class SimpleStatusCard extends HTMLElement {
     if (act === "again") { this._fails = 0; this._read(); return this._refresh(); }
     // What acts or hides a thing waits for the screen to settle.
     if (!this._settled(performance.now()) && !["word", "proof", "open", "less", "more"].includes(act)) return;
-    if (act === "seen" && performance.now() - this._goAt < SNAP) return; // (it stands where "Now" and "Close" stood: a second tap there puts nothing away)
+    if (act === "seen" && performance.now() - this._goAt < SNAP) return; // (it stands where "Back" and "Close" stood: a second tap there puts nothing away)
     if (act === "seen" && this._trip?.out) { this._cleared = Math.max(this._cleared || 0, ...this._news.map((e) => (e.old ? now : Math.max(e.t, e.end || 0)))); this._pick = null; try { localStorage.setItem(CLEARED, String(this._cleared)); } catch (_) { /* for this screen only */ } } // away: what was seen is put away, the trip goes on (for every device: see _outing)
     else if (act === "seen") { this._shut = this._trip?.to || 0; try { localStorage.setItem(SEEN, String(this._shut)); } catch (_) { /* for this screen only */ } }
     else if (act === "event") { const e = this._scrub !== null ? this._marks.find((m) => m.key === (k || this._held)) : this._events.find((x) => x.key === k) || this._events[this._chosen()]; if (e) this._go(e.path); return; }

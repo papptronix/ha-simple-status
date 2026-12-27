@@ -1,4 +1,4 @@
-// Simple Status 0.10.1 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.10.2 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -2779,7 +2779,7 @@ button:focus-visible, .line:focus-visible { outline: 2px solid var(--ink); outli
 .toks { min-width: 0; overflow: hidden; box-sizing: border-box; max-height: 48px; padding: 14px 4px; margin: -14px -4px; } .tks { display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 20px; margin-left: -1.1em; } .tk { display: flex; align-items: baseline; min-width: 0; } .tk > i { flex: none; width: 1.1em; text-align: center; font-style: normal; }
 .when button { position: relative; } .when button::after { content: ""; position: absolute; inset: -14px -4px -10px; } /* (a finger's height, for 20 px of line; it ends where the sentence begins) */
 .more { padding: 0 10px 0 7px; } .see { font-size: 17px; line-height: 16px; font-weight: 500; color: var(--faint); font-style: normal; }
-/* The one way on from here: Clear, Close or Now, always in this corner, never two. */
+/* The one way on from here: Clear, Close or Back, always in this corner, never two. */
 .corner { flex: none; font-weight: 600; color: var(--ink); } .when .corner::after { inset: -14px -22px -10px -18px; }
 /* A word that can be touched, wherever it stands: a bar under it, and in the bar how far along the thing is. */
 .u, p.body .o { background: linear-gradient(var(--ink), var(--ink)) 0 100% / var(--p, 0%) 2px no-repeat, linear-gradient(var(--rule), var(--rule)) 0 100% / 100% 2px no-repeat; color: var(--ink); }
@@ -3019,7 +3019,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.10.1" : "dev";
+var VERSION = true ? "0.10.2" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -4033,7 +4033,8 @@ var SimpleStatusCard = class extends HTMLElement {
   }
   /**
    * The one small line over the sentence: when it is (only where that is not now), who is home, and how the house stands.
-   * It opens what was checked. At its end stands the one way on from here, and never two of them: Close, Now, or Clear.
+   * It opens what was checked. At its end stands the one way on from here, and never two of them: Close, Back (to now), or Clear.
+   * Each is a verb: beside the hour of what was found, a bare "Now" read as when that happened.
    * words: strings, or [html] for a word that is a control of its own.
    */
   _head(when2, words4, corner, opens = false) {
@@ -4269,7 +4270,7 @@ var SimpleStatusCard = class extends HTMLElement {
     const clear = tr.out && news.length > 0 && !l.some((x) => x.going);
     if (!one) v.sel = null;
     if (!tr.out) v.open = null;
-    const corner = v.open ? ["proof", "Close"] : at2 ? ["now", "Now"] : !tr.out ? ["seen", "Close"] : clear ? ["seen", "Clear"] : null;
+    const corner = v.open ? ["proof", "Close"] : at2 ? ["now", "Back"] : !tr.out ? ["seen", "Close"] : clear ? ["seen", "Clear"] : null;
     let words4 = [outSince(tr, tz, o, now)];
     if (at2) words4 = [this._warm(said, at2.e.t)];
     else if (tr.out) {
@@ -4297,7 +4298,7 @@ var SimpleStatusCard = class extends HTMLElement {
     const person = (s) => s.entity?.startsWith("person."), at2 = (s) => clock(about(s.t), w.tz, { ...o, ampm: false });
     const tell = (s) => s.kind === "set" ? `At ${clockWord(s.t, w.tz, { ...o, ampm: false })}, ${s.say}.` : person(s) ? `${s.say} around ${at2(s)}.` : `Around ${at2(s)}, usually ${s.say}.`;
     const what = (s) => s.kind === "set" ? `${cap(s.say)}.` : person(s) ? `${s.say}.` : `Usually ${s.say}.`, when2 = near ? `${near.kind === "set" ? "" : "Around "}${near.kind === "set" ? cap(clockWord(near.t, w.tz, o)) : clock(about(near.t), w.tz, o)}` : clock(T, w.tz, o);
-    let h = this._head(when2, [], ["now", "Now"]);
+    let h = this._head(when2, [], ["now", "Back"]);
     h += `<h1>${esc(near ? what(near) : after ? "Nothing is set." : "Nothing more is set.")}</h1>`;
     const nights = near && isNight(near.t, w.tz) ? "nights" : "days";
     const why = !near ? after ? `Next: ${lower(tell(after))}` : "" : near.kind === "set" ? "" : near.of ? `On ${near.days} of the last ${near.of} ${nights}` : near.days ? `On ${near.days} recent days` : "";
@@ -4325,7 +4326,7 @@ var SimpleStatusCard = class extends HTMLElement {
   _earlier(said, T, now, o, held, at2 = null) {
     const tr = this._trip, w = this._world, tz = w.tz, e = held || at2, calm2 = said.tone === "calm" || e?.kind === "danger", it = e && this._there(e, now, o, !calm2), quiet2 = !!tr && !e && calm2, st = standing(said, w);
     const t = it && calm2 ? it.t : quiet2 ? told(until(this._news, T), !said.blind, tz, { ...o, now, then: true }) : text(said.title);
-    let h = this._head(it ? it.when : tr ? hourOn(T, now, tz, o) : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", said.loose.some((f) => f.group === "cold") ? "" : st.heat, quiet2 ? st.lit : ""], ["now", "Now"]);
+    let h = this._head(it ? it.when : tr ? hourOn(T, now, tz, o) : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", said.loose.some((f) => f.group === "cold") ? "" : st.heat, quiet2 ? st.lit : ""], ["now", "Back"]);
     h += `<h1 class="${cut(t, it && calm2 || quiet2 && !/ quiet\.$/.test(t) ? "note" : said.tone)}">${it && calm2 ? it.act ? `<button${it.act}>${esc(t)}</button>` : esc(t) : quiet2 ? esc(t) : this._parts(said.title, "then")}</h1>`;
     if (said.why && !(tr && e)) h += `<p class="why">${esc(said.why)}</p>`;
     if (said.body.length && !e && !tr) h += `<p class="body">${esc(text(said.body))}</p>`;
@@ -4353,7 +4354,7 @@ var SimpleStatusCard = class extends HTMLElement {
     const one = st ? null : this._one(said, now);
     if (!one) v.sel = null;
     const hero = text(said.title), out = this._trip?.out && !alarm, at2 = out ? this._picked(now, o) : null, seen2 = said.tone !== "calm" ? "" : said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
-    const corner = v.open ? ["proof", "Close"] : at2 ? ["now", "Now"] : null;
+    const corner = v.open ? ["proof", "Close"] : at2 ? ["now", "Back"] : null;
     let h = st ? this._stood(alarm, o) : alarm ? this._head("", [said.who], null) : this._head(at2 ? at2.when : "", at2 ? [this._warm(said, at2.e.t)] : [out ? outSince(this._trip, w.tz, o, now) : said.who, seen2, said.loose.some((f) => f.group === "cold") ? "" : this._warm(said)], corner, !at2);
     h += `<h1 class="${cut(hero, said.tone)}">${said.tone === "calm" && !at2 ? `<button data-act="proof">${esc(hero)}</button>` : this._parts(said.title, st ? "then" : "hero")}</h1>`;
     if (said.tone === "note" && said.why) h += `<p class="why">${esc(v.open === "checked" && said.because ? said.because : said.why)}</p>`;

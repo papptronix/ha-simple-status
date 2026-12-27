@@ -37,7 +37,7 @@ test("at home the line keeps who came by: quiet dots, the finger drawn to one, i
   assert.match(when(c.el), /^6:34 PM/);
   assert.equal(heading(c.el), "Someone rang.", "what stands there is the sentence");
   assert.deepEqual(shot(c.el), ["/demo/neighbour.svg?authSig=demo", "", "Neighbour with a watering can"], "when it was stands over the sentence, once");
-  assert.match(top(c.el), /data-act="now"[^>]*>Now</);
+  assert.match(top(c.el), /data-act="now"[^>]*>Back</);
   assert.deepEqual(c.signed().length, 1, "the picture that is looked at, and no other");
   assert.match(c.signed()[0], /^\/media\/local\/bestnest\/2026-02-11\/1834\d\d\.front_door\.ring,person\.D-Porch\.0\.16\.m0\.jpg$/);
   // Its picture opens the recording, in Best Nest Camera.
@@ -68,7 +68,7 @@ test("what was found on the line stays for a minute after the finger has left it
   advance(58000);
   assert.match(when(c.el), /^8:06 PM/, "time to look at it");
   advance(2500);
-  assert.doesNotMatch(when(c.el), / \| Now$/);
+  assert.doesNotMatch(when(c.el), / \| Back$/);
   assert.equal(slot(c.el), "", "back at now, with nothing in the place for buttons");
   await hold(c.el, 16);
   assert.match(when(c.el), /^4:00 PM/);
@@ -79,16 +79,16 @@ test("what was found on the line stays for a minute after the finger has left it
   await hold(c.el, 15); advance(58000);
   assert.match(when(c.el), /^3:00 PM/);
   advance(2500);
-  assert.doesNotMatch(when(c.el), / \| Now$/);
+  assert.doesNotMatch(when(c.el), / \| Back$/);
   // A phone in a pocket, whose timers stand still: taken out again, it shows now.
   await hold(c.el, 14.25); advance(5000);
   clock.now += 40; c.el._vis(); frame(); assert.match(when(c.el), /^2:12 PM/, "not a minute yet");
-  clock.now += 40; c.el._vis(); frame(); assert.doesNotMatch(when(c.el), / \| Now$/);
+  clock.now += 40; c.el._vis(); frame(); assert.doesNotMatch(when(c.el), / \| Back$/);
   // "Back to now" needs no waiting.
   await hold(c.el, 12.7);
   assert.equal(shot(c.el)?.[2], "Courier ringing the bell");
   tap(c.el, "now"); advance(1);
-  assert.doesNotMatch(when(c.el), / \| Now$/);
+  assert.doesNotMatch(when(c.el), / \| Back$/);
   c.done();
   // A past moment with a loose end: at 10:20 PM the back door had been unlocked for 50 minutes.
   const b = await open("B");
@@ -96,7 +96,7 @@ test("what was found on the line stays for a minute after the finger has left it
   assert.match(when(b.el), /^10:20 PM/);
   assert.match(heading(b.el), /back door/);
   advance(2500);
-  assert.doesNotMatch(when(b.el), / \| Now$/);
+  assert.doesNotMatch(when(b.el), / \| Back$/);
   b.done();
 });
 
@@ -105,7 +105,7 @@ test("on a time out, a thing that was touched stays for a minute, also over a lo
   advance(5000);
   assert.ok(c.el._events.length && c.el._said.tone !== "calm", "a loose end, and something that happened");
   scrub(c.el, c.el._spots[0].x); advance(58000);
-  assert.notEqual(c.el._pick, null); assert.match(top(c.el), /data-act="now"[^>]*>Now</);
+  assert.notEqual(c.el._pick, null); assert.match(top(c.el), /data-act="now"[^>]*>Back</);
   tap(c.el, "now"); advance(1);
   assert.equal(c.el._pick, null); assert.match(slot(c.el), /data-act="do"/);
   scrub(c.el, c.el._spots[0].x); advance(60500);
@@ -125,7 +125,7 @@ test("with the keys: a step along the line stops at a mark on its way", async ()
   assert.match(when(c.el), /^8:21 PM/);
   assert.equal(shot(c.el), null);
   key("Escape"); advance(1);
-  assert.doesNotMatch(when(c.el), / \| Now$/);
+  assert.doesNotMatch(when(c.el), / \| Back$/);
   c.done();
 });
 

@@ -37,9 +37,9 @@ test("S2: leaving the view after a scrub, or with the button armed, comes back t
   const c = await open("B"), live = said(c);
   advance(5000);
   scrub(c.el, 12);
-  assert.match(when(c.el), / \| Now$/);
+  assert.match(when(c.el), / \| Back$/);
   advance(1000); disconnect(c.el); advance(60 * 1000); connect(c.el); advance(1000);
-  assert.doesNotMatch(when(c.el), / \| Now$/, "back on the view: now, not the past");
+  assert.doesNotMatch(when(c.el), / \| Back$/, "back on the view: now, not the past");
   assert.equal(said(c), live);
   // A leak that starts later shows, live.
   c.set("binary_sensor.kitchen_sink_leak", "on"); advance(1000);
@@ -301,15 +301,15 @@ test("the day line: the finger is drawn to a mark, and a habit can be started ea
   assert.match(marks(c.el), /class="name[^>]*>lights dim <s>9:30<\/s>/);
   assert.match(marks(c.el), /seg out/, "the hours nobody was home");
   scrub(c.el, 288 * (15.6 / 24)); // 9:36 PM on a line from 6 AM
-  assert.deepEqual([when(c.el), heading(c.el)], ["9:30 PM | Now", "The lights dim."]);
+  assert.deepEqual([when(c.el), heading(c.el)], ["9:30 PM | Back", "The lights dim."]);
   assert.deepEqual(buttons(c.el), [], "what the home does by itself is only told");
   scrub(c.el, 288 * (16.6 / 24)); advance(500);
-  assert.deepEqual([when(c.el), heading(c.el)], ["Around 10:40 PM | Now", "Usually good night."]);
+  assert.deepEqual([when(c.el), heading(c.el)], ["Around 10:40 PM | Back", "Usually good night."]);
   press(c.el, "Good night"); frame(); advance(700);
   assert.deepEqual(c.calls, []);
   tap(c.el, "do", "0"); await flush();
   assert.deepEqual(c.calls, [["script", "turn_on", "script.good_night"]]);
-  assert.doesNotMatch(when(c.el), / \| Now$/, "and back to now");
+  assert.doesNotMatch(when(c.el), / \| Back$/, "and back to now");
   c.done();
 });
 
@@ -347,12 +347,12 @@ test("on a trip, the line is amber only where the screen was, and a quiet moment
   scrub(c.el, left - 20); await flush();
   assert.match(when(c.el), /^9:4\d AM/);
   assert.equal(heading(c.el), "All quiet.", "as the screen of an empty house said it");
-  assert.match(when(c.el), /^9:4\d AM · 69° · 1 room lit \| Now$/, "and how the house stood then");
+  assert.match(when(c.el), /^9:4\d AM · 69° · 1 room lit \| Back$/, "and how the house stood then");
   assert.doesNotMatch(top(c.el), /data-act="(?:word|proof)"/, "the past is read, not touched");
   // After they went off.
   scrub(c.el, left + width + 20); await flush();
   assert.equal(heading(c.el), "All quiet.");
-  assert.match(when(c.el), /AM · 69° \| Now$/);
+  assert.match(when(c.el), /AM · 69° \| Back$/);
   // A finger that lands a few pixels beside the amber finds it: on a week away an evening is a few pixels wide.
   scrub(c.el, left - 7); await flush();
   assert.match(heading(c.el), /^The garage lights have been on for 1\d min\.$/, "drawn in, to where it was first said");
@@ -390,7 +390,7 @@ test("the line is felt under the finger: one firm tick for each thing on it that
   drag(c.el, [[30, 0], [34, 100], [70, 200], [112, 216], [136, 232]]);
   assert.deepEqual(ticks(c), [], "ten hours in which nothing happened");
   drag(c.el, [[164, 1000]], true);
-  assert.doesNotMatch(when(c.el), / \| Now$/); assert.deepEqual(ticks(c), [], "now is no event");
+  assert.doesNotMatch(when(c.el), / \| Back$/); assert.deepEqual(ticks(c), [], "now is no event");
   drag(c.el, [[186, 2000]], true);
   assert.equal(heading(c.el), "The lights dim."); assert.deepEqual(ticks(c), ["medium"], "on what is set for 9:30");
   drag(c.el, [[187, 2100], [189, 2200], [190, 2300], [189, 2400], [190, 2500]], true);
@@ -421,12 +421,12 @@ test("a danger does not wait for the minute: the card is at now at once, and onl
   const c = await open("A");
   advance(5000);
   scrub(c.el, 120); advance(3000);
-  assert.match(when(c.el), / \| Now$/);
+  assert.match(when(c.el), / \| Back$/);
   c.set("binary_sensor.kitchen_sink_leak", "on"); advance(1000);
-  assert.match(heading(c.el), /^Water at the kitchen sink/); assert.doesNotMatch(when(c.el), / \| Now$/);
+  assert.match(heading(c.el), /^Water at the kitchen sink/); assert.doesNotMatch(when(c.el), / \| Back$/);
   // Whoever looks back while it lasts, may: it was on the screen.
   scrub(c.el, 120); advance(20000);
-  assert.match(when(c.el), / \| Now$/);
+  assert.match(when(c.el), / \| Back$/);
   c.done();
 });
 
@@ -438,7 +438,7 @@ test("a sentence has one size: the same words are as large on the line as they a
   assert.deepEqual([heading(c.el), size(c)], ["All quiet.", "big"]);
   scrub(c.el, c.el._spots[0].x); assert.notEqual(c.el._pick, null);
   assert.deepEqual([heading(c.el), size(c)], ["A visit.", ""], "on a thing: that thing, in the size of what is there to read");
-  scrub(c.el, 120); assert.match(when(c.el), / \| Now$/);
+  scrub(c.el, 120); assert.match(when(c.el), / \| Back$/);
   assert.deepEqual([heading(c.el), size(c)], ["All quiet.", "big"], "between two");
   assert.doesNotMatch(when(c.el), /home/i, "the line over it says no more than when, so that it stays one line");
   c.done();
@@ -448,7 +448,7 @@ test("a sentence has one size: the same words are as large on the line as they a
   const now = [heading(d.el), size(d)];
   assert.deepEqual(now, ["All is well.", "big"]);
   scrub(d.el, 60);
-  assert.match(when(d.el), / \| Now$/); assert.deepEqual([heading(d.el), size(d)], now);
+  assert.match(when(d.el), / \| Back$/); assert.deepEqual([heading(d.el), size(d)], now);
   d.done();
 });
 
@@ -459,7 +459,7 @@ test("on a trip, a thing the finger passes is caught, and stays until the finger
   const key = () => c.el._pick, first = c.el._spots[0], box = c.el._spots[1];
   assert.ok(Math.abs(first.x - 64.8) < 1 && Math.abs(box.x - 180.1) < 1, "where the test thinks they are");
   drag(c.el, [[20, 0]]);
-  assert.match(when(c.el), / \| Now$/); assert.equal(key(), null, "a quiet place");
+  assert.match(when(c.el), / \| Back$/); assert.equal(key(), null, "a quiet place");
   // One look at the finger later it is 55 px past the first thing, and was never seen near it.
   drag(c.el, [[120, 16]], true);
   assert.equal(key(), first.key, "passed, so caught");
@@ -471,7 +471,7 @@ test("on a trip, a thing the finger passes is caught, and stays until the finger
   assert.equal(key(), first.key, "while the finger rests");
   // It moves on: the quiet place under it.
   drag(c.el, [[140, 9016]], true);
-  assert.equal(key(), null); assert.match(when(c.el), / \| Now$/); const [, size] = top(c.el).match(/<h1 class="(\w*)"/);
+  assert.equal(key(), null); assert.match(when(c.el), / \| Back$/); const [, size] = top(c.el).match(/<h1 class="(\w*)"/);
   assert.equal(heading(c.el), "A visit.", "the sentence holds until the next thing"); assert.doesNotMatch(slot(c.el), /<img /);
   // The next thing reached is there at once, and so is the one after it.
   drag(c.el, [[165, 9032]], true);
@@ -484,11 +484,11 @@ test("on a trip, a thing the finger passes is caught, and stays until the finger
   drag(c.el, [[20, 9100], [130, 9116]], true);
   assert.equal(key(), first.key);
   drag(c.el, [[287, 9132]], true);
-  assert.equal(key(), null); assert.doesNotMatch(when(c.el), / \| Now$/, "now, though two more things were passed on the way");
+  assert.equal(key(), null); assert.doesNotMatch(when(c.el), / \| Back$/, "now, though two more things were passed on the way");
   lift(c.el);
   // A new touch holds nothing from the last one.
   drag(c.el, [[130, 20000]]);
-  assert.equal(key(), null); assert.match(when(c.el), / \| Now$/);
+  assert.equal(key(), null); assert.match(when(c.el), / \| Back$/);
   // A slow finger has looked at the thing for a while when it leaves it: it is let go a few pixels on, as it always was.
   drag(c.el, [[60, 30000], [70, 30500], [80, 31000]]);
   assert.equal(key(), first.key, "on it");
@@ -531,7 +531,7 @@ test("on a trip, a quick pass does not skip the amber, and the finger at now is 
   drag(c.el, [[left + width + 50, 2016]], true);
   assert.equal(heading(c.el), "All quiet.", "moved on");
   drag(c.el, [[left - 40, 2032], [288, 2048]], true);
-  assert.doesNotMatch(when(c.el), / \| Now$/, "the finger at now: now, though the amber was passed on the way");
+  assert.doesNotMatch(when(c.el), / \| Back$/, "the finger at now: now, though the amber was passed on the way");
   assert.deepEqual(ticks(c), ["medium", "medium", "medium"], "but felt, each time");
   c.done();
 });
@@ -617,7 +617,7 @@ test("the line is stretched only where there is something to tell apart; moving 
   assert.equal(c.el._zoom.on, false, "nothing to tell apart there");
   // On to now: now. Resting there: the last day, up to now, for the two of last night and this morning.
   drag(c.el, [[284, clock.perf]], true); advance(300);
-  assert.equal(c.el._scrub, null); assert.equal(c.el._pick, null, "at the end of the line it is now, not what happened just before"); assert.doesNotMatch(when(c.el), / \| Now$/);
+  assert.equal(c.el._scrub, null); assert.equal(c.el._pick, null, "at the end of the line it is now, not what happened just before"); assert.doesNotMatch(when(c.el), / \| Back$/);
   rest();
   assert.ok(c.el._zoom.on && c.el._zoom.last); assert.equal(hoursOf(c).at(-1), "now");
   drag(c.el, [[274, clock.perf]], true);
@@ -737,7 +737,7 @@ test("the day line is stretched the same way: who came by keeps its place, the h
   assert.equal(e.el._scrub, soon.t);
   rest();
   assert.equal(e.el._scrub, soon.t, "still that one");
-  assert.match(when(e.el), / \| Now$/);
+  assert.match(when(e.el), / \| Back$/);
   e.done();
 });
 
@@ -1020,7 +1020,7 @@ test("what the screen says is also told as an event, once each time it changes: 
   advance(5000);
   const n = told(s).length;
   scrub(s.el, 12);
-  assert.match(when(s.el), / \| Now$/);
+  assert.match(when(s.el), / \| Back$/);
   assert.equal(told(s).length, n);
   s.done();
 });

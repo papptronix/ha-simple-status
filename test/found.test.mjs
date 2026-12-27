@@ -61,7 +61,7 @@ test("a weekday names a day of the last six; before that it is a date", () => {
   assert.equal(new Set(l.map((t) => t.replace(/^since /, ""))).size, l.length, `no day twice: ${l}`);
 });
 test("the keys come back to now, and go on from where they are", async () => {
-  const a = await open("A"); a.key("ArrowRight"); assert.match(when(a.el), / \| Now$/); a.key("ArrowLeft"); assert.match(when(a.el), /^Everyone/); a.key("ArrowLeft"); assert.match(when(a.el), / \| Now$/); a.key("ArrowRight"); assert.match(when(a.el), /^Everyone/); a.done();
+  const a = await open("A"); a.key("ArrowRight"); assert.match(when(a.el), / \| Back$/); a.key("ArrowLeft"); assert.match(when(a.el), /^Everyone/); a.key("ArrowLeft"); assert.match(when(a.el), / \| Back$/); a.key("ArrowRight"); assert.match(when(a.el), /^Everyone/); a.done();
   const i = await open("I"); i.key("Home"); i.key("ArrowRight"); assert.match(when(i.el), /^Fri 12:41 PM/, "from the beginning to the first thing"); assert.match(under(i.el), /^Driver leaving a box/); i.key("End"); assert.match(when(i.el), /^Out 6 days/); i.done();
 });
 test("one visit that left a package: the sentence says that a package came, and its caption stands under the picture", async () => {

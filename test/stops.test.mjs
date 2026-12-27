@@ -53,7 +53,7 @@ test("three days out: the small things behind one dot are told together, stay wh
   for (const d of [-5, 0, 5]) { // (at its ends the amber is read: music and a TV in an empty house)
     advance(61000); drag(c.el, [[second[1].x + d, clock.perf]]); await flush();
     assert.equal(heading(c.el), "A visit, music in the kitchen, TV in the living room.");
-    assert.match(when(c.el), /^Mon 9:12 AM – 4:30 PM · \d+° \| Now$/);
+    assert.match(when(c.el), /^Mon 9:12 AM – 4:30 PM · \d+° \| Back$/);
     assert.match(slot(c.el), /<b>3:54&nbsp;PM<\/b> Gardener raking by the fence|<b>3:54 PM<\/b> Gardener raking by the fence/);
     assert.deepEqual(face(), whole, "no mark changes its face under a finger");
     lift(c.el);
@@ -92,10 +92,10 @@ test("cleared or not, a small thing is the sentence where the finger finds it; b
   c.done();
 });
 
-test("“Clear” is not hit by a second tap on “Now”, which stood in the same corner", async () => {
+test("“Clear” is not hit by a second tap on “Back”, which stood in the same corner", async () => {
   const c = await open("X");
   scrub(c.el, c.el._spots[6].x); advance(1000);
-  assert.match(when(c.el), /\| Now$/);
+  assert.match(when(c.el), /\| Back$/);
   tap(c.el, "now"); advance(1); advance(600);
   assert.match(when(c.el), /\| Clear$/);
   tap(c.el, "seen"); frame();

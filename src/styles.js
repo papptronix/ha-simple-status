@@ -20,7 +20,7 @@ button:focus-visible, .line:focus-visible { outline: 2px solid var(--ink); outli
 .toks { min-width: 0; overflow: hidden; box-sizing: border-box; max-height: 48px; padding: 14px 4px; margin: -14px -4px; } .tks { display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 20px; margin-left: -1.1em; } .tk { display: flex; align-items: baseline; min-width: 0; } .tk > i { flex: none; width: 1.1em; text-align: center; font-style: normal; }
 .when button { position: relative; } .when button::after { content: ""; position: absolute; inset: -14px -4px -10px; } /* (a finger's height, for 20 px of line; it ends where the sentence begins) */
 .more { padding: 0 10px 0 7px; } .see { font-size: 17px; line-height: 16px; font-weight: 500; color: var(--faint); font-style: normal; }
-/* The one way on from here: Clear, Close or Now, always in this corner, never two. */
+/* The one way on from here: Clear, Close or Back, always in this corner, never two. */
 .corner { flex: none; font-weight: 600; color: var(--ink); } .when .corner::after { inset: -14px -22px -10px -18px; }
 /* A word that can be touched, wherever it stands: a bar under it, and in the bar how far along the thing is. */
 .u, p.body .o { background: linear-gradient(var(--ink), var(--ink)) 0 100% / var(--p, 0%) 2px no-repeat, linear-gradient(var(--rule), var(--rule)) 0 100% / 100% 2px no-repeat; color: var(--ink); }
