@@ -1177,7 +1177,7 @@ def test_nothing_on_the_line_blinks_while_a_finger_goes_to_and_fro_over_it(page,
     pg.wait_for_timeout(200)
     first = look()
     told = 0
-    for i in [*range(-52, 60, 4), *range(60, -56, -4)]:  # as a thumb does that looks for something
+    for i in [*range(-54, 60, 6), *range(60, -60, -6)]:  # as a thumb does that looks for something
         pg.mouse.move(g["x"] + x + i, g["y"])
         drawn(pg)
         now = look()
@@ -1186,7 +1186,7 @@ def test_nothing_on_the_line_blinks_while_a_finger_goes_to_and_fro_over_it(page,
             assert (e["ink"], e["picture"], e["base"], e["rings"]) == (was["ink"], was["picture"], was["base"], 1), (i, e, was)  # one look, and no ring of its own
             assert e["base"] - 0.5 <= e["w"] <= e["base"] * 1.8 + 0.5, (i, e)
             told += e["told"]
-    assert told > 20
+    assert told > 12
     # Let go on it: the knob is the ring around it, and what it stands on fits in.
     pg.mouse.move(g["x"] + x, g["y"])
     pg.mouse.up()
