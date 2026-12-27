@@ -2876,6 +2876,8 @@ button.go:active { transform: scale(.985); }
   .grow { min-height: 8px; } .go { min-height: 50px; border-radius: 17px; }
   .clip { height: 104px; }
 }
+/* The smallest phones: the line over the sentence a little smaller and closer, so that the hour and how many rooms were lit both have room, in any font. */
+@container (max-width: 280px) { .when { font-size: 13px; gap: 8px; } .tks { margin-left: -.9em; } .tk > i { width: .9em; } }
 /* A wide card (an unfolded phone, a tablet): larger, and the button at the side a thumb is on. */
 @container (min-width: 560px) {
   .slot { align-self: flex-end; width: min(400px, 100%); } .slot.fill { align-self: stretch; width: 100%; max-height: 640px; } .slot.none { width: 0; }
