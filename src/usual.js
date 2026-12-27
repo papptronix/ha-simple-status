@@ -1,32 +1,45 @@
 // What is usual in this home, read from its own last days: was this thing on at this hour on the days before,
 // and how long does it usually stay on.
-import { dayBefore, midnight, secondOfDay, wall } from "./clock.js";
+import { dayBefore, midnight, nextDay, secondOfDay, wall } from "./clock.js";
 import { homeBand } from "./day.js";
 
 const DAY = 86400;
 
 /**
- * The same hour on each of the last n days: { days, on, marks }.
+ * The same hour on each of the last n days: { days, on, marks, near }.
  * days: days on which it can be told; on: days on which it was on for 10 minutes or more of the hour around T;
  * marks: oldest first, true / false / null (cannot be told).
  * Across a change of the clocks "the same hour" has two readings: the same time on the wall (what people do) and
  * 24 hours earlier (what follows the sun). A day counts as on when it was on by either: a habit must not look broken
  * because the clocks moved.
+ * A past moment can have less than a week before it only because the record begins there (Home Assistant keeps ten days),
+ * and that is no first week: the days after it say as well what is usual at this hour (near: they were asked). Else the
+ * first days of a week away would turn amber one after the other, for lights that come on every evening.
  * over(a, b): what can be told of [a, b) and how long it was on, when not all of the hour counts (see emptyLike).
  */
-export function daysLike(w, u, T, n = 10, over = (a, b) => w.overlap(u, a, b)) {
-  let days = 0, on = 0; const marks = [];
-  const sec = secondOfDay(T, w.tz), local = [];
-  const moved = (sec - secondOfDay(T - n * DAY, w.tz)) % DAY !== 0; // the clocks changed within these days
-  if (moved) for (let k = 1, day = midnight(T, w.tz); k <= n; k++) { day = dayBefore(day, w.tz); local[k] = wall(day, sec, w.tz); }
-  for (let k = n; k >= 1; k--) {
-    const mid = T - k * DAY, o = over(mid - 1800, mid + 1800);
+export function daysLike(w, u, T, n = 10, over = null) {
+  let days = 0, on = 0, near = false; const marks = [], sec = secondOfDay(T, w.tz), read = over || ((a, b) => w.overlap(u, a, b));
+  const shifts = (to) => (sec - secondOfDay(to, w.tz)) % DAY !== 0; // the clocks changed between then and T
+  const look = (mid, at) => {
+    const o = read(mid - 1800, mid + 1800);
     let known = o.known, lit = o.on;
-    if (moved && Math.abs(local[k] - mid) > 60) { const o2 = over(local[k] - 1800, local[k] + 1800); known = Math.max(known, o2.known); lit = Math.max(lit, o2.on); }
-    if (known < 1800) { marks.push(null); continue; }
-    days++; const was = lit >= 600; if (was) on++; marks.push(was);
+    if (at !== undefined && Math.abs(at - mid) > 60) { const o2 = read(at - 1800, at + 1800); known = Math.max(known, o2.known); lit = Math.max(lit, o2.on); }
+    if (known < 1800) return null;
+    days++; const was = lit >= 600; if (was) on++; return was;
+  };
+  const back = [];
+  if (shifts(T - n * DAY)) for (let k = 1, day = midnight(T, w.tz); k <= n; k++) { day = dayBefore(day, w.tz); back[k] = wall(day, sec, w.tz); }
+  for (let k = n; k >= 1; k--) marks.push(look(T - k * DAY, back[k]));
+  if (!over && days < ENOUGH) {
+    // (Not a day on which it was still on since T: a light left on for the whole trip is not usual because of that.)
+    const lit = w.active(u, T).on === true;
+    for (let k = 1, day = midnight(T, w.tz); days < n && T + k * DAY + 1800 <= w.now; k++) {
+      const mid = T + k * DAY, moved = shifts(mid); day = nextDay(day, w.tz);
+      if (lit) { const o = w.overlap(u, T, mid - 1800); if (o.known - o.on < 600) continue; }
+      if (look(mid, moved ? wall(day, sec, w.tz) : undefined) !== null) near = true;
+    }
   }
-  return { days, on, marks };
+  return { days, on, marks, near };
 }
 /**
  * The same hour on the days the house was empty then: daysLike, counting only the time nobody was home (a day counts
@@ -40,7 +53,7 @@ export const emptyLike = (w, u, T, before = T, n = 10) => daysLike(w, u, T, n, (
 });
 /**
  * Was it rare for the hour at any moment from `from` up to T (looked at every 15 minutes)?
- * Kept per stretch (a stretch is known by where it begins): what the days before a past moment did does not change
+ * Kept per stretch (a stretch is known by where it begins): what the days around a past moment did hardly changes
  * as time moves on, so each moment is looked at once, and a stretch found rare once stays found however long it lasts.
  */
 const scans = new WeakMap();

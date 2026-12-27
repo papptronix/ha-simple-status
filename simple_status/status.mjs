@@ -1,4 +1,4 @@
-// Simple Status 0.10.0 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.10.1 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -419,33 +419,43 @@ function next(w, T, { schedule, found, skip, h12 = true, me = null, kept: kept2 
 
 // src/usual.js
 var DAY2 = 86400;
-function daysLike(w, u, T, n = 10, over = (a, b) => w.overlap(u, a, b)) {
-  let days = 0, on = 0;
-  const marks2 = [];
-  const sec = secondOfDay(T, w.tz), local2 = [];
-  const moved = (sec - secondOfDay(T - n * DAY2, w.tz)) % DAY2 !== 0;
-  if (moved) for (let k = 1, day = midnight(T, w.tz); k <= n; k++) {
-    day = dayBefore(day, w.tz);
-    local2[k] = wall(day, sec, w.tz);
-  }
-  for (let k = n; k >= 1; k--) {
-    const mid = T - k * DAY2, o = over(mid - 1800, mid + 1800);
+function daysLike(w, u, T, n = 10, over = null) {
+  let days = 0, on = 0, near = false;
+  const marks2 = [], sec = secondOfDay(T, w.tz), read = over || ((a, b) => w.overlap(u, a, b));
+  const shifts = (to) => (sec - secondOfDay(to, w.tz)) % DAY2 !== 0;
+  const look2 = (mid, at2) => {
+    const o = read(mid - 1800, mid + 1800);
     let known2 = o.known, lit = o.on;
-    if (moved && Math.abs(local2[k] - mid) > 60) {
-      const o2 = over(local2[k] - 1800, local2[k] + 1800);
+    if (at2 !== void 0 && Math.abs(at2 - mid) > 60) {
+      const o2 = read(at2 - 1800, at2 + 1800);
       known2 = Math.max(known2, o2.known);
       lit = Math.max(lit, o2.on);
     }
-    if (known2 < 1800) {
-      marks2.push(null);
-      continue;
-    }
+    if (known2 < 1800) return null;
     days++;
     const was = lit >= 600;
     if (was) on++;
-    marks2.push(was);
+    return was;
+  };
+  const back = [];
+  if (shifts(T - n * DAY2)) for (let k = 1, day = midnight(T, w.tz); k <= n; k++) {
+    day = dayBefore(day, w.tz);
+    back[k] = wall(day, sec, w.tz);
   }
-  return { days, on, marks: marks2 };
+  for (let k = n; k >= 1; k--) marks2.push(look2(T - k * DAY2, back[k]));
+  if (!over && days < ENOUGH) {
+    const lit = w.active(u, T).on === true;
+    for (let k = 1, day = midnight(T, w.tz); days < n && T + k * DAY2 + 1800 <= w.now; k++) {
+      const mid = T + k * DAY2, moved = shifts(mid);
+      day = nextDay(day, w.tz);
+      if (lit) {
+        const o = w.overlap(u, T, mid - 1800);
+        if (o.known - o.on < 600) continue;
+      }
+      if (look2(mid, moved ? wall(day, sec, w.tz) : void 0) !== null) near = true;
+    }
+  }
+  return { days, on, marks: marks2, near };
 }
 var emptyLike = (w, u, T, before = T, n = 10) => daysLike(w, u, T, n, (a, b) => {
   const sum = { known: 0, on: 0 };
@@ -1334,6 +1344,7 @@ function clauses(w, fs, m) {
   return [...by.values()].map((l) => ({ group: l[0].group, facts: l, parts: l[0].held === void 0 ? clause(w, l[0].group, l, m) : last(l, m) })).filter((c) => c.parts.length);
 }
 var chill = (f) => `set to ${f.target}\xB0${f.lasted >= 60 ? `, and under ${f.least}\xB0 for ${f.atLeast ? "more than " : ""}${span(f.lasted)}` : ""}`;
+var outOf = (d) => d.near ? `${d.days}` : `the last ${d.days}`;
 function reason(w, T, f, many, inside2) {
   const st = STATE[f.group] || ["on", "off"], h = local(T, w.tz).h, nights = h >= 18 || h < 6 ? "nights" : "days", it = f.u.kind === "lights" || several(f.u) ? "they were" : "it was";
   if (f.group === "cold") return `${f.current}\xB0, ${chill(f)}.`;
@@ -1341,8 +1352,8 @@ function reason(w, T, f, many, inside2) {
   const d = f.usual || (f.why === "night" ? daysLike(w, f.u, T) : null);
   let ev = "";
   if (f.why === "away") ev = inside2 ? "someone is inside" : "nobody is home";
-  else if (f.why === "night") ev = d && d.days >= 3 ? d.on * 2 <= d.days ? `at this hour ${it} ${st[1]} on ${d.days - d.on} of the last ${d.days} nights` : `as on ${d.on} of the last ${d.days} nights` : "it is night";
-  else if (f.why === "rare" && d) ev = `at this hour ${it} ${st[1]} on ${d.days - d.on} of the last ${d.days} ${nights}`;
+  else if (f.why === "night") ev = d && d.days >= 3 ? d.on * 2 <= d.days ? `at this hour ${it} ${st[1]} on ${d.days - d.on} of ${outOf(d)} nights` : `as on ${d.on} of ${outOf(d)} nights` : "it is night";
+  else if (f.why === "rare" && d) ev = `at this hour ${it} ${st[1]} on ${d.days - d.on} of ${outOf(d)} ${nights}`;
   else if (f.why === "long") ev = `usually ${st[0]} for under ${span(f.run)}` + (f.seen >= 1200 ? `, and nobody was seen there for ${span(f.seen)}` : "");
   const lead = many ? `${cap((f.u.label || f.u.name).replace(/^the /, ""))}: ${first}` : cap(first);
   return `${lead}${ev ? `; ${ev}` : ""}.`;
@@ -1355,13 +1366,13 @@ function because(w, T, told2, brief = false) {
     else if (f.why === "long") ev.push({ f, text: `usually ${st[0]} for under ${span(f.run)}${f.seen >= 1200 ? `, and nobody seen there for ${span(f.seen)}` : ""}` });
     else if (f.why === "rare" && d || f.why === "night" && d?.days >= 3) {
       const as = d.on * 2 <= d.days;
-      ev.push({ f, word: as ? st[1] : st[0], k: as ? d.days - d.on : d.on, n: d.days });
+      ev.push({ f, word: as ? st[1] : st[0], k: as ? d.days - d.on : d.on, n: d.days, of: outOf(d) });
     }
   }
   if (!ev.length) return "";
   const most = (e) => e.n && e.k >= 0.7 * e.n;
   if (brief && ev.every(most)) return `${told2.length > ev.length ? `${cap((ev[0].f.u.label || ev[0].f.u.name).replace(/^the /, ""))}: usually` : "Usually"} ${[...new Set(ev.map((e) => e.word))].join(" and ")} at this hour.`;
-  const [a, b] = ev, on = (e) => `${e.k} of the last ${e.n} ${nights}`;
+  const [a, b] = ev, on = (e) => `${e.k} of ${e.of} ${nights}`;
   if (told2.length === 2 && ev.length === 2 && a.n && a.n === b.n) {
     if (a.k === b.k) return `${cap(a.word === b.word ? a.word : `${a.word} and ${b.word}`)} at this hour on ${on(a)}.`;
     return `At this hour ${a.word} on ${a.k} and ${b.word} on ${on(b)}.`;
@@ -3008,7 +3019,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.10.0" : "dev";
+var VERSION = true ? "0.10.1" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;

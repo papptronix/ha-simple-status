@@ -142,6 +142,9 @@ function clauses(w, fs, m) {
 /** The house does not get warm: what it is set to, and for how long it has been cold. */
 const chill = (f) => `set to ${f.target}°${f.lasted >= 60 ? `, and under ${f.least}° for ${f.atLeast ? "more than " : ""}${span(f.lasted)}` : ""}`;
 
+/** "the last 10", or "10" where days after that moment were counted too. */
+const outOf = (d) => (d.near ? `${d.days}` : `the last ${d.days}`);
+
 /** Why a loose end is one, in a line: how long, and what the home's own days say. */
 function reason(w, T, f, many, inside) {
   const st = STATE[f.group] || ["on", "off"], h = local(T, w.tz).h, nights = h >= 18 || h < 6 ? "nights" : "days", it = f.u.kind === "lights" || several(f.u) ? "they were" : "it was";
@@ -150,8 +153,8 @@ function reason(w, T, f, many, inside) {
   const d = f.usual || (f.why === "night" ? daysLike(w, f.u, T) : null);
   let ev = "";
   if (f.why === "away") ev = inside ? "someone is inside" : "nobody is home";
-  else if (f.why === "night") ev = d && d.days >= 3 ? (d.on * 2 <= d.days ? `at this hour ${it} ${st[1]} on ${d.days - d.on} of the last ${d.days} nights` : `as on ${d.on} of the last ${d.days} nights`) : "it is night";
-  else if (f.why === "rare" && d) ev = `at this hour ${it} ${st[1]} on ${d.days - d.on} of the last ${d.days} ${nights}`;
+  else if (f.why === "night") ev = d && d.days >= 3 ? (d.on * 2 <= d.days ? `at this hour ${it} ${st[1]} on ${d.days - d.on} of ${outOf(d)} nights` : `as on ${d.on} of ${outOf(d)} nights`) : "it is night";
+  else if (f.why === "rare" && d) ev = `at this hour ${it} ${st[1]} on ${d.days - d.on} of ${outOf(d)} ${nights}`;
   else if (f.why === "long") ev = `usually ${st[0]} for under ${span(f.run)}` + (f.seen >= 1200 ? `, and nobody was seen there for ${span(f.seen)}` : "");
   const lead = many ? `${cap((f.u.label || f.u.name).replace(/^the /, ""))}: ${first}` : cap(first);
   return `${lead}${ev ? `; ${ev}` : ""}.`;
@@ -164,12 +167,12 @@ function because(w, T, told, brief = false) { // brief: "Usually locked at this 
     const st = STATE[f.group] || ["on", "off"], d = f.usual || (f.why === "night" ? daysLike(w, f.u, T) : null);
     if (f.why === "cold") ev.push({ f, text: chill(f) });
     else if (f.why === "long") ev.push({ f, text: `usually ${st[0]} for under ${span(f.run)}${f.seen >= 1200 ? `, and nobody seen there for ${span(f.seen)}` : ""}` });
-    else if ((f.why === "rare" && d) || (f.why === "night" && d?.days >= 3)) { const as = d.on * 2 <= d.days; ev.push({ f, word: as ? st[1] : st[0], k: as ? d.days - d.on : d.on, n: d.days }); }
+    else if ((f.why === "rare" && d) || (f.why === "night" && d?.days >= 3)) { const as = d.on * 2 <= d.days; ev.push({ f, word: as ? st[1] : st[0], k: as ? d.days - d.on : d.on, n: d.days, of: outOf(d) }); }
   }
   if (!ev.length) return "";
   const most = (e) => e.n && e.k >= 0.7 * e.n;
   if (brief && ev.every(most)) return `${told.length > ev.length ? `${cap((ev[0].f.u.label || ev[0].f.u.name).replace(/^the /, ""))}: usually` : "Usually"} ${[...new Set(ev.map((e) => e.word))].join(" and ")} at this hour.`;
-  const [a, b] = ev, on = (e) => `${e.k} of the last ${e.n} ${nights}`;
+  const [a, b] = ev, on = (e) => `${e.k} of ${e.of} ${nights}`;
   if (told.length === 2 && ev.length === 2 && a.n && a.n === b.n) {
     if (a.k === b.k) return `${cap(a.word === b.word ? a.word : `${a.word} and ${b.word}`)} at this hour on ${on(a)}.`;
     return `At this hour ${a.word} on ${a.k} and ${b.word} on ${on(b)}.`;
