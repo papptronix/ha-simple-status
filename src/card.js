@@ -882,15 +882,15 @@ class SimpleStatusCard extends HTMLElement {
     const soon = !pic && shown.pics.some((p) => ours(p) && !isEntity(p) && this._pics.has(p) && this._pics.get(p).url === undefined); // (its address is on its way: the sentence does not wait for it, nor change when it is there)
     const [t, rest] = here(many ? all : [e], !!pic || soon, tz, full), [hour, own] = caption(shown, tz, o), what = many || lone ? own : rest, at = many ? hour : "";
     const when = (many ? all[0] : e).old ? label(many ? all[0] : e, false, tz, full)[0].split(" · ")[0] : many ? hoursOn(all[0].t, all[all.length - 1].t, now, tz, full) : hourOn(e.t, now, tz, full);
-    if (pic) return { t, when, act: "", s: { say: "", keys: [], shot: { ...pic, at, what, open: ours(shown.path), of: shown.key } } };
+    if (pic) return { t, when, many, act: "", s: { say: "", keys: [], shot: { ...pic, at, what, open: ours(shown.path), of: shown.key } } };
     const act = ours(e.path) ? ' data-act="event"' : isEntity(e.open) && this._hass.states[e.open] ? ` data-act="open" data-k="${esc(e.open)}"` : "", line = `${at ? `<b>${esc(at)}</b> · ` : ""}${esc(what)}`;
-    return { t, when, act, s: what ? { say: act && (many || lone) ? `<button class="u"${act}>${line}</button>` : line, keys: [] } : null };
+    return { t, when, many, act, s: what ? { say: act && (many || lone) ? `<button class="u"${act}>${line}</button>` : line, keys: [] } : null };
   }
   /** What the screen would have said then; or what the finger found there on the line (held: a mark of the day, at: a thing of the trip). */
   _earlier(said, T, now, o, held, at = null) {
     const tr = this._trip, w = this._world, tz = w.tz, e = held || at, calm = said.tone === "calm" || e?.kind === "danger", it = e && this._there(e, now, o, !calm), quiet = !!tr && !e && calm, st = standing(said, w);
     const t = it && calm ? it.t : quiet ? told(until(this._news, T), !said.blind, tz, { ...o, now, then: true }) : text(said.title);
-    let h = this._head(it ? it.when : tr ? hourOn(T, now, tz, o) : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", said.loose.some((f) => f.group === "cold") ? "" : st.heat, quiet ? st.lit : ""], ["now", "Back"]);
+    let h = this._head(it ? it.when : tr ? hourOn(T, now, tz, o) : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", tr && !it?.many ? st.lit : "", said.loose.some((f) => f.group === "cold") ? "" : tr ? st.heat.split(" ")[0] : st.heat], ["now", "Back"]); // (the rooms that were lit before the temperature, as now: on a narrow screen what comes last is cut off. Not over the hours of several things: that is no one moment)
     h += `<h1 class="${cut(t, (it && calm) || (quiet && !/ quiet\.$/.test(t)) ? "note" : said.tone)}">${it && calm ? (it.act ? `<button${it.act}>${esc(t)}</button>` : esc(t)) : quiet ? esc(t) : this._parts(said.title, "then")}</h1>`;
     if (said.why && !(tr && e)) h += `<p class="why">${esc(said.why)}</p>`;
     if (said.body.length && !e && !tr) h += `<p class="body">${esc(text(said.body))}</p>`;

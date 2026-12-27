@@ -347,7 +347,7 @@ test("on a trip, the line is amber only where the screen was, and a quiet moment
   scrub(c.el, left - 20); await flush();
   assert.match(when(c.el), /^9:4\d AM/);
   assert.equal(heading(c.el), "All quiet.", "as the screen of an empty house said it");
-  assert.match(when(c.el), /^9:4\d AM · 69° · 1 room lit \| Back$/, "and how the house stood then");
+  assert.match(when(c.el), /^9:4\d AM · 1 room lit · 69° \| Back$/, "and how the house stood then");
   assert.doesNotMatch(top(c.el), /data-act="(?:word|proof)"/, "the past is read, not touched");
   // After they went off.
   scrub(c.el, left + width + 20); await flush();

@@ -403,12 +403,12 @@ export function ends(tr, tz, o) {
   if (days >= 1.5) for (let m = nextDay(midnight(tr.from, tz), tz), i = 0; m < tr.to && i < 40; m = nextDay(m, tz), i++) { const x = (m - tr.from) / (tr.to - tr.from); if (x > (week ? 0.4 : 0.24) && x < 0.86 && (days <= 5 || i % Math.ceil(days / 4) === 0)) out.push({ at: x, text: day(m + 3600) }); }
   return out;
 }
-/** "Out since 9:06", "Out since yesterday", "Out 6 days"; when they left is not known: "Out 10+ days", or "Nobody home". Back home: "Out 9:06 – 5:26". It is where the line begins, so the line need not say it. */
+/** "Out since 9:06", "Out since Sat", "Out 6 days"; when they left is not known: "Out 10+ days", or "Nobody home". Back home: "Out 9:06 – 5:26". It is where the line begins, so the line need not say it. */
 export const outSince = (tr, tz, o, now) => {
   if (!tr.out) { const [a, b] = ends(tr, tz, o); return a.text && !tr.open ? `Out ${a.text} – ${b.text}` : "While you were out"; }
   if (tr.open) return tr.least && tr.to - tr.from >= 86400 ? `Out ${Math.floor((tr.to - tr.from) / 86400)}+ days` : "Nobody home";
   const days = Math.round((midnight(now, tz) - midnight(tr.from, tz)) / 86400);
-  return days <= 0 ? `Out since ${clock(tr.from, tz, { ...o, ampm: false })}` : days === 1 ? "Out since yesterday" : `Out ${days} days`;
+  return days <= 0 ? `Out since ${clock(tr.from, tz, { ...o, ampm: false })}` : days === 1 ? `Out since ${dayOf(tr.from, tz, now)}` : `Out ${days} days`;
 };
 /**
  * Pictures on the line that would cover each other stand as one with a count.

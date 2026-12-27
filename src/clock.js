@@ -80,8 +80,11 @@ export const silentFor = (T, now, tz, o) => { const s = since(T, now, tz, o); re
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 /** Which day, as seen from now: "" today, "Sat" within the last six days, "Feb 4" before that (a weekday would then be two days, or today). */
 export const dayOf = (t, tz, now) => { const d = Math.round((midnight(Math.floor(now), tz) - midnight(Math.floor(t), tz)) / 86400), l = local(t, tz); return d === 0 ? "" : d < 7 ? l.weekday.slice(0, 3) : `${MONTHS[l.mo - 1]} ${l.d}`; };
-/** The same with its hour however long ago: "1:11 PM", "yesterday 1:11 PM", "Sat 1:11 PM", "9 days ago 1:11 PM". For a moment picked on a line, where the hour is the point. */
-export const hourOn = (T, now, tz, o) => { const s = since(T, now, tz, o); return /\d:\d\d/.test(s) ? s : `${/ ago$/.test(s) ? dayOf(T, tz, now) : s.slice(0, 3)} ${clock(T, tz, o)}`; };
+/**
+ * A moment picked on a line, where the hour is the point: "1:11 PM", "Sat 1:11 PM", "Feb 4 1:11 PM". Yesterday too has the
+ * name it has under the line: written out it is as wide as three days, and pushed what stands beside it out of sight.
+ */
+export const hourOn = (T, now, tz, o) => { const day = midnight(T, tz) < midnight(now, tz) ? dayOf(T, tz, now) : ""; return `${day ? `${day} ` : ""}${clock(T, tz, o)}`; };
 /** From one moment to another, as one: "Sat 2:10 – 6:40 PM", "11:10 AM – 1:05 PM", "Sat 11:10 PM – Sun 1:05 AM". */
 export const hoursOn = (a, b, now, tz, o) => {
   const from = hourOn(a, now, tz, o), to = hourOn(b, now, tz, o), day = (s) => s.replace(/\d+:\d\d.*$/, "");

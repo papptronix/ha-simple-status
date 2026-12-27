@@ -1,4 +1,4 @@
-// Simple Status 0.10.2 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.10.3 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -205,8 +205,8 @@ var dayOf = (t, tz, now) => {
   return d === 0 ? "" : d < 7 ? l.weekday.slice(0, 3) : `${MONTHS[l.mo - 1]} ${l.d}`;
 };
 var hourOn = (T, now, tz, o) => {
-  const s = since(T, now, tz, o);
-  return /\d:\d\d/.test(s) ? s : `${/ ago$/.test(s) ? dayOf(T, tz, now) : s.slice(0, 3)} ${clock(T, tz, o)}`;
+  const day = midnight(T, tz) < midnight(now, tz) ? dayOf(T, tz, now) : "";
+  return `${day ? `${day} ` : ""}${clock(T, tz, o)}`;
 };
 var hoursOn = (a, b, now, tz, o) => {
   const from = hourOn(a, now, tz, o), to = hourOn(b, now, tz, o), day = (s) => s.replace(/\d+:\d\d.*$/, "");
@@ -1940,7 +1940,7 @@ var outSince = (tr, tz, o, now) => {
   }
   if (tr.open) return tr.least && tr.to - tr.from >= 86400 ? `Out ${Math.floor((tr.to - tr.from) / 86400)}+ days` : "Nobody home";
   const days = Math.round((midnight(now, tz) - midnight(tr.from, tz)) / 86400);
-  return days <= 0 ? `Out since ${clock(tr.from, tz, { ...o, ampm: false })}` : days === 1 ? "Out since yesterday" : `Out ${days} days`;
+  return days <= 0 ? `Out since ${clock(tr.from, tz, { ...o, ampm: false })}` : days === 1 ? `Out since ${dayOf(tr.from, tz, now)}` : `Out ${days} days`;
 };
 function gather(xs, width, size) {
   const lo = size / 2, hi = Math.max(lo, width - size / 2);
@@ -2552,14 +2552,15 @@ function inRooms(opts, areas = {}) {
 
 // src/report.js
 function standing(said, w, { inside: inside2 = false, starting: starting2 = false } = {}) {
-  const row = (n) => said.look.rows.find((r) => r.name === n), heat = said.look.heat, lit = said.lit.length;
+  const row = (n) => said.look.rows.find((r) => r.name === n), heat = said.look.heat;
+  const on = said.lit.length ? [...said.lit, ...said.loose.filter((l) => l.group === "lit").map((l) => w.byKey.get(l.key)).filter(Boolean)] : [], lit = on.length;
   return {
     fine: starting2 ? [] : ["Secure", "Safe"].filter((n) => {
       const r = row(n);
       return r?.ok && !r.blind && !(n === "Secure" && inside2);
     }),
     heat: heat ? `${w.deg(heat.current)}\xB0${heat.to !== void 0 ? ` \u2192 ${heat.to}\xB0` : ""}` : "",
-    lit: lit ? `${lit} ${said.lit.every((u) => u.kind === "lights") ? lit === 1 ? "room" : "rooms" : lit === 1 ? "light" : "lights"} lit` : ""
+    lit: lit ? `${lit} ${on.every((u) => u.kind === "lights") ? lit === 1 ? "room" : "rooms" : lit === 1 ? "light" : "lights"} lit` : ""
   };
 }
 function report(said, w, { trip: trip2 = null, news = [], events = [], next: next2 = null, starting: starting2 = false, o = {}, now = said.t } = {}) {
@@ -3019,7 +3020,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.10.2" : "dev";
+var VERSION = true ? "0.10.3" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -4318,15 +4319,15 @@ var SimpleStatusCard = class extends HTMLElement {
     const soon = !pic && shown.pics.some((p) => ours(p) && !isEntity(p) && this._pics.has(p) && this._pics.get(p).url === void 0);
     const [t, rest] = here(many ? all : [e], !!pic || soon, tz, full), [hour2, own] = caption(shown, tz, o), what = many || lone ? own : rest, at2 = many ? hour2 : "";
     const when2 = (many ? all[0] : e).old ? label(many ? all[0] : e, false, tz, full)[0].split(" \xB7 ")[0] : many ? hoursOn(all[0].t, all[all.length - 1].t, now, tz, full) : hourOn(e.t, now, tz, full);
-    if (pic) return { t, when: when2, act: "", s: { say: "", keys: [], shot: { ...pic, at: at2, what, open: ours(shown.path), of: shown.key } } };
+    if (pic) return { t, when: when2, many, act: "", s: { say: "", keys: [], shot: { ...pic, at: at2, what, open: ours(shown.path), of: shown.key } } };
     const act = ours(e.path) ? ' data-act="event"' : isEntity(e.open) && this._hass.states[e.open] ? ` data-act="open" data-k="${esc(e.open)}"` : "", line = `${at2 ? `<b>${esc(at2)}</b> \xB7 ` : ""}${esc(what)}`;
-    return { t, when: when2, act, s: what ? { say: act && (many || lone) ? `<button class="u"${act}>${line}</button>` : line, keys: [] } : null };
+    return { t, when: when2, many, act, s: what ? { say: act && (many || lone) ? `<button class="u"${act}>${line}</button>` : line, keys: [] } : null };
   }
   /** What the screen would have said then; or what the finger found there on the line (held: a mark of the day, at: a thing of the trip). */
   _earlier(said, T, now, o, held, at2 = null) {
     const tr = this._trip, w = this._world, tz = w.tz, e = held || at2, calm2 = said.tone === "calm" || e?.kind === "danger", it = e && this._there(e, now, o, !calm2), quiet2 = !!tr && !e && calm2, st = standing(said, w);
     const t = it && calm2 ? it.t : quiet2 ? told(until(this._news, T), !said.blind, tz, { ...o, now, then: true }) : text(said.title);
-    let h = this._head(it ? it.when : tr ? hourOn(T, now, tz, o) : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", said.loose.some((f) => f.group === "cold") ? "" : st.heat, quiet2 ? st.lit : ""], ["now", "Back"]);
+    let h = this._head(it ? it.when : tr ? hourOn(T, now, tz, o) : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", tr && !it?.many ? st.lit : "", said.loose.some((f) => f.group === "cold") ? "" : tr ? st.heat.split(" ")[0] : st.heat], ["now", "Back"]);
     h += `<h1 class="${cut(t, it && calm2 || quiet2 && !/ quiet\.$/.test(t) ? "note" : said.tone)}">${it && calm2 ? it.act ? `<button${it.act}>${esc(t)}</button>` : esc(t) : quiet2 ? esc(t) : this._parts(said.title, "then")}</h1>`;
     if (said.why && !(tr && e)) h += `<p class="why">${esc(said.why)}</p>`;
     if (said.body.length && !e && !tr) h += `<p class="body">${esc(text(said.body))}</p>`;

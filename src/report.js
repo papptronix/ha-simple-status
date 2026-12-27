@@ -8,11 +8,13 @@ import { told } from "./trip.js";
  * starting: Home Assistant has not finished starting, and what it holds may be from before (nothing is claimed).
  */
 export function standing(said, w, { inside = false, starting = false } = {}) {
-  const row = (n) => said.look.rows.find((r) => r.name === n), heat = said.look.heat, lit = said.lit.length;
+  const row = (n) => said.look.rows.find((r) => r.name === n), heat = said.look.heat;
+  // Every room that is lit, also one that was left on. (When nothing else is lit, the sentence has said it.)
+  const on = said.lit.length ? [...said.lit, ...said.loose.filter((l) => l.group === "lit").map((l) => w.byKey.get(l.key)).filter(Boolean)] : [], lit = on.length;
   return {
     fine: starting ? [] : ["Secure", "Safe"].filter((n) => { const r = row(n); return r?.ok && !r.blind && !(n === "Secure" && inside); }),
     heat: heat ? `${w.deg(heat.current)}°${heat.to !== undefined ? ` → ${heat.to}°` : ""}` : "",
-    lit: lit ? `${lit} ${said.lit.every((u) => u.kind === "lights") ? (lit === 1 ? "room" : "rooms") : lit === 1 ? "light" : "lights"} lit` : "",
+    lit: lit ? `${lit} ${on.every((u) => u.kind === "lights") ? (lit === 1 ? "room" : "rooms") : lit === 1 ? "light" : "lights"} lit` : "",
   };
 }
 

@@ -1285,3 +1285,38 @@ def test_the_small_line_is_one_row_in_any_font_and_the_sentence_under_it_stays(p
     # What is seen of it is whole words, and the hour is among them.
     seen = pg.evaluate(f"() => {{ const r = {CARD}.shadowRoot, c = r.querySelector('.toks').getBoundingClientRect(); return [...r.querySelectorAll('.when .tk')].map((e) => {{ const b = e.getBoundingClientRect(); return [e.textContent, b.top < c.bottom, b.right <= c.right + 1]; }}); }}")
     assert seen[0][1] and all(whole for _, shown_, whole in seen if shown_), seen
+
+
+# Every room lit from 4 PM to midnight, on each of the last ten days, as a home does it that lights itself while nobody is there.
+EVENINGS = """() => { const h = hassNow(), was = h.callWS, day = 86400, l = Object.keys(h.states).filter((e) => e.startsWith('light.')), now = Date.now() / 1000;
+  const at = (d, hour) => { const x = new Date((now - d * day) * 1000).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }); return Date.parse(x + 'T00:00:00-06:00') / 1000 + hour * 3600; };
+  const rows = []; for (let d = 11; d >= 0; d--) rows.push([at(d, 16), 'on'], [at(d, 24), 'off']);
+  const past = rows.filter((r) => r[0] <= now), last = past[past.length - 1], st = { ...h.states };
+  for (const e of l) st[e] = { ...st[e], state: last[1], last_changed: new Date(last[0] * 1000).toISOString(), last_updated: new Date(last[0] * 1000).toISOString() };
+  setHass({ ...h, states: st, callWS: async (m) => { const r = await was(m); if (m.type === 'history/history_during_period') { const a = Date.parse(m.start_time) / 1000; for (const e of m.entity_ids) if (l.includes(e)) r[e] = past.filter((x) => x[0] >= a).map((x) => ({ s: x[1], lu: x[0] })); } return r; } });
+  card._read(); }"""
+# The words of the small line that can be SEEN: a word that has no room is still on the page, on a row that is cut off. Ten rooms are lit: the widest it gets.
+IN_SIGHT = """() => { const r = card.shadowRoot, l = [...r.querySelectorAll('.when .tk')];
+  for (const e of l) { const t = e.querySelector('b, span, button'); if (/^\\d+ rooms? lit$/.test(t.textContent)) t.textContent = '10 rooms lit'; }
+  const box = r.querySelector('.toks').getBoundingClientRect();
+  return l.map((e) => { const b = e.getBoundingClientRect(); return [e.textContent.replace(/^·|›$/g, '').trim(), b.top < box.bottom - 6 && b.right <= box.right + 1.5]; }); }"""
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("width", [320, 370, 466])
+def test_how_many_rooms_were_lit_is_seen_at_every_moment_of_a_trip(page, engine, width):
+    # (With yesterday written out, "9 rooms lit" fitted and "10 rooms lit" did not: no light seemed to be on then.)
+    pg = page("I", engine=engine, width=width, height=678)
+    pg.evaluate(EVENINGS)
+    pg.wait_for_timeout(900)
+    assert ["10 rooms lit", True] in pg.evaluate(IN_SIGHT)
+    lit = []
+    for half in range(1, 48 * 5):  # each half hour of the five days before, as a finger there finds it
+        pg.evaluate("(t) => { card._scrub = Date.now() / 1000 - t; card._pick = null; card._render(); }", half * 1800)
+        words = pg.evaluate(IN_SIGHT)
+        assert words[0][1], words
+        for text, seen in words[1:]:
+            assert seen or (width == 320 and "°" in text), words  # (on the smallest phone the temperature is what gives way)
+        lit += [words[0][0]] if any(text == "10 rooms lit" for text, _ in words) else []
+    pg.evaluate("card._toNow()")
+    assert len(lit) > 60 and len({t.split(" ")[0] for t in lit if t[0].isalpha()}) >= 4, "the afternoons and evenings of each day"
