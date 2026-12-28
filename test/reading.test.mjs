@@ -2,10 +2,10 @@
 // a wake, a restart, a late sensor or a history that failed it reads before it speaks.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advance, button, buttons, card, clock, connect, disconnect, flush, frame, heading, press, sleep, tap, top, when } from "./helpers-card.mjs";
+import { advance, button, buttons, card, clock, connect, disconnect, flush, frame, heading, sentence, saw, press, sleep, tap, top, when } from "./helpers-card.mjs";
 import { act, makeHome, OPTIONS } from "../demo/home.js";
 
-const HIST = "history/history_during_period", H = 3600 * 1000, MIN = 60 * 1000, B = "The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min.";
+const HIST = "history/history_during_period", H = 3600 * 1000, MIN = 60 * 1000, B = "The back door is still unlocked, and the garage lights are still on. For 1 h 20 min and 40 min.";
 const iso = (t) => new Date(t * 1000).toISOString();
 /**
  * One of the made-up moments on a card. recorder(msg, go): how the home's history answers (go: as the made-up home
@@ -48,7 +48,7 @@ const LEAK = "binary_sensor.kitchen_sink_leak", LOCK = "lock.back_door";
 test("not connected: the card stops at the last moment it heard from the house, in faded ink, and says so", async () => {
   const c = await open("B");
   advance(5000);
-  assert.equal(heading(c.el), B);
+  assert.equal(sentence(c.el), B);
   assert.equal(button(c.el), "Lock up, lights off");
   c.hand({ ...c.made.hass, connected: false });
   advance(1000);
@@ -59,10 +59,10 @@ test("not connected: the card stops at the last moment it heard from the house, 
   assert.equal(when(c.el), "Not connected · last heard 10:50 PM");
   assert.equal(aloud(c), "Not connected. Last heard from the house at 10:50 PM.");
   advance(H);
-  assert.equal(heading(c.el), B, "no minute is counted that was not heard");
+  assert.equal(sentence(c.el), B, "no minute is counted that was not heard");
   assert.equal(when(c.el), "Not connected · last heard 10:50 PM");
   advance(H); // past midnight
-  assert.equal(heading(c.el), B);
+  assert.equal(sentence(c.el), B);
   assert.equal(when(c.el), "Not connected · last heard yesterday 10:50 PM");
   assert.equal(aloud(c), "Not connected. Last heard from the house yesterday at 10:50 PM.");
   assert.ok(faded(c));
@@ -120,12 +120,12 @@ test("connected again: the house is read at once and once, and nothing new is sa
   c.set("light.garage", "off", clock.now - 600);
   await flush(); advance(1000);
   assert.equal(reads(c), n + 1, "asked at once, not after ten seconds");
-  assert.equal(heading(c.el), B, "as it stood, until the house has been read");
+  assert.equal(sentence(c.el), B, "as it stood, until the house has been read");
   assert.ok(faded(c));
   assert.equal(when(c.el), "Reading the house");
   assert.deepEqual(buttons(c.el), []);
   c.recorder = (m, go) => go(); for (const go of waiting) go(); await flush(); advance(500);
-  assert.equal(heading(c.el), "The back door has been unlocked for 1 h 50 min.");
+  assert.equal(sentence(c.el), "The back door is still unlocked. For 1 h 50 min.");
   assert.ok(!faded(c));
   assert.equal(button(c.el), "Lock the back door");
   advance(MIN); await flush();
@@ -168,7 +168,7 @@ for (const [hours, reported, name] of [[3, true, "three hours"], [12.5, true, "a
     assert.doesNotMatch(aloud(c), /back door|Not connected/);
     await flush(); advance(500);
     assert.ok(!faded(c));
-    assert.doesNotMatch(words(c), /back door has been unlocked|unlocked for/, "unlocked for twenty minutes, not since before the sleep");
+    assert.doesNotMatch(words(c), /back door is still|back door[^.]*\.For/, "unlocked for twenty minutes, not since before the sleep");
     assert.match(words(c), /The back door is unlocked/);
     assert.doesNotMatch(aloud(c), /back door/);
     advance(MIN); await flush();
@@ -187,7 +187,7 @@ test("a wake with a recorder that does not answer: the card speaks from the pres
   assert.ok(!faded(c), "not faded for good");
   assert.match(when(c.el), /^Everyone home/);
   // From the present: Home Assistant's own stamp says since when the door is unlocked, and that is all that is said of it.
-  assert.doesNotMatch(words(c), /back door has been unlocked|unlocked for/);
+  assert.doesNotMatch(words(c), /back door is still|back door[^.]*\.For/);
   assert.match(words(c), /The back door is unlocked/);
   assert.match(list(c), /The home’s history is still being read\./);
   c.done();
@@ -197,7 +197,7 @@ test("a wake in a home without a recorder: the present, and Home Assistant's own
   const { c } = await wake(5, { reported: false, recorder: () => Promise.reject({ code: "unknown_command", message: "Unknown command." }) }); // into the night
   await flush(); advance(500);
   assert.ok(!faded(c));
-  assert.match(heading(c.el), /^The back door has been unlocked for 20 min/, "not for five hours");
+  assert.match(sentence(c.el), /^The back door is unlocked\. For 20 min/, "not for five hours");
   assert.doesNotMatch(list(c), /history/, "a home that keeps none has nothing to wait for, and no row about it");
   c.done();
 });
@@ -239,7 +239,7 @@ test("back on the page after minutes away from it: read again before anything is
   const n = reads(c);
   disconnect(c.el); advance(MIN); connect(c.el); advance(1000); await flush();
   assert.equal(reads(c), n);
-  assert.equal(heading(c.el), "The back door has been unlocked for 1 h 20 min, and the garage lights on for 41 min.");
+  assert.equal(sentence(c.el), "The back door is still unlocked, and the garage lights are still on. For 1 h 20 min and 41 min.");
   assert.ok(!faded(c));
   assert.equal(button(c.el), "Lock up, lights off");
   disconnect(c.el); advance(20 * MIN); // (no state is handed to a card that is not on the page)
@@ -248,7 +248,7 @@ test("back on the page after minutes away from it: read again before anything is
   assert.deepEqual(buttons(c.el), []);
   await flush(); advance(500);
   assert.equal(reads(c), n + 1);
-  assert.equal(heading(c.el), "The back door has been unlocked for 1 h 40 min, and the garage lights on for 1 h.");
+  assert.equal(sentence(c.el), "The back door is still unlocked, and the garage lights are still on. For 1 h 40 min and 1 h.");
   assert.ok(!faded(c));
   c.done();
 });
@@ -289,7 +289,7 @@ test("connected again to a Home Assistant that is starting: it gets its ten seco
   assert.equal(reads(c), n, "what it holds while it starts may be from before: its ten seconds first");
   advance(8000);
   assert.ok(!faded(c), "not faded for as long as a start takes");
-  assert.equal(heading(c.el), "The back door has been unlocked for 1 h 20 min, and the garage lights on for 42 min.");
+  assert.equal(sentence(c.el), "The back door is still unlocked, and the garage lights are still on. For 1 h 20 min and 42 min.");
   advance(2000); await flush();
   assert.equal(reads(c), n + 1, "ten seconds after the connection");
   advance(30000); await flush();
@@ -299,7 +299,7 @@ test("connected again to a Home Assistant that is starting: it gets its ten seco
   assert.equal(reads(c), n + 1);
   advance(2000); await flush(); advance(500);
   assert.equal(reads(c), n + 2, "and once more, ten seconds after it has started: what its integrations brought");
-  assert.equal(heading(c.el), "The back door has been unlocked for 1 h 25 min, and the garage lights on for 43 min.");
+  assert.equal(sentence(c.el), "The back door is still unlocked, and the garage lights are still on. For 1 h 25 min and 43 min.");
   c.done();
 });
 
@@ -352,7 +352,7 @@ test("a history that could not be read: “All seems well.”, asked again after
   advance(9 * MIN + 50000); await flush(); assert.equal(reads(c), 3);
   advance(12000); await flush(); advance(500);
   assert.equal(reads(c), 4, "after 10 min more");
-  assert.equal(heading(c.el), "The back door has been unlocked for 1 h 35 min, and the garage lights on for 53 min.");
+  assert.equal(sentence(c.el), "The back door is still unlocked, and the garage lights are still on. For 1 h 35 min and 53 min.");
   assert.doesNotMatch(list(c), /could not be read/);
   advance(15 * MIN); await flush();
   assert.equal(reads(c), 4, "read: no more asking");
@@ -367,7 +367,7 @@ test("“Read it again” reads at once", async () => {
   c.recorder = (m, go) => go();
   tap(c.el, "again"); await flush(); advance(500);
   assert.equal(reads(c), 2);
-  assert.equal(heading(c.el), B);
+  assert.ok(sentence(c.el).startsWith(B)); assert.match(sentence(c.el), / Locked and off at this hour on 10 of the last 10 nights\.$/, "with what was checked open: also what makes it worth a word");
   c.done();
 });
 
@@ -418,7 +418,7 @@ test("a recorder that takes its time: after eight seconds the card speaks from t
   advance(20000);
   for (const go of waiting) go();
   await flush();
-  assert.equal(heading(c.el), "The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min.");
+  assert.equal(sentence(c.el), "The back door is still unlocked, and the garage lights are still on. For 1 h 20 min and 40 min.");
   assert.equal(button(c.el), "Lock up, lights off");
   // The sentence that came with the history is a new screen: a tap meant for the old one does not count.
   advance(50); press(c.el, "Lock up, lights off"); frame();
@@ -443,7 +443,7 @@ test("a reading that fails later keeps the home that was read, and a slow one is
   c.recorder = fail;
   advance(6 * H + MIN); await flush(); advance(500);
   assert.equal(reads(c), 2, "the six-hourly reading, once");
-  assert.match(heading(c.el), /^The back door has been unlocked for 7 h/, "the habits it had are not thrown away");
+  assert.match(sentence(c.el), /^The back door is still unlocked, .* Usually locked and off at this hour\.$/, "the habits it had are not thrown away");
   assert.ok(!faded(c));
   // Asked again after 30 s, and now the recorder needs 40 s: the clock that ticks meanwhile does not ask once more.
   c.recorder = (m, go) => new Promise((ok) => setTimeout(() => ok(go()), 40000));

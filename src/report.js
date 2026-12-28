@@ -34,7 +34,7 @@ export function report(said, w, { trip = null, news = [], events = [], next = nu
   let detail = "";
   if (away && trip.out) { const s = standing(said, w, { inside: events.some((e) => e.going), starting }); detail = [...s.fine, s.heat, s.lit].filter(Boolean).join(" · "); }
   else if (calm) detail = said.proof.join(" · ");
-  else detail = said.tone === "note" ? said.why : said.does || "";
+  else detail = said.tone === "note" ? said.odd : said.does || "";
   return {
     state: away && !trip.out ? `While you were out: ${line}` : line, // (back home: the sentence alone would read as the present)
     tone: said.tone,

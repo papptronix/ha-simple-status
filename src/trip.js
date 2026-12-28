@@ -5,7 +5,7 @@
 import { dayOf, clock, local, midnight, nextDay, span } from "./clock.js";
 import { homeBand } from "./day.js";
 import { cap, DANGER } from "./say.js";
-import { ALARM, GRACE, norm, SWITCHED } from "./world.js";
+import { ALARM, GRACE, norm, SWITCHED, the } from "./world.js";
 
 const LEFT = 300;      // out for less than this is the bin, not a trip
 const WORTH = 900;     // a trip shorter than this is not told about afterwards
@@ -329,6 +329,12 @@ export function happened(w, tr, moved = movement(w, tr), own = switched(w, tr), 
 
 export const bare = (n) => cap(String(n).replace(/^(?:the|at the|at) /, ""));
 const LONG = 48; // a caption longer than this is no headline
+const SAYS = { package: /\b(?:packages?|parcels?|box(?:es)?|envelopes?|deliver\w*)\b/i, ring: /\b(?:ring(?:s|ing)?|rang|(?:door ?)?bell)\b/i }; // a caption that says itself that something was brought, that somebody rang
+/** What the camera saw, where that is all there is to say: a short caption that hides nothing else that is known (that somebody rang, that a package came). */
+export const headline = (e) => (e.words && e.words.length <= LONG && (e.kind === "seen" || SAYS[e.kind]?.test(e.words)) ? cap(e.words.replace(/[.\s]+$/, "")) : "");
+// Where a person stands, by the last word of the place: "on the driveway", "in the yard", and "at" anything else.
+const ON = /(?:drive ?way|porch|patio|deck|terrace|balcony|lawn|street|side ?walk|steps|stoop)$/, IN = /(?:yard|garden|garage|car ?port|court|shed|alley)$/;
+const person = (e) => { const p = norm(e.place).replace(/^the /, ""); return p ? `Person ${ON.test(p) ? "on" : IN.test(p) ? "in" : "at"} ${the(p)}` : "Someone was seen"; };
 /** "10:02", and on another day than o.now which one: "Sat 10:02 PM", "Feb 4 10:02 PM". */
 const hour = (t, tz, o) => `${o?.now && dayOf(t, tz, o.now) ? `${dayOf(t, tz, o.now)} ` : ""}${clock(t, tz, { ...o, ampm: !!o?.full || !!(o?.now && dayOf(t, tz, o.now)) })}`; // (with its half of the day: on another day, and with full, on a line that holds a whole day)
 /** How long someone was inside, once it is over and worth a word: "2 h". */
@@ -345,7 +351,7 @@ const turned = (e, brief = false) => {
   return `${e.what === "tv" ? "The TV" : "Lights"} ${!e.on ? "went off" : over ? `${e.what === "tv" ? "was" : "were"} on` : "came on"} ${e.place}${run}`;
 };
 /** One thing that happened, in its own words. That someone came in is what is known: a caption does not say it for them. */
-export const words = (e, tz, o) => (e.kind === "entry" ? (e.going ? `Someone is inside, since ${hour(e.t, tz, o)}` : `Someone came in${stay(e) && ` for ${stay(e)}`}`) : e.words && e.words.length <= LONG && e.kind !== "package" ? cap(e.words.replace(/[.\s]+$/, "")) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? (e.old ? `A package ${e.place || "at the door"}` : "A package came") : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "switch" ? turned(e) : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${e.more ? "more than " : ""}${span(e.end - e.t)}` : "Someone was seen");
+export const words = (e, tz, o) => (e.kind === "entry" ? (e.going ? `Someone is inside, since ${hour(e.t, tz, o)}` : `Someone came in${stay(e) && ` for ${stay(e)}`}`) : headline(e) ? headline(e) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? (e.old ? `A package ${e.place || "at the door"}` : "A package came") : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "switch" ? turned(e) : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${e.more ? "more than " : ""}${span(e.end - e.t)}` : person(e));
 /**
  * The trip in one line: "All quiet." / "Someone rang." / "3 visits, a package." / "Someone came in for 2 h." / "The TV
  * was on in the office for 30 min, until 4:54." Someone inside now is the whole line, whatever else there was: "Someone
@@ -353,7 +359,7 @@ export const words = (e, tz, o) => (e.kind === "entry" ? (e.going ? `Someone is 
  */
 export function told(events, sure = true, tz, o) {
   if (!events.length) return sure ? "All quiet." : "All seems quiet.";
-  const one = events.length === 1 && !o?.then ? events[0] : events.find((e) => e.going); // (o.then: a past moment, where the picture has the words: counted, also when it is one)
+  const one = events.length === 1 ? events[0] : events.find((e) => e.going);
   // One thing that switched and is over: also until when, so that "was on" is not read as "is on" ("... for 1 h 25 min, until 4:54.").
   if (one) return `${words(one, tz, o)}${one.kind === "switch" && one.on && one.end !== null && one.end - one.t >= 60 ? `, until ${hour(one.end, tz, o)}` : ""}.`;
   const of = (...k) => events.filter((e) => k.includes(e.kind)), bits = [], times = (l) => (l.length > 1 ? ` ${l.length} times` : "");

@@ -2,7 +2,7 @@
 // them, the picture and its line where the buttons are, and the way back to now.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advance, buttons, caption, card, clock, disconnect, flush, frame, heading, marks, pushed, scrub, slot, tap, top, when } from "./helpers-card.mjs";
+import { advance, buttons, caption, card, clock, disconnect, flush, frame, heading, sentence, saw, marks, pushed, scrub, slot, tap, top, when } from "./helpers-card.mjs";
 import { makeHome, OPTIONS } from "../demo/home.js";
 
 const H = 3600, HIST = "history/history_during_period";
@@ -23,7 +23,8 @@ async function open(key, { options = OPTIONS, change } = {}) {
 /** Where an hour of today stands on the line of the test page (288 px from 6 AM to 6 AM). */
 const x = (hour) => (288 * (hour - 6)) / 24;
 const dots = (el) => (marks(el).match(/class="dot was came"/g) || []).length;
-const shot = (el) => { const m = slot(el).match(/<button class="shot" data-act="event"[^>]*><img src="([^"]*)"[^>]*><span>(?:<b>(.*?)<\/b> )?(.*?)<\/span>/); return m ? [m[1], m[2] || "", m[3]] : null; }; // (its time stands over the sentence; under the picture only for what began before the line)
+/** The picture on the screen: its address, and what the camera saw where the sentence is not that itself, with its hour where the sentence tells several. */
+const shot = (el) => { const m = slot(el).match(/<button class="shot" data-act="event"[^>]*><img src="([^"]*)"[^>]*><\/button>/), t = saw(el).match(/^(\d+:\d+ [AP]M)? ?(.*)$/); return m ? [m[1], t[1] || "", t[2]] : null; };
 const hold = async (el, hour) => { scrub(el, x(hour)); await flush(); };
 
 test("at home the line keeps who came by: quiet dots, the finger drawn to one, its picture and one line where the buttons are", async () => {
@@ -46,7 +47,7 @@ test("at home the line keeps who came by: quiet dots, the finger drawn to one, i
   // While they were out: the same marks the trip had, with the timeline's caption and the recording's picture.
   await hold(c.el, 14.25);
   assert.match(when(c.el), /^2:12 PM.*nobody home/);
-  assert.deepEqual(shot(c.el), ["/demo/garden.svg?authSig=demo", "", "Gardener raking by the fence"]);
+  assert.deepEqual(shot(c.el), ["/demo/garden.svg?authSig=demo", "", ""]); assert.equal(heading(c.el), "Gardener raking by the fence.", "what the camera saw is the sentence, once");
   await hold(c.el, 10.4);
   assert.equal(shot(c.el), null, "someone in the street at 10:24 is nobody's visit");
   for (const h of [17.4, 17.9]) { await hold(c.el, h); assert.equal(shot(c.el), null, "nor are those who live here, coming home at 5:24 and 6:06 (nor in the garage at 6:19: see the four dots)"); }
@@ -54,7 +55,7 @@ test("at home the line keeps who came by: quiet dots, the finger drawn to one, i
   // A finger on the dot is on its mark: the dot is 9 px wide on a line of 5 minutes to the pixel.
   await hold(c.el, 19.7);
   assert.match(when(c.el), /^8:06 PM/);
-  assert.deepEqual([heading(c.el), shot(c.el)?.[2]], ["A visit.", "Side gate"]);
+  assert.deepEqual([heading(c.el), shot(c.el)?.[2]], ["Person at the side gate.", ""]);
   await hold(c.el, 19.2); // between the neighbour's dot and the newest, which stands clear of the knob: 16 px before now
   assert.match(when(c.el), /^7:10 PM/);
   assert.equal(shot(c.el), null);
@@ -64,7 +65,7 @@ test("at home the line keeps who came by: quiet dots, the finger drawn to one, i
 test("what was found on the line stays for a minute after the finger has left it, and then the card is back at now", async () => {
   const c = await open("M");
   await hold(c.el, 20.1);
-  assert.deepEqual(shot(c.el)?.slice(1), ["", "Side gate"], "no caption was written: at which camera");
+  assert.ok(shot(c.el)); assert.equal(heading(c.el), "Person at the side gate.", "no caption was written: at which camera");
   advance(58000);
   assert.match(when(c.el), /^8:06 PM/, "time to look at it");
   advance(2500);
@@ -86,7 +87,7 @@ test("what was found on the line stays for a minute after the finger has left it
   clock.now += 40; c.el._vis(); frame(); assert.doesNotMatch(when(c.el), / \| Back$/);
   // "Back to now" needs no waiting.
   await hold(c.el, 12.7);
-  assert.equal(shot(c.el)?.[2], "Courier ringing the bell");
+  assert.ok(shot(c.el)); assert.equal(heading(c.el), "Courier ringing the bell.", "it says itself that somebody rang");
   tap(c.el, "now"); advance(1);
   assert.doesNotMatch(when(c.el), / \| Back$/);
   c.done();
@@ -120,7 +121,7 @@ test("with the keys: a step along the line stops at a mark on its way", async ()
   for (let i = 0; i < 4; i++) key("ArrowLeft");
   await flush();
   assert.match(when(c.el), /^8:06 PM/);
-  assert.deepEqual([heading(c.el), shot(c.el)?.[2]], ["A visit.", "Side gate"]);
+  assert.deepEqual([heading(c.el), shot(c.el)?.[2]], ["Person at the side gate.", ""]);
   key("ArrowRight"); await flush();
   assert.match(when(c.el), /^8:21 PM/);
   assert.equal(shot(c.el), null);
@@ -146,8 +147,8 @@ test("a picture that cannot be had leaves the line of words, and it still opens 
   const c = await open("M", { change: (m) => { const ws = m.hass.callWS; m.ws = (q) => (q.type === "auth/sign_path" ? Promise.reject(new Error("no")) : ws(q)); } });
   await hold(c.el, 18.5);
   assert.equal(shot(c.el), null);
-  assert.equal(heading(c.el), "Neighbour with a watering can."); assert.equal(caption(c.el), "Front door");
-  assert.match(top(c.el), /<h1[^>]*><button data-act="event">Neighbour with a watering can\.<\/button>/);
+  assert.equal(heading(c.el), "Someone rang."); assert.equal(caption(c.el), "Neighbour with a watering can");
+  assert.match(top(c.el), /<h1[^>]*><button data-act="event">Someone rang\.<\/button>/);
   advance(500); tap(c.el, "event");
   assert.match(pushed.pop()[2], /^\/best-nest\?camera=front_door/);
   c.done();
@@ -162,7 +163,7 @@ test("Best Nest's folder is listed with each reading and every ten minutes, and 
   advance(10 * 60 * 1000 + 31000); await flush(); advance(1);
   assert.deepEqual([listed(), dots(c.el)], [2, 4], "it stands with the one of an hour ago, clear of the knob");
   await hold(c.el, 20.34);
-  assert.equal(shot(c.el)?.[2], "Someone by the fence", "and is found there");
+  assert.deepEqual([heading(c.el), shot(c.el)?.[2]], ["2 visits.", "Someone by the fence"], "and is found there");
   advance(20000);
   c.made.ws = (q) => (q.type.startsWith("media_source/") || q.type.startsWith("best_nest/") ? Promise.reject(new Error("gone")) : makeHome("M").hass.callWS(q));
   advance(10 * 60 * 1000 + 31000); await flush(); advance(1);
@@ -197,11 +198,11 @@ test("back home, “Close” on “While you were out” loses nothing: what the
   assert.doesNotMatch(marks(c.el), /class="ev/);
   await hold(c.el, 12.7);
   assert.match(when(c.el), /^12:41 PM.*nobody home/);
-  assert.deepEqual(shot(c.el), ["/demo/driver.svg", "", "Driver leaving a box"]);
+  assert.deepEqual(shot(c.el), ["/demo/driver.svg", "", ""]); assert.equal(heading(c.el), "Driver leaving a box.", "a caption that says itself what came");
   advance(500); tap(c.el, "event");
   assert.equal(pushed.pop()[2], "/demo/?clip=3");
   await hold(c.el, 14.2);
-  assert.deepEqual(shot(c.el), ["/demo/garden.svg", "", "Gardener raking by the fence"]);
+  assert.deepEqual(shot(c.el), ["/demo/garden.svg", "", ""]); assert.equal(heading(c.el), "Gardener raking by the fence.");
   c.done();
   // Not closed, and opened again two hours after coming home: the trip is no longer told, and the gardener is still found.
   const d = await open("G");
@@ -209,7 +210,7 @@ test("back home, “Close” on “While you were out” loses nothing: what the
   assert.doesNotMatch(when(d.el), /^Out /);
   assert.equal(dots(d.el), 3);
   await hold(d.el, 14.2);
-  assert.equal(shot(d.el)?.[2], "Gardener raking by the fence");
+  assert.ok(shot(d.el)); assert.equal(heading(d.el), "Gardener raking by the fence.");
   d.done();
 });
 

@@ -28,7 +28,7 @@ const garage = (now = NOW) => tiny({ now, areas: AREAS, things: { "person.sam": 
 
 test("the same state with a later stamp: it went and came back unseen, and is no 13-hour stretch", () => {
   const m = garage(NOW - 3 * H), u = m.world.byKey.get("lights:garage"); // the screen last looked at 8:30 PM
-  assert.equal(text(m.tell(NOW - 3 * H).title), "The garage lights have been on for 10 h.");
+  assert.deepEqual([text(m.tell(NOW - 3 * H).hero), m.tell(NOW - 3 * H).why], ["The garage lights are still on.", "For 10 h."]);
   // It slept. Meanwhile the lights went off and, two minutes ago, on again: all it is handed is "on", changed two minutes ago.
   assert.equal(m.world.push("light.garage", "on", NOW - 2 * MIN, NOW, true), true);
   m.world.tick(NOW);
@@ -47,7 +47,7 @@ test("a thing that says the same again and again while this screen listens is on
   const m = garage(), u = m.world.byKey.get("lights:garage");
   for (const ago of [90, 60, 30]) assert.equal(m.world.push("light.garage", "on", NOW - ago, NOW - ago), false);
   assert.equal(m.world.active(u, NOW).since, NOW - 13 * H);
-  assert.equal(text(m.tell().title), "The garage lights have been on for 13 h.");
+  assert.deepEqual([text(m.tell().hero), m.tell().why], ["The garage lights are still on.", "For 13 h."]);
   // Nor is the report that the recorder has not written down yet, when the home is read.
   const lag = tiny({ areas: AREAS, things: { "person.sam": ["Sam", null, {}, "home"], "light.garage": ["Garage", "garage", {}, "on", NOW - 3] }, history: { "light.garage": [[LONG, "off"], [NOW - 13 * H, "on"]] } });
   assert.equal(lag.world.active(lag.world.byKey.get("lights:garage"), NOW).since, NOW - 13 * H);

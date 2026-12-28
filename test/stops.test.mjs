@@ -2,7 +2,7 @@
 // picture and stand behind another, and it stays until the finger has moved on.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advance, buttons, caption, card, clock, disconnect, drag, flush, frame, heading, lift, marks, scrub, slot, tap, top, when } from "./helpers-card.mjs";
+import { advance, buttons, caption, card, clock, disconnect, drag, flush, frame, heading, sentence, saw, lift, marks, scrub, slot, tap, top, when } from "./helpers-card.mjs";
 import { hoursOn } from "../src/clock.js";
 import { here } from "../src/visits.js";
 import { makeHome, OPTIONS } from "../demo/home.js";
@@ -25,11 +25,16 @@ test("one place on the line as one sentence: one thing in its own words, several
   assert.deepEqual(say([tv(t, 85)]), ["The TV was on in the den for 1 h 25 min, until 11:25.", ""]);
   assert.deepEqual(say([tv(t, 30), tv(t + 7200, 30), tv(t + 9000, 30)]), ["The TV was on in the den 3 times.", ""]);
   assert.deepEqual(say([tv(t, 30), music(t + 3600, 20), thing("seen", t + 4000)]), ["A visit, TV in the den, music in the kitchen.", ""], "a small thing beside a visit is named, not counted");
-  assert.deepEqual(say([thing("seen", t, { place: "Front gate", words: "Man with a ladder" })], true), ["A visit.", "Man with a ladder"], "the picture has the words");
+  assert.deepEqual(say([thing("seen", t, { place: "Front gate", words: "Man with a ladder" })], true), ["Man with a ladder.", ""], "what the camera saw is the sentence, and the picture says where");
   assert.deepEqual(say([thing("seen", t, { place: "Front gate", words: "Man with a ladder" })]), ["Man with a ladder.", "Front gate"], "without one the sentence has them");
   assert.deepEqual(say([thing("seen", t, { place: "Front gate" })]), ["Person at the front gate.", ""]);
-  assert.deepEqual(say([thing("package", t, { place: "Front door" })], true), ["A package came.", "Front door"]);
-  assert.deepEqual(say([thing("ring", t, { place: "Front door" })], true), ["Someone rang.", "Front door"]);
+  assert.deepEqual(say([thing("seen", t, { place: "Front gate", words: "Man with a ladder and two buckets who stops to look at the roof" })], true), ["Person at the front gate.", "Man with a ladder and two buckets who stops to look at the roof"], "too long for a sentence: under it");
+  assert.deepEqual(say([thing("package", t, { place: "Front door" })], true), ["A package came.", ""]);
+  assert.deepEqual(say([thing("package", t, { place: "Front door", words: "Driver leaving a box" })], true), ["Driver leaving a box.", ""], "it says itself what came");
+  assert.deepEqual(say([thing("package", t, { place: "Front door", words: "Man at the door" })], true), ["A package came.", "Man at the door"], "it does not: nothing that is known is left out");
+  assert.deepEqual(say([thing("ring", t, { place: "Front door" })], true), ["Someone rang.", ""]);
+  assert.deepEqual(say([thing("ring", t, { place: "Front door" })]), ["Someone rang.", "Front door"], "without a picture, also where");
+  assert.deepEqual(say([thing("ring", t, { place: "Front door", words: "Man with a ladder" })], true), ["Someone rang.", "Man with a ladder"]);
   assert.deepEqual(say([thing("motion", t, { place: "in the garage" })]), ["Motion in the garage.", ""]);
 });
 
@@ -54,7 +59,7 @@ test("three days out: the small things behind one dot are told together, stay wh
     advance(61000); drag(c.el, [[second[1].x + d, clock.perf]]); await flush();
     assert.equal(heading(c.el), "A visit, music in the kitchen, TV in the living room.");
     assert.match(when(c.el), /^Mon 9:12 AM – 4:30 PM · \d+° \| Back$/);
-    assert.match(slot(c.el), /<b>3:54&nbsp;PM<\/b> Gardener raking by the fence|<b>3:54 PM<\/b> Gardener raking by the fence/);
+    assert.equal(saw(c.el), "3:54 PM Gardener raking by the fence");
     assert.deepEqual(face(), whole, "no mark changes its face under a finger");
     lift(c.el);
   }
@@ -117,13 +122,12 @@ test("a cold house can be called fine for the day", async () => {
   c.done();
 });
 
-test("away with lights on: how many rooms, and that the house is secure where the line has room for both", async () => {
+test("away with lights on: how many rooms, and nothing the sentence has said", async () => {
   const c = await open("F"), on = (l) => { const iso = new Date(clock.now * 1000).toISOString(), st = { ...c.made.hass.states }; for (const e of l) st[e] = { ...st[e], state: "on", last_changed: iso, last_updated: iso }; c.el.hass = c.made.hass = { ...c.made.hass, states: st }; frame(); };
-  assert.equal(when(c.el), "Out since 9:06 · secure · 69°");
+  assert.equal(when(c.el), "Out since 9:06 · 69°");
+  assert.match(top(c.el), /<button class="more" data-act="proof"[^>]*><\/button>/, "what was checked is behind the small mark");
   on(["light.hall", "light.kitchen"]); advance(1000);
-  assert.equal(when(c.el), "Out since 9:06 · 2 rooms lit · 69°", "a small phone: one of the two");
-  const line = c.el.shadowRoot.parts[".line"], was = line.getBoundingClientRect; line.getBoundingClientRect = () => ({ ...was.call(line), width: 340 });
-  advance(31000);
-  assert.equal(when(c.el), "Out since 9:06 · secure · 2 rooms lit · 69°");
+  assert.equal(when(c.el), "Out since 9:06 · 2 rooms lit · 69°", "that the house is secure is what “All quiet.” says; what was looked at is one tap away");
+  tap(c.el, "proof"); frame(); assert.match(top(c.el), /locked/);
   c.done();
 });

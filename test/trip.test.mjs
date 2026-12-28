@@ -88,7 +88,7 @@ test("few words: one thing says itself, several are counted, and what cannot be 
   const e = (kind, more) => ({ kind, place: "the side door", words: "", how: "opened", t: NOW, ...more });
   assert.equal(told([], false), "All seems quiet.");
   assert.equal(told([e("ring")]), "Someone rang.");
-  assert.equal(told([e("seen", { words: "x".repeat(60) })]), "Someone was seen.", "a long caption is for the picture");
+  assert.equal(told([e("seen", { words: "x".repeat(60) })]), "Person at the side door.", "a long caption is for the picture");
   assert.equal(told([e("ring"), e("seen"), e("seen"), e("package")]), "3 visits, a package.");
   assert.equal(told([e("seen"), e("door"), e("door")]), "A visit, side door opened 2 times.");
   assert.equal(told([e("door"), e("door", { place: "the garage door" })]), "2 doors opened.");

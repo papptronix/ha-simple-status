@@ -72,7 +72,7 @@ test("a lock that was unlocked when it fell silent is still said, as what it was
   const s = lock(40 * MIN).tell();
   assert.equal(s.tone, "note");
   assert.equal(text(s.hero), "The front door was unlocked when it stopped answering at 10:50 PM, and nobody’s home.");
-  assert.equal(text(s.title), text(s.hero), "how long it has been unlocked is not known, and not said");
+  assert.doesNotMatch(s.why, /^For /, "how long it has been unlocked is not known, and not said");
   assert.equal(s.hero.find((p) => p.k === "lock.front").m, true, "the name is amber, and can be touched");
   assert.equal(s.go, null);
   assert.equal(s.does, "");
@@ -94,7 +94,7 @@ test("a lock that was unlocked when it fell silent is still said, as what it was
   // The day line dragged back: inside the silence the same words, before it the door as it was.
   const m = lock(40 * MIN);
   assert.equal(text(m.tell(NOW - 20 * MIN).hero), "The front door was unlocked when it stopped answering at 10:50 PM, and nobody’s home.");
-  assert.equal(text(m.tell(NOW - 50 * MIN).title), "The front door has been unlocked for 4 h 20 min, and nobody’s home.");
+  assert.deepEqual([text(m.tell(NOW - 50 * MIN).hero), m.tell(NOW - 50 * MIN).why], ["The front door is still unlocked, and nobody’s home.", "For 4 h 20 min."]);
   // One that was locked is as before.
   const locked = lock(40 * MIN, { state: "locked" }).tell();
   assert.deepEqual([text(locked.hero), text(locked.body)], ["All seems well.", "The front door has not answered since 10:50 PM."]);

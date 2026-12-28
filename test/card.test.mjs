@@ -1,7 +1,7 @@
 // The card itself, driven in node: what a tap does, and when it does nothing because the screen just changed.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advance, button, buttons, caption, card, clock, connect, disconnect, drag, flush, frame, heading, lift, marks, press, pushed, scrub, slot, tap, top, when } from "./helpers-card.mjs";
+import { advance, button, buttons, caption, card, clock, connect, disconnect, drag, flush, frame, heading, sentence, saw, lift, marks, press, pushed, scrub, slot, tap, top, when } from "./helpers-card.mjs";
 import { act, makeHome, OPTIONS } from "../demo/home.js";
 
 /**
@@ -176,9 +176,9 @@ test("time passing changes the words and nothing else: an armed button stays arm
   const c = await open("B");
   advance(28000);
   press(c.el, "Lock up, lights off"); frame();
-  const before = heading(c.el), aloud = said(c);
+  const before = sentence(c.el), aloud = said(c);
   advance(4000); // the 30-second tick: a minute more on the garage lights
-  assert.notEqual(heading(c.el), before); assert.equal(said(c), aloud);
+  assert.notEqual(sentence(c.el), before); assert.equal(said(c), aloud);
   assert.match(button(c.el), /^Tap again/);
   c.done();
 });
@@ -200,7 +200,7 @@ test("“Fine tonight”, and then always: the second answer is offered only aft
   tap(c.el, "word", "lights:garage"); frame(); advance(1000);
   assert.doesNotMatch(slot(c.el), /Always/);
   press(c.el, "Fine tonight"); await flush(); advance(500);
-  assert.equal(heading(c.el), "The back door has been unlocked for 1 h 20 min.");
+  assert.equal(sentence(c.el), "The back door is still unlocked. For 1 h 20 min.");
   assert.match(caption(c.el), /^Left until morning\.Always fine at night$/);
   tap(c.el, "always", "lights:garage"); await flush();
   assert.ok(c.calls.every((x) => x[0] === "input_text"), "nothing is switched");
@@ -325,7 +325,7 @@ test("the day line is amber where the screen was amber: from when a thing was le
   assert.equal(heading(c.el), "All is well.", "where the line is not amber");
   assert.match(top(c.el), /The back door is unlocked/, "and what was so then is told, in passing");
   scrub(c.el, x(22.17)); await flush();
-  assert.match(heading(c.el), /^The back door has been unlocked for 40 min/, "where it is amber");
+  assert.match(sentence(c.el), /^The back door is still unlocked\. For 40 min/, "where it is amber");
   c.done();
 });
 
@@ -341,8 +341,7 @@ test("on a trip, the line is amber only where the screen was, and a quiet moment
   assert.equal(all.length, 1, "one stretch");
   const left = (288 * +all[0][1]) / 100, width = (288 * +all[0][2]) / 100, plain = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   scrub(c.el, left + width / 2); await flush();
-  assert.match(heading(c.el), /^The garage lights have been on for \d+ min\.$/, "in the amber: what was left too long");
-  assert.match(top(c.el), /Usually off at this hour\./);
+  assert.match(sentence(c.el), /^The garage lights are (?:still )?on\. For \d+ min\.$/, "in the amber: what was left too long");
   // Twenty pixels before it the lights were on already, and nobody was asked for anything yet.
   scrub(c.el, left - 20); await flush();
   assert.match(when(c.el), /^9:4\d AM/);
@@ -355,9 +354,9 @@ test("on a trip, the line is amber only where the screen was, and a quiet moment
   assert.match(when(c.el), /AM · 69° \| Back$/);
   // A finger that lands a few pixels beside the amber finds it: on a week away an evening is a few pixels wide.
   scrub(c.el, left - 7); await flush();
-  assert.match(heading(c.el), /^The garage lights have been on for 1\d min\.$/, "drawn in, to where it was first said");
+  assert.match(sentence(c.el), /^The garage lights are (?:still )?on\. For 1\d min\.$/, "drawn in, to where it was first said");
   scrub(c.el, left + width + 7); await flush();
-  assert.match(heading(c.el), /^The garage lights have been on for 1 h/, "and to where it was last said");
+  assert.match(sentence(c.el), /^The garage lights are (?:still )?on\. For 1 h/, "and to where it was last said");
   assert.deepEqual(c.calls, []);
   c.done();
 });
@@ -374,7 +373,7 @@ test("on a trip, amber under the finger is read where it stands, also right besi
   const pics = [...marks(c.el).matchAll(/class="ev[^"]*" style="left:([\d.]+)px/g)].map((m) => +m[1]), driver = pics.find((x) => Math.abs(x - (left + 1.5)) <= 34 * 0.75);
   assert.ok(driver !== undefined && driver < left, `a picture stands within reach of the amber's first pixels: ${pics} / ${left}`);
   scrub(c.el, left + 1.5); await flush();
-  assert.match(heading(c.el), /^The garage lights have been on for \d+ min\.$/, "the amber, not the picture beside it");
+  assert.match(sentence(c.el), /^The garage lights are (?:still )?on\. For \d+ min\.$/, "the amber, not the picture beside it");
   scrub(c.el, driver); await flush();
   assert.match(slot(c.el), /Driver leaving a box/, "on the picture itself: the picture");
   assert.deepEqual(c.calls, []);
@@ -437,7 +436,7 @@ test("a sentence has one size: the same words are as large on the line as they a
   advance(5000); tap(c.el, "seen"); frame();
   assert.deepEqual([heading(c.el), size(c)], ["All quiet.", "big"]);
   scrub(c.el, c.el._spots[0].x); assert.notEqual(c.el._pick, null);
-  assert.deepEqual([heading(c.el), size(c)], ["A visit.", ""], "on a thing: that thing, in the size of what is there to read");
+  assert.deepEqual([heading(c.el), size(c)], ["Someone walking a dog past.", ""], "on a thing: that thing, in the size of what is there to read");
   scrub(c.el, 120); assert.match(when(c.el), / \| Back$/);
   assert.deepEqual([heading(c.el), size(c)], ["All quiet.", "big"], "between two");
   assert.doesNotMatch(when(c.el), /home/i, "the line over it says no more than when, so that it stays one line");
@@ -463,7 +462,7 @@ test("on a trip, a thing the finger passes is caught, and stays until the finger
   // One look at the finger later it is 55 px past the first thing, and was never seen near it.
   drag(c.el, [[120, 16]], true);
   assert.equal(key(), first.key, "passed, so caught");
-  assert.match(when(c.el), /^10:24 AM/, "the thing itself and its hour, not the quiet place under the finger"); assert.equal(heading(c.el), "A visit.", "what that screen said then"); assert.match(slot(c.el), /<img /);
+  assert.match(when(c.el), /^10:24 AM/, "the thing itself and its hour, not the quiet place under the finger"); assert.equal(heading(c.el), "Someone walking a dog past.", "what the camera saw"); assert.match(slot(c.el), /<img /);
   drag(c.el, [[125, 400]], true);
   assert.equal(key(), first.key, "still there a moment later, the finger moving on");
   // The finger stops to look. However long it rests, what it caught stays.
@@ -472,11 +471,11 @@ test("on a trip, a thing the finger passes is caught, and stays until the finger
   // It moves on: the quiet place under it.
   drag(c.el, [[140, 9016]], true);
   assert.equal(key(), null); assert.match(when(c.el), / \| Back$/); const [, size] = top(c.el).match(/<h1 class="(\w*)"/);
-  assert.equal(heading(c.el), "A visit.", "the sentence holds until the next thing"); assert.doesNotMatch(slot(c.el), /<img /);
+  assert.equal(heading(c.el), "Someone walking a dog past.", "the sentence holds until the next thing"); assert.doesNotMatch(slot(c.el), /<img /);
   // The next thing reached is there at once, and so is the one after it.
   drag(c.el, [[165, 9032]], true);
   assert.equal(key(), box.key, "the box, from as far as a picture is found");
-  assert.equal(heading(c.el), "A package came."); assert.equal(top(c.el).match(/<h1 class="(\w*)"/)[1], size, "in one size along the whole line");
+  assert.equal(heading(c.el), "Driver leaving a box."); assert.equal(top(c.el).match(/<h1 class="(\w*)"/)[1], size, "in one size along the whole line");
   drag(c.el, [[250, 9048]], true);
   assert.equal(key(), c.el._spots[2].key, "one thing gives way to the next at once");
   assert.equal(caught(c), 3, "a firm tick under the finger for each thing caught");
@@ -525,9 +524,9 @@ test("on a trip, a quick pass does not skip the amber, and the finger at now is 
   drag(c.el, [[left - 40, 0]]);
   assert.equal(heading(c.el), "All quiet.");
   drag(c.el, [[left + width + 30, 16]], true);
-  assert.match(heading(c.el), /^The garage lights have been on for 1 h/, "passed in one move: read where it was last said");
+  assert.match(sentence(c.el), /^The garage lights are (?:still )?on\. For 1 h/, "passed in one move: read where it was last said");
   drag(c.el, [[left + width + 31, 2000]], true);
-  assert.match(heading(c.el), /^The garage lights have been on for 1 h/, "and kept while the finger rests");
+  assert.match(sentence(c.el), /^The garage lights are (?:still )?on\. For 1 h/, "and kept while the finger rests");
   drag(c.el, [[left + width + 50, 2016]], true);
   assert.equal(heading(c.el), "All quiet.", "moved on");
   drag(c.el, [[left - 40, 2032], [288, 2048]], true);
@@ -682,10 +681,10 @@ test("a stretched line: a narrow stretch of amber is wide enough to read; none f
   drag(f.el, [[finger, clock.perf]]); rest();
   const m = marks(f.el).match(/seg late" style="left:([-\d.]+)%;width:calc\(([-\d.]+)% - /), l2 = 2.88 * m[1], r2 = 2.88 * m[2];
   assert.ok(r2 - l2 > 4 * width && l2 < finger && r2 > finger, `${l2} to ${r2}, the finger at ${finger}`);
-  assert.match(heading(f.el), /^The garage lights have been on/);
-  const first = heading(f.el);
+  assert.match(sentence(f.el), /^The garage lights are (?:still )?on\. For/);
+  const first = sentence(f.el);
   drag(f.el, [[l2 + 2, clock.perf]], true);
-  assert.match(heading(f.el), /^The garage lights have been on/); assert.notEqual(heading(f.el), first, "how long it was so, step by step");
+  assert.match(sentence(f.el), /^The garage lights are (?:still )?on\. For/); assert.notEqual(sentence(f.el), first, "how long it was so, step by step");
   f.done();
   const g = await open("E");
   advance(5000);
@@ -752,7 +751,7 @@ test("at home, a visit the finger passes on the day line is caught the same way"
   drag(c.el, [[174, 16]], true);
   assert.equal(c.el._held, last.key, "passed, so caught");
   assert.equal(c.el._scrub, last.t, "and the line stands where it happened");
-  assert.deepEqual([heading(c.el), /<span>Side gate<\/span>/.test(slot(c.el))], ["A visit.", true], "and says where");
+  assert.deepEqual([heading(c.el), saw(c.el)], ["Person at the side gate.", ""], "and says where");
   drag(c.el, [[175, 500], [176, 1500]], true);
   assert.equal(c.el._held, last.key, "while the finger rests");
   drag(c.el, [[160, 1516]], true);
@@ -818,7 +817,7 @@ test("“Turn off the TV”, and the TV goes silent with it: the sentence lets g
   const d = await open("C", away);
   d.set(tv, "on"); advance(30 * 60 * 1000);
   d.set(tv, "unavailable"); advance(60 * 1000);
-  assert.match(heading(d.el), /^The TV has been on/);
+  assert.match(heading(d.el), /^The TV is still on/);
   advance(90 * 1000); await flush(); advance(1000); // (the logbook has answered: nobody asked for it)
   assert.equal(heading(d.el), "The TV was on in the living room for 30 min, until 2:40.");
   assert.deepEqual(buttons(d.el), []);
@@ -871,13 +870,13 @@ test("away, “Clear” puts away what was seen: the sentence tells what is new,
   const small = (el = c.el) => (marks(el).match(/class="ev bare old/g) || []).length, drawn = (el = c.el) => (marks(el).match(/class="ev/g) || []).length;
   advance(5000);
   assert.equal(heading(c.el), "2 visits, a package.");
-  assert.match(when(c.el), /^Out since 9:06 · secure · 69° \| Clear$/);
+  assert.match(when(c.el), /^Out since 9:06 · 69° \| Clear$/);
   const all = drawn();
   assert.ok(all >= 2 && small() === 0 && /<img/.test(marks(c.el)));
   tap(c.el, "seen"); frame(); advance(1000);
   assert.equal(heading(c.el), "All quiet.");
   assert.equal(said(c), "All quiet.", "and read aloud");
-  assert.equal(when(c.el), "Out since 9:06 · secure · 69°", "nothing left to clear");
+  assert.equal(when(c.el), "Out since 9:06 · 69°", "nothing left to clear");
   assert.equal(small(), drawn(), "every mark is a small dot now");
   assert.ok(drawn() >= 2 && !/<img/.test(marks(c.el)) && !/<i>/.test(marks(c.el)), "still there, without pictures or counts");
   assert.equal(slot(c.el).replace(/<[^>]+>/g, "").trim(), "", "nothing is shown by itself");
@@ -888,10 +887,9 @@ test("away, “Clear” puts away what was seen: the sentence tells what is new,
   disconnect(el);
   // By hand it is all still there: the newest first.
   key("ArrowLeft");
-  assert.equal(slot(c.el).replace(/<[^>]+>/g, "").trim(), "Gardener raking by the fence", "with its picture");
+  assert.deepEqual([heading(c.el), slot(c.el).replace(/<[^>]+>/g, "").trim()], ["Gardener raking by the fence.", ""], "with its picture, and no word on that");
   assert.match(slot(c.el), /<img /);
   assert.ok(small() === drawn() && /class="ev bare old sel held"/.test(marks(c.el)), "the one that is held is still a small dot, marked as the one shown (it is drawn larger)");
-  assert.equal(heading(c.el), "A visit.");
   advance(61 * 1000);
   assert.equal(heading(c.el), "All quiet.");
   assert.equal(slot(c.el).replace(/<[^>]+>/g, "").trim(), "", "and let go after a minute");
@@ -1114,7 +1112,7 @@ const checked = (c) => { tap(c.el, "proof"); frame(); const t = top(c.el).replac
 test("more than ten days out: the header and the left end say so, the old parcel keeps its mark, and the cat's kitchen is said once", async () => {
   const c = await open("L");
   advance(1000);
-  assert.equal(when(c.el), "Out 10+ days · secure · 69° | Clear", "and what happened can be put away");
+  assert.equal(when(c.el), "Out 10+ days · 69° | Clear", "and what happened can be put away");
   assert.equal(heading(c.el), "A visit, a package, offline for more than 2 days.");
   assert.match(c.el.shadowRoot.parts[".hours"].innerHTML, /<span class="first"[^>]*>since Feb 1<\/span>/);
   assert.equal((marks(c.el).match(/class="ev/g) || []).length, 3, "the parcel at the left end, the outage, the gardener");
@@ -1174,14 +1172,13 @@ test("a door, then movement inside: “Someone is inside”, and by which door; 
   assert.equal(heading(c.el), "Someone is inside, since 2:50.");
   assert.equal(said(c), "Someone is inside, since 2:50.", "and read aloud");
   assert.equal(caption(c.el), "Back door", "what stands under the sentence is of it, not an older picture");
-  assert.equal(when(c.el), "Out since 9:06 · safe · 69°", "the doors are locked, and still nobody calls this house secure");
+  assert.equal(when(c.el), "Out since 9:06 · 69°", "how the doors stand is under what was checked: here nobody calls the house secure");
   const things = () => [...marks(c.el).matchAll(/class="ev[^>]*>(?:<img[^>]*>)?(?:<i>(\d+)<\/i>)?/g)].reduce((n, m) => n + (+m[1] || 1), 0); // (marks that stand together show how many they are)
   assert.equal(things(), 4, "the two visits, the package, and one coming: the door and the movement are one thing");
   advance(3 * 60 * 1000); c.set(kit, "off"); advance(14 * 60 * 1000);
   assert.equal(heading(c.el), "Someone is inside, since 2:50.", "still for fourteen minutes");
   advance(2 * 60 * 1000);
   assert.equal(heading(c.el), "Someone came in, 2 visits, a package.");
-  assert.match(when(c.el), / · secure · /);
   key("ArrowRight");
   assert.match(when(c.el), /^2:50 PM/); assert.deepEqual([heading(c.el), caption(c.el)], ["Someone came in for 3 min.", "Back door"], "how long, and by which door");
   assert.deepEqual(c.calls, []);
@@ -1194,11 +1191,11 @@ test("someone inside with the door left unlocked behind them: the door comes fir
   c.set(back, "unlocked"); advance(20 * 1000); c.set(kit, "on"); await flush(); advance(1000);
   assert.equal(heading(c.el), "Someone is inside, since 2:50.", "in the first minutes a door is someone walking through it");
   advance(6 * 60 * 1000);
-  assert.equal(heading(c.el), "The back door has been unlocked for 6 min, and someone is inside.");
+  assert.equal(sentence(c.el), "The back door is unlocked, and someone is inside. For 6 min.");
   assert.equal(when(c.el), "Out since 9:06 · 69°");
   assert.equal(button(c.el), "Lock the back door");
   c.set(kit, "off"); advance(16 * 60 * 1000);
-  assert.equal(heading(c.el), "The back door has been unlocked for 22 min.", "the house is still again: an unlocked door in an empty house, as before");
+  assert.equal(sentence(c.el), "The back door is unlocked. For 22 min.", "the house is still again: an unlocked door in an empty house, as before");
   assert.deepEqual(c.calls, []);
   c.done();
 });
@@ -1217,7 +1214,7 @@ test("the button says what it is doing, and all of it goes out at once: the ligh
   assert.ok(dead(c), "and it cannot be pressed twice");
   await flush();
   assert.deepEqual(c.calls, [["lock", "lock", "lock.back_door"], ["light", "turn_off", ["light.garage"]]], "the lights do not wait for the lock");
-  assert.equal(heading(c.el), "The back door has been unlocked for 1 h 20 min.");
+  assert.equal(sentence(c.el), "The back door is still unlocked. For 1 h 20 min.");
   assert.equal(button(c.el), "Locking…", "what is left of it");
   tap(c.el, "do", "0"); await flush();
   assert.equal(c.calls.length, 2, "what is under way is not sent again");

@@ -56,19 +56,11 @@ function last(fs, m) {
   if (fs.length === 1) return [...named(f.u, m), `${lock} was ${state} when it stopped answering ${f.when}`];
   return [...and(fs.map((x) => named(x.u, m))), ` were ${state} when they stopped answering`]; // (each at its own time: in its reason)
 }
-/** "the back door has been unlocked for 1 h 20 min" (after another such clause: "the garage lights on for 40 min"). null: not one thing, or only just. */
-function lasting(group, fs, m, short) {
-  const f = fs[0];
-  if (fs.length !== 1 || !(f.lasted >= 60) || f.held !== undefined) return null; // (silent: how long it stayed so is not known)
-  const many = f.u.kind === "lights" || several(f.u), be = short ? "" : many ? " have been" : " has been", long = ` for ${f.atLeast ? "more than " : ""}${span(f.lasted)}`, X = (t) => ({ t, k: f.u.key, m });
-  if (group === "unlocked" && f.how === "jammed") return [...named(f.u, m), `${/(?:lock|deadbolt)$/.test(f.u.label || "") ? "" : " lock"}${be} jammed${long}`];
-  if (f.how === "not locked") return [...named(f.u, m), `${short ? "" : " has"} not${short ? "" : " been"} locked${long}`];
-  if (group === "unlocked" || group === "open") return [...named(f.u, m), `${be} ${group}${long}`];
-  if (group === "lit") return [...named(f.u, m), `${be} on${long}`];
-  if (group === "tv") return f.u.place ? ["the ", X("TV"), `${be} on in ${f.u.place}${long}`] : [X(f.u.name), `${be} on${long}`];
-  if (group === "speaker") return f.u.place ? [X("music"), `${be} playing in ${f.u.place}${long}`] : [X(f.u.name), `${be} playing${long}`];
-  if (group === "running") return [X(f.u.name), `${be} running${long}`];
-  return null;
+/** For how long, in the order the sentence names them: "For 1 h 20 min and 40 min." "": of more than two, or where it is not known or only just so (then what makes them worth a word is said: see because). */
+function lasting(fs) {
+  if (fs.length > 2 || !fs.every((f) => f.lasted >= 60 && f.held === undefined && f.group !== "cold")) return "";
+  const t = fs.map((f) => `${f.atLeast ? "more than " : ""}${span(f.lasted)}`);
+  return `${t[1] && t[0] === t[1] ? "Both for" : "For"} ${[...new Set(t)].join(" and ")}.`;
 }
 /** One clause for the facts of one kind: "the back door and the side door are still unlocked". m: the hero's amber words. */
 function clause(w, group, fs, m) {
@@ -278,9 +270,10 @@ function whereabouts(w, T, x, h12) {
 
 /**
  * What the screen says at T.
- * -> { t, tone, stamp, who, hero: parts, title: parts, why, proof, body: parts, go, does, later, wait: later as parts, checked, facts }
- * hero: the sentence without how long, so it stays the same while time passes (it is what identifies the screen, and
- * what a screen reader is told); title: the sentence with how long, as it is shown.
+ * -> { t, tone, stamp, who, hero: parts, why, odd, because, proof, body: parts, go, does, later, wait: later as parts, checked, facts }
+ * hero: the sentence. It never says how long, so it stays the same while time passes (it is what identifies the screen);
+ * why: one short line under it, for how long; odd: what makes it worth a word ("Usually locked at this hour."), and
+ * because: the same with its count, for what was checked.
  * A part is a string, or { t, k, m, p }: words a finger can reach (k: the thing, m: amber, p: how far along, 0 to 1).
  * doubt: why a calm home is only said to seem well. "starting": Home Assistant has not finished starting, and what it
  * holds may be from before (the proof then claims nothing). "unread": the home's history has not been read (again),
@@ -298,7 +291,7 @@ export function say(w, T, { live = false, teach, upkeep = [], alone = false, ins
   const silent = small.filter((f) => f.group === "silent");
   const parcel = w.opts.package?.entity ? w.stateAt(w.opts.package.entity, T) : null, pack = parcel?.[0] === "on" ? { ...w.opts.package, since: parcel[1] } : null;
   const look = checked(w, T, x, going, past);
-  let tone, hero, title = null, why = "", evidence = "";
+  let tone, hero, why = "", evidence = "", odd = "";
   const where = (a) => (a.u.place && a.u.label === a.u.place ? ` in ${a.u.place}` : ` at ${a.u.label || a.u.name}`);
   const quieted = x.aside.filter((f) => f.tier === "alarm").sort(worst); // danger a person has silenced: said, but no longer shouted
   // Two dangers of different kinds are both named ("Smoke in the kitchen, and water at the basement."); the rest counted.
@@ -319,11 +312,8 @@ export function say(w, T, { live = false, teach, upkeep = [], alone = false, ins
     const cl = clauses(w, loose, true), shown = cl.slice(0, 2), more = cl.slice(2).reduce((s, c) => s + c.facts.length, 0);
     const end = [...(more ? [", and ", { t: `${more} more`, k: "group:more", m: true }] : []), x.away && inside ? ", and someone is inside." : x.away && !alone ? ", and nobody’s home." : "."]; // (inside: nobody of the household, but someone who came in by a door)
     hero = capParts([...and(shown.map((c) => c.parts), ", and "), ...end]);
-    const timed = [];
-    let short = false; // "has been" is said once
-    for (const c of shown) { const p = lasting(c.group, c.facts, true, short); timed.push(p || c.parts); short = !!p; }
-    title = capParts([...and(timed, ", and "), ...end]);
-    evidence = because(w, T, shown.flatMap((c) => c.facts)); why = because(w, T, shown.flatMap((c) => c.facts), true);
+    const named = shown.flatMap((c) => c.facts);
+    evidence = because(w, T, named); odd = because(w, T, named, true); why = lasting(named) || odd;
   } else {
     tone = "calm";
     hero = [look.none ? (w.units.some((u) => u.kind !== "person") ? "Nothing here answers." : "Nothing to watch here yet.") : look.blind.length || doubt ? "All seems well." : "All is well."];
@@ -368,7 +358,7 @@ export function say(w, T, { live = false, teach, upkeep = [], alone = false, ins
   const later = [...small.filter((f) => f.group === "look").map((f) => [`${f.u.name.toLowerCase()} needs a look`]), ...upkeep.map((i) => [{ t: i.name, k: i.entity }, ` ${i.what}${i.since ? ` since ${since(i.since, T, w.tz, { h12 })}` : ""}`])];
   const wait = [...joined(later.slice(0, 3), " · "), ...(later.length > 3 ? [` · ${later.length - 3} more`] : [])];
   return {
-    t: T, because: evidence, tone, blind: look.blind.length > 0 || !!doubt, hero, title: title || hero, why, body, busy, go, does, package: pack, who: whereabouts(w, T, x, h12), people: who,
+    t: T, because: evidence, odd: odd || why, tone, blind: look.blind.length > 0 || !!doubt, hero, why, body, busy, go, does, package: pack, who: whereabouts(w, T, x, h12), people: who,
     look, proof: tone === "calm" && doubt !== "starting" ? look.proof : [], unseen: tone === "calm" ? upkeep.filter((i) => i.kind === "camera").map((i) => i.text) : [], checked: look.rows, facts: x.facts, lit: x.lit, guarded: x.guarded, usual: look.usual,
     later: text(wait), wait, upkeep,
     loose: loose.map((f) => ({ key: f.u.key, name: f.u.label || f.u.name, group: f.group, why: f.why, since: f.since, lasted: f.lasted, atLeast: !!f.atLeast, held: f.held, fix: f.fix, reason: reason(w, T, f, false, inside), usual: f.usual || daysLike(w, f.u, T) })),

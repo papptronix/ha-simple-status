@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DAY, NOW, tiny } from "./helpers.mjs";
-import { advance, card, clock, disconnect, flush, frame, heading, scrub, sleep, slot, tap, when } from "./helpers-card.mjs";
+import { advance, card, clock, disconnect, flush, frame, heading, sentence, saw, scrub, sleep, slot, tap, when } from "./helpers-card.mjs";
 import { makeHome, OPTIONS } from "../demo/home.js";
 import { text } from "../src/say.js";
 import { happened, movement, outSince, tales, told, trip } from "../src/trip.js";
@@ -143,7 +143,7 @@ test("a TV that drops off the network while it is watched does not make its room
   const on = look([[NOW - 3 * H, "on"]]), silent = look([[NOW - 3 * H, "on"], [NOW - 5 * MIN, "unavailable"]]), long = look([[NOW - 3 * H, "on"], [NOW - 45 * MIN, "unavailable"]]);
   assert.deepEqual([on.tone, text(on.hero)], ["calm", "All is well."]);
   assert.deepEqual([silent.tone, text(silent.hero), silent.go], ["calm", "All is well.", null], "silent for five minutes: as with the TV answering, and no “Turn off the lights” under somebody watching");
-  assert.deepEqual([long.tone, text(long.title)], ["note", "The living room lights have been on for 5 h 30 min."], "silent for longer than half an hour, the TV explains nothing any more");
+  assert.deepEqual([long.tone, text(long.hero), long.why], ["note", "The living room lights are still on.", "For 5 h 30 min."], "silent for longer than half an hour, the TV explains nothing any more");
 });
 
 test("a lock back from a long silence, still unlocked in an empty house, is not five minutes of calm", () => {

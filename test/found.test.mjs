@@ -1,7 +1,7 @@
 // What the review of 0.9.4 found: each of these fails on 0.9.4.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advance, card, clock, disconnect, flush, frame, heading, marks, scrub, slot, tap, when } from "./helpers-card.mjs";
+import { advance, card, clock, disconnect, flush, frame, heading, sentence, saw, marks, scrub, slot, tap, when } from "./helpers-card.mjs";
 import { makeHome, OPTIONS } from "../demo/home.js";
 import { ends, label } from "../src/trip.js";
 
@@ -62,15 +62,15 @@ test("a weekday names a day of the last six; before that it is a date", () => {
 });
 test("the keys come back to now, and go on from where they are", async () => {
   const a = await open("A"); a.key("ArrowRight"); assert.match(when(a.el), / \| Back$/); a.key("ArrowLeft"); assert.match(when(a.el), /^Everyone/); a.key("ArrowLeft"); assert.match(when(a.el), / \| Back$/); a.key("ArrowRight"); assert.match(when(a.el), /^Everyone/); a.done();
-  const i = await open("I"); i.key("Home"); i.key("ArrowRight"); assert.match(when(i.el), /^Fri 12:41 PM/, "from the beginning to the first thing"); assert.match(under(i.el), /^Driver leaving a box/); i.key("End"); assert.match(when(i.el), /^Out 6 days/); i.done();
+  const i = await open("I"); i.key("Home"); i.key("ArrowRight"); assert.match(when(i.el), /^Fri 12:41 PM/, "from the beginning to the first thing"); assert.equal(heading(i.el), "Driver leaving a box."); i.key("End"); assert.match(when(i.el), /^Out 6 days/); i.done();
 });
-test("one visit that left a package: the sentence says that a package came, and its caption stands under the picture", async () => {
+test("one visit that left a package: the sentence says that a package came, and its caption, which does not, is the line under it", async () => {
   const c = await open("F");
   await c.seen({ t: clock.now, k: ["ring", "person"], n: "Front door", c: "Man ringing the bell", picture: "/demo/driver.svg" });
   assert.equal(heading(c.el), "Man ringing the bell.");
   advance(90000); await c.set({ "binary_sensor.package": { state: "on" } });
   assert.equal(heading(c.el), "A package came.");
-  assert.match(under(c.el), /Man ringing the bell/);
+  assert.equal(saw(c.el), "Man ringing the bell");
   c.done();
 });
 test("each thing that is set to come is felt once as the finger passes it, not at every pixel", async () => {

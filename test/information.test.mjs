@@ -22,7 +22,7 @@ test("somebody rang at 2:40 AM: at breakfast the line has it", async () => {
 });
 test("the heating failed: that is the sentence, amber, and not while the house gets warmer", async () => {
   const m = await at("S"), s = say(m.world, m.now, { live: true, alone: true });
-  assert.deepEqual([s.tone, text(s.title), s.why, s.go], ["note", "It’s only 39° inside.", "Set to 62°, and under 50° for 14 h 20 min.", null]);
+  assert.deepEqual([s.tone, text(s.hero), s.why, s.go], ["note", "It’s only 39° inside.", "Set to 62°, and under 50° for 14 h 20 min.", null]);
   assert.equal(say(m.world, m.now - 86400, {}).tone, "calm", "the day before it was not");
   const back = await at("S", { change: (x) => { x.ev["climate.home"].push([x.now - 1800, "heat", { hvac_action: "heating", current_temperature: 44, temperature: 68 }]); Object.assign(x.hass.states["climate.home"].attributes, { current_temperature: 44, temperature: 68 }); } });
   assert.equal(back.tell().tone, "calm", "getting warmer");

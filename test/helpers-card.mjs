@@ -46,7 +46,7 @@ class Part {
   constructor() { this.innerHTML = ""; this.style = { setProperty() {}, removeProperty() {} }; this.className = ""; this.dataset = {}; this.on = {}; }
   addEventListener(t, f) { this.on[t] = f; }
   setAttribute() {} setPointerCapture() {} focus() {}
-  getBoundingClientRect() { return { left: 0, width: 288 }; }
+  getBoundingClientRect() { return { left: 0, width: 288, height: 72 }; }
   contains() { return false; }
   querySelectorAll() { return []; }
   querySelector() { return null; }
@@ -84,6 +84,10 @@ export function drag(el, path, on = false) { const line = el.shadowRoot.parts[".
 export function lift(el) { el.shadowRoot.parts[".line"].on.pointerup({ pointerId: 1 }); frame(); }
 export const top = (el) => el.shadowRoot.parts[".top"]?.innerHTML || "";
 export const heading = (el) => (top(el).match(/<h1[^>]*>(.*?)<\/h1>/) || [])[1]?.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ") || "";
+/** The sentence, and the small line under it: for how long. */
+export const sentence = (el) => `${heading(el)} ${(top(el).match(/<p class="why">(.*?)<\/p>/) || [])[1]?.replace(/&nbsp;/g, " ") || ""}`.trim();
+/** What the camera saw, as the line over its picture. */
+export const saw = (el) => (top(el).match(/<p class="saw">(.*?)<\/p>/) || [])[1]?.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ") || "";
 export const slot = (el) => el.shadowRoot.parts[".slot"]?.innerHTML || "";
 /** The words on the buttons, in order. */
 export const buttons = (el) => [...slot(el).matchAll(/data-act="do"[^>]*>(.*?)<\/button>/g)].map((m) => m[1].replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)));
@@ -93,4 +97,4 @@ export const caption = (el) => (slot(el).match(/<div class="cap(?: names)?">(.*?
 export const marks = (el) => el.shadowRoot.parts[".marks"]?.innerHTML || "";
 /** A tap on the button with these words. */
 export function press(el, label) { const i = buttons(el).indexOf(label); if (i < 0) throw new Error(`no button ${label}: ${buttons(el)}`); tap(el, "do", String(i)); }
-export const when = (el) => { const h = (top(el).match(/<div class="when">(.*?)<\/div>/) || [])[1] || "", [, words, , corner] = h.match(/^(.*?)(<button class="corner"[^>]*>(.*?)<\/button>)?$/) || []; return `${words.replace(/<i class="see".*?<\/i>/g, "").replace(/<i aria-hidden="true">·<\/i>/g, " · ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/^ · /, "")}${corner ? ` | ${corner}` : ""}`; };
+export const when = (el) => { const h = (top(el).match(/<div class="when">(.*?)<\/div>/) || [])[1] || "", [, words, , corner] = h.match(/^(.*?)(<button class="corner"[^>]*>(.*?)<\/button>)?$/) || []; return `${words.replace(/<i aria-hidden="true">·<\/i>/g, " · ").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/^ · /, "")}${corner ? ` | ${corner}` : ""}`; };

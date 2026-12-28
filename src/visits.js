@@ -4,17 +4,15 @@
 // the zone of the picture it was in), another timeline sensor's entries, or the cameras' and doorbells' own entities.
 // The household itself is left out as far as that can be told: no name is known, only doors and phones.
 import { wall } from "./clock.js";
-import { bare, COMING, GOING, happened, label, NOBODY, noted, told, trips, way, words } from "./trip.js";
+import { bare, COMING, GOING, happened, headline, label, NOBODY, noted, told, trips, way, words } from "./trip.js";
 import { cap } from "./say.js";
-import { inside, norm, the } from "./world.js";
+import { inside, norm } from "./world.js";
 
 const NEAR = 180;  // seen this close to a door of the house opening, or to one of them coming or going: the household
 const AGAIN = 600; // one camera, again within this: the same visit
 const TWIN = 120;  // a timeline's entry and a recording of one camera this close: one mark
 // A zone of a camera's picture that is not the home's own ground, by its name: who walks there is passing by.
 const STREET = /(?:^| )(?:street|side ?walk|pavement|road|neighbou?r)/;
-// Where a person stands, by the last word of the place: "on the driveway", "in the yard", and "at" anything else.
-const ON = /(?:drive ?way|porch|patio|deck|terrace|balcony|lawn|street|side ?walk|steps|stoop)$/, IN = /(?:yard|garden|garage|car ?port|court|shed|alley)$/;
 
 const FILE = /^(\d{2})(\d{2})(\d{2})\.([a-z0-9_]+)\.([a-z,]+)\.([A-Za-z0-9,_-]+)\.\d+\.\d+\.m[01]\.(jpg|webp|mp4)$/;
 /**
@@ -102,20 +100,17 @@ export function marks(w, from, now) {
 export function caption(e, tz, o) {
   const [at, what] = label(e, false, tz, { ...o, now: undefined, full: true });
   if (e.kind === "entry") return [at.split(" · ")[0], words(e, tz, o)];
-  const place = norm(e.place);
-  return [at, e.kind === "seen" && !e.words ? (place ? `Person ${ON.test(place) ? "on" : IN.test(place) ? "in" : "at"} ${the(place)}` : "Someone was seen") : what];
+  return [at, e.kind === "seen" && !e.words ? words(e) : what];
 }
 /**
  * What a place on the line holds, as the sentence of the screen: all that stands behind one dot, so the small things
  * are told too ("The TV was on in the den 2 times." would else be three blinks under a finger), and one thing in its
- * own words. shown: its picture is on the screen, with the camera's caption on it: then only what kind of thing it was.
- * -> [the sentence, what is left to say under it].
+ * own words: a camera's caption, where that says it all. Each thing is said once. shown: its picture is on the screen,
+ * so where it was needs no word. -> [the sentence, what is left to say under it].
  */
 export function here(events, shown, tz, o) {
   const e = events[0], dot = (s) => `${s.replace(/[.\s]+$/, "")}.`;
   if (events.length > 1) return [told(events, true, tz, { ...o, each: true }), ""];
-  const plain = e.kind === "seen" ? (shown ? "A visit." : dot(caption({ ...e, words: "" }, tz, o)[1])) : told([{ ...e, words: "" }], true, tz, o);
-  if (!shown && e.words && (e.kind === "seen" || e.kind === "ring")) return [dot(cap(e.words)), bare(e.place)];
-  const [, what] = label(e, false, tz, o), rest = dot(what) === plain || (!shown && e.kind === "seen") ? (shown || e.kind !== "seen" ? label({ ...e, words: "" }, true, tz, o)[1] : "") : what;
-  return [plain, e.kind === "switch" || (e.old && !e.words) ? "" : rest];
+  // (That somebody rang or came in, and a caption too long for a headline: the caption is the line under it.)
+  return [told([e], true, tz, o), e.words && !headline(e) ? cap(e.words) : shown || !e.place || ["door", "motion", "danger", "offline", "switch"].includes(e.kind) || (e.kind === "seen" && !e.words) || e.old ? "" : bare(e.place)];
 }

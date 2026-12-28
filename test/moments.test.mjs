@@ -24,8 +24,8 @@ test("B two loose ends: one sentence, the reasons as counts, one button that ask
   const m = await at("B"), s = m.tell();
   assert.equal(s.tone, "note");
   assert.equal(m.text(s.hero), "The back door is still unlocked, and the garage lights are still on.", "what the screen reader is told");
-  assert.equal(m.text(s.title), "The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min.");
-  assert.equal(s.why, "Usually locked and off at this hour.");
+  assert.equal(m.text(s.hero), "The back door is still unlocked, and the garage lights are still on.");
+  assert.deepEqual([s.why, s.odd, s.because], ["For 1 h 20 min and 40 min.", "Usually locked and off at this hour.", "Locked and off at this hour on 10 of the last 10 nights."], "how long is on the screen; that it is unusual, and how sure that is, under what was checked");
   assert.equal(s.because, "Locked and off at this hour on 10 of the last 10 nights.", "the counts, once it is opened");
   assert.equal(s.loose[0].reason, "Unlocked for 1 h 20 min; at this hour it was locked on 10 of the last 10 nights.");
   assert.deepEqual(s.proof, [], "no proof line under a loose end");

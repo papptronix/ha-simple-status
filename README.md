@@ -12,11 +12,11 @@
 
 **Your whole home in one sentence, with one button.** It tells you what needs you, and when nothing does, it says so.
 
-<p align="center"><img src="docs/hero.gif" alt="Simple Status in use: “The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min.” The button “Lock up, lights off” is tapped twice, and it says “All is well.” Then “68° → 70°” is touched, the button turns into minus and plus, and the thermostat goes to 72°" width="800"></p>
+<p align="center"><img src="docs/hero.gif" alt="Simple Status in use: “The back door is still unlocked, and the garage lights are still on.” The button “Lock up, lights off” is tapped twice, and it says “All is well.” Then “68° → 70°” is touched, the button turns into minus and plus, and the thermostat goes to 72°" width="800"></p>
 
 ## Why Simple Status
 
-- 🏠 **One sentence.** "The back door has been unlocked for 1 h 20 min." No rows of tiles to read through.
+- 🏠 **One sentence.** "The back door is still unlocked." No rows of tiles to read through.
 - 👆 **One button.** It names what it will do, asks again before it locks or closes, then tells you whether it worked.
 - ✍️ **Every word is a control.** Touch "TV", "5 rooms" or "70°" and the button becomes Pause, Turn all off, or − and +.
 - 📊 **It knows what's normal.** It learns from your home's last ten days, so your usual evening is never news.
@@ -25,13 +25,13 @@
 - 🕘 **Your day as a line.** Who was home, what was left too long, what comes next. Slide a finger along it: whatever happened there becomes the sentence.
 - 🚪 **Nobody home? It becomes your trip.** "All quiet", or "2 visits, a package" with their pictures, from when you left until now.
 - 🚨 **Danger first.** Smoke, gas, carbon monoxide and water take over the whole screen.
-- 🔎 **It shows its work.** Tap the small line over the sentence to see everything that was checked, and what can't be seen.
-- 📱 **Fits every screen.** Phones, foldables (closed, open or sideways) and wall tablets.
+- 🔎 **It shows its work.** One tap on the small ⌄ over the sentence, and you see everything that was checked, and what can't be seen.
+- 📱 **Fits every screen.** Phones, foldables (closed, open or sideways) and wall tablets. On a page of its own the page is the card: no frame, just the words.
 - ⚡ **Nothing to set up.** It reads the doors, locks, lights, sensors, TVs and people you already have.
 - 📲 **On your Lock Screen too.** The same sentence as a sensor, for a widget, a notification or a voice.
 - 🔒 **Private.** It runs in your browser, or inside your Home Assistant, and talks to nothing else.
 
-<p align="center"><img src="docs/screens.png" alt="Simple Status on three phones: a calm evening with “68° → 70°” touched and the thermostat's minus and plus in the button's place; bedtime, “The back door has been unlocked for 1 h 20 min, and the garage lights on for 40 min”, with one button, “Lock up, lights off”; and water at the kitchen sink on red, with “Shut off the water”" width="800"></p>
+<p align="center"><img src="docs/screens.png" alt="Simple Status on three phones: a calm evening with “68° → 70°” touched and the thermostat's minus and plus in the button's place; bedtime, “The back door is still unlocked, and the garage lights are still on”, with one button, “Lock up, lights off”; and water at the kitchen sink on red, with “Shut off the water”" width="800"></p>
 
 <p align="center"><img src="docs/away.png" alt="Simple Status while nobody is home, on three phones: “All quiet.” on a quiet morning; “2 visits, a package.” with a picture of the gardener and three small pictures on the line; and back home in the evening, “Out 9:06 – 5:26” with the same pictures and Close in the corner" width="800"></p>
 
@@ -53,7 +53,8 @@ that is always up to date. Neither is an alarm system: keep your smoke and leak 
    then **Download**. By hand: open HACS (Settings → Marketplace in Home Assistant 2026.11 and later), ⋮ → **Custom
    repositories**, add `papptronix/ha-simple-status` as a **Dashboard**, then find **Simple Status** in the list.
 2. **Reload the page**, so your browser loads the card.
-3. **Add the card.** Edit a dashboard → **Add card** → **Simple Status**. It is made to have a page of its own.
+3. **Add the card.** Edit a dashboard → **Add card** → **Simple Status**. It is made to have a page of its own: turn on
+   **This card has a page of its own**, and the frame goes.
 4. **Done.** It works best when lights, sensors and doors are in their areas, and people have a phone or tracker in Home
    Assistant. What is usual in your home shows after seven days of history; if your Home Assistant has that already, right away.
 
@@ -63,10 +64,14 @@ that is always up to date. Neither is an alarm system: keep your smoke and leak 
 
 ### The sentence and its words
 
-The small line over the sentence says who is home and how warm it is; while nobody is, since when you are out, whether the
-house is secure and how many rooms are lit. Tap it, or a calm sentence, for what was checked. The corner beside it has the one way on, when there is one: **Clear**, **Close** or **Back**.
+The small line over the sentence says who is home and how warm it is; while nobody is, since when you are out and how many
+rooms are lit. The small ⌄ at its end opens what was checked: tap it, anywhere in the rest of that line, or a calm sentence.
+The corner has the one way on, when there is one: **Clear**, **Close** or **Back**.
 
-Amber words need you. Underlined words are what is going on. Touch either and the button becomes that thing's own:
+The sentence says what needs you, and the few words under it for how long. That it is unusual for your home, and how sure
+that is, is under what was checked: "Locked and off at this hour on 10 of the last 10 nights."
+
+Amber words need you. Dark words are what is going on; a line under one shows how far along it is. Touch either and the button becomes that thing's own:
 
 | Touch | The button becomes |
 |---|---|
@@ -102,10 +107,11 @@ night is on it.
 
 **Slide a finger along it.** The small line at the top follows with the hour, and what your finger comes to becomes the sentence:
 
-- **Something that happened** is told in full, with its picture if there is one: "Someone rang.", "The TV was on in the
-  den for 25 min, until 3:40." Touch it to open the recording.
+- **Something that happened** is told in full, with its picture if there is one: "Driver leaving a box.", "Someone rang.",
+  "The TV was on in the den for 25 min, until 3:40." What your camera app wrote about the picture is the sentence, or the
+  line under it; the picture itself stays clear. Touch it to open the recording.
 - **One dot can hold several things.** All of them are in the sentence, the small ones too: "A visit, music in the kitchen, TV
-  in the den 2 times." Each has its own line or picture as your finger goes over the dot.
+  in the den 2 times." Each has its own line and picture as your finger goes over the dot.
 - **Between dots** it is what the card would have said then.
 - **Ahead of now** it is what is set to happen, or something you usually do later, which you can start early.
 
@@ -128,12 +134,11 @@ With Best Nest Camera the dots are its recordings of the day, without the
 street, the cameras indoors and your own coming and going: for visits while you are home, turn on **Record also while
 someone is home** for the outside cameras in its options.
 
-<p align="center"><img src="docs/visits.png" alt="Simple Status at home in the evening, on three phones: “All is well.” with four small dots on the day line behind now; the line dragged to 6:34 PM, “Someone rang.” with the picture “Neighbour with a watering can”; and dragged to 2:12 PM, when nobody was home, “A visit.” with “Gardener raking by the fence”" width="800"></p>
+<p align="center"><img src="docs/visits.png" alt="Simple Status at home in the evening, on three phones: “All is well.” with four small dots on the day line behind now; the line dragged to 6:34 PM, “Someone rang. Neighbour with a watering can” over the picture; and dragged to 2:12 PM, when nobody was home, “Gardener raking by the fence.”" width="800"></p>
 
 ### While nobody is home
 
-Five minutes after the last one leaves, the card tells the trip: since when you are out, what happened, and whether the
-house is secure. The line runs from when you left until now, with a small picture for everyone who came by or rang, a
+Five minutes after the last one leaves, the card tells the trip: since when you are out, and what happened. The line runs from when you left until now, with a small picture for everyone who came by or rang, a
 package, and any door that opened, and a dot for the small things. What is new since you last looked is larger. Slide along it, or touch one.
 
 - **Someone who came in** is one thing with a length: a door into the house that opens and movement inside in the ten minutes
@@ -176,7 +181,7 @@ When it brings up something that is fine, touch its name and tell it:
 | **Fine tonight** | Quiet until morning (by day **Fine today**: until this evening) |
 | **Always fine at night** | Offered right after. Not brought up again at this time of day, while someone is home |
 
-To take it back, tap the small line over the sentence, then the thing, then **Flag it again**.
+To take it back, open what was checked (⌄), then the thing, then **Flag it again**.
 
 ## The sentence as a sensor
 
@@ -258,7 +263,7 @@ None are needed. The first nine are in the card's editor.
 |---|---|
 | `theme` | `auto` follows Home Assistant, `paper` is light, `night` is dark |
 | `height` | The card's height, such as `600px` |
-| `wide` | `true` uses the whole width on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels. For a page where this card is alone |
+| `wide` | `true` for a page where this card is alone. It has the whole width, where Home Assistant keeps a section to 500 pixels, and no frame: the page takes the card's colour, light by day, dark by night, red in danger. A page with a background of its own keeps it, and the card its frame |
 | `exclude` | Entities to leave out. `*` stands for anything: `camera.*_snapshot` |
 | `may_be_offline` | Labels (their ids) of things that are never news when they don't answer |
 | `water_valve` | Your main water valve, offered when there is a leak |
@@ -348,7 +353,7 @@ moves:
 - **A cold house:** under 50 °F (10 °C), well under what the thermostat is set to, and not getting warmer. "It’s only 39°
   inside." One that is meant to be cold is let off with **Fine today**, or left out under `exclude`.
 - **How far along:** a robot needs a percent sensor on its own device; heating counts from where it began to warm.
-- **Screens:** phones, foldables (closed, open and sideways), tablets. On a wide one the button stands beside the sentence.
+- **Screens:** phones, foldables (closed, open and sideways), tablets. On a wide one the button or the picture stands beside the sentence.
 - **The history** is what your recorder keeps. Entities left out of the recorder have no habits. A history that
   could not be read is asked again by itself, and **Read it again** under what was checked asks at once.
 - The card speaks English.

@@ -6,6 +6,9 @@ ha-card { display: block; --bg: #F5F1E8; --ink: #1D1B18; --soft: #6F6A60; --fain
   font-family: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif; -webkit-font-smoothing: antialiased; }
 ha-card.night { --bg: #121315; --ink: #F1ECE2; --soft: #A39D90; --faint: #77726A; --rule: #2A2B2E; --late: #F2C14E; --btn: #F1ECE2; --btnink: #121315; }
 ha-card.alarm { --bg: #9E1B12; --ink: #FFF6EE; --soft: #F6CFC4; --faint: #D98C7E; --rule: #B8443A; --mark: #FFF6EE; --late: #FFF6EE; --btn: #FFF6EE; --btnink: #9E1B12; }
+/* On a page of its own the page is the paper: no frame, and the words begin where the page's own do. */
+:host([own]) ha-card { background: none; border-radius: 0; overflow: visible; transition: none; }
+:host([own]) .screen { padding-left: 6px; padding-right: 6px; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 .screen { container-type: inline-size; min-height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); padding: 28px 26px 18px; position: relative; display: flex; flex-direction: column; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; border-radius: 4px; }
@@ -19,11 +22,12 @@ button:focus-visible, .line:focus-visible { outline: 2px solid var(--ink); outli
 /* Always one row, so the sentence under it never moves: what has no room (a wide font, a small phone) goes to a second row far enough down to be cut off. */
 .toks { min-width: 0; overflow: hidden; box-sizing: border-box; max-height: 48px; padding: 14px 4px; margin: -14px -4px; } .tks { display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 20px; margin-left: -1.1em; } .tk { display: flex; align-items: baseline; min-width: 0; } .tk > i { flex: none; width: 1.1em; text-align: center; font-style: normal; }
 .when button { position: relative; } .when button::after { content: ""; position: absolute; inset: -14px -4px -10px; } /* (a finger's height, for 20 px of line; it ends where the sentence begins) */
-.more { padding: 0 10px 0 7px; } .see { font-size: 17px; line-height: 16px; font-weight: 500; color: var(--faint); font-style: normal; }
+/* What was checked is behind this: a hairline, 7 px wide, that points to where it opens. All that is left of the line is its button. */
+.more { flex: 1 0 22px; align-self: stretch; margin-left: -8px; } .more::before { content: ""; position: absolute; left: 1px; top: 6px; width: 5px; height: 5px; border: solid var(--soft); border-width: 0 1.2px 1.2px 0; transform: scaleY(.8) rotate(45deg); } .when .more::after { inset: -14px -10px -10px -4px; }
 /* The one way on from here: Clear, Close or Back, always in this corner, never two. */
 .corner { flex: none; font-weight: 600; color: var(--ink); } .when .corner::after { inset: -14px -22px -10px -18px; }
-/* A word that can be touched, wherever it stands: a bar under it, and in the bar how far along the thing is. */
-.u, p.body .o { background: linear-gradient(var(--ink), var(--ink)) 0 100% / var(--p, 0%) 2px no-repeat, linear-gradient(var(--rule), var(--rule)) 0 100% / 100% 2px no-repeat; color: var(--ink); }
+/* A word that can be touched, wherever it stands, is in full ink. The only line ever under one is how far along the thing is. */
+.u, p.body .o { background: linear-gradient(currentColor, currentColor) 0 100% / var(--p, 0%) 1.5px no-repeat; color: var(--ink); }
 .u { border-radius: 4px 4px 0 0; padding-bottom: 2px; margin-bottom: -2px; } .u.sel { background-color: color-mix(in srgb, var(--ink) 12%, transparent); }
 
 /* Two sizes. Large: there is nothing to read here. The other: read this. */
@@ -39,6 +43,7 @@ h1 .w.sel { background: var(--mark); } .night h1 .w.sel { background: color-mix(
 .then h1 { opacity: .82; }
 
 .why { font-weight: 500; font-size: 14px; line-height: 20px; color: var(--soft); margin: 10px 0 0; text-wrap: balance; }
+.saw { font-size: clamp(16px, 4.8cqi, 19px); line-height: 1.35; color: var(--soft); margin: 8px 0 0; text-wrap: pretty; } .saw b { font: 600 14px/20px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); margin-right: 4px; }
 p.body { font-size: clamp(17px, 6cqi, 22px); line-height: 1.6; color: var(--soft); margin: 12px 0 0; text-wrap: pretty; }
 p.body .o { display: inline; font-weight: 500; white-space: nowrap; border-radius: 4px 4px 0 0; padding: 0 0 .15em; }
 p.body .nb { white-space: nowrap; }
@@ -67,38 +72,35 @@ button.go:active { transform: scale(.985); }
 .clip img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* What happened while nobody was home: the picture takes the room there is. */
-.slot.fill { flex: 100 1 128px; min-height: 128px; max-height: 480px; display: flex; flex-direction: column; margin-top: 14px; } .slot.fill.kept { max-height: var(--shot, 480px); } .then:has(.corner[data-act=now]) h1 { min-height: var(--said, 0); } /* (a time out: the picture and the sentence keep the room they had when the finger came down) */
-.shot { position: relative; flex: 1; min-height: 0; width: 100%; border-radius: 20px; overflow: hidden; background: var(--rule) 50% 35% / cover; } @keyframes come { from { opacity: 0; } } .shot[disabled] { cursor: default; }
-.shot img { animation: come .13s; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
-.shot span { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px 11px; background: linear-gradient(transparent, rgba(0,0,0,.62)); color: #fff; font-size: 14px; font-weight: 500; line-height: 1.3; text-wrap: pretty; } .shot b { font-weight: 700; margin-right: 3px; }
+.slot.fill { flex: 100 1 128px; min-height: 128px; max-height: 480px; display: flex; flex-direction: column; margin-top: 14px; } .slot.fill.kept { max-height: var(--shot, 480px); } .then .top:has(.corner[data-act=now]) { min-height: var(--said, 0); } /* (a time out: the picture and the sentence keep the room they had when the finger came down) */
+.shot { position: relative; flex: 1; min-height: 0; width: 100%; border-radius: 20px; overflow: hidden; background: var(--rule) 50% 60% / cover; } @keyframes come { from { opacity: 0; } } .shot[disabled] { cursor: default; }
+.shot img { animation: come .13s; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; } /* (a tall picture of a door: who stands there, and what was put down) */
 .line .ev { top: 19px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: var(--rule); box-shadow: 0 0 0 2.5px var(--bg); } .ev img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: 50% 35%; display: block; }
-.line .ev.bare { top: 29px; width: 14px; height: 14px; margin-left: -7px; background: var(--ink); } .line .ev.bad { background: var(--late); } .line .ev.hole { background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft), 0 0 0 2.5px var(--bg); }
-.line .ev.bare.old { top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; background: var(--soft); box-shadow: 0 0 0 2px var(--bg); } /* seen and put away: a small dot, still there to touch */
-.line .ev.seen:not(.bare) { top: 25px; width: 22px; height: 22px; margin-left: -11px; } .line .ev.bare.seen { top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; } .ev.seen.held:not(.bare) { scale: 1.7; } .ev.bare.seen.held { scale: 1.8; } .ev.seen i { min-width: 13px; height: 13px; padding: 0 3px; font-size: 9px; line-height: 13px; } .ev.bare.seen i { right: -9px; top: -10px; } /* not new: smaller */
+.line .ev.bare { top: 31px; width: 10px; height: 10px; margin-left: -5px; background: var(--ink); } .line .ev.bad { background: var(--late); } .line .ev.hole { background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft), 0 0 0 2.5px var(--bg); }
+.line .ev.bare.old { top: 33px; width: 6px; height: 6px; margin-left: -3px; background: var(--soft); box-shadow: 0 0 0 2px var(--bg); } /* seen and put away: a small dot, still there to touch */
+.line .ev.seen:not(.bare) { top: 25px; width: 22px; height: 22px; margin-left: -11px; } .line .ev.bare.seen { top: 32.5px; width: 7px; height: 7px; margin-left: -3.5px; } .ev.seen.held:not(.bare) { scale: 1.7; } .ev.bare.seen.held { scale: 1.8; } .ev.seen i { min-width: 13px; height: 13px; padding: 0 3px; font-size: 9px; line-height: 13px; } .ev.bare.seen i { right: -9px; top: -10px; } /* not new: smaller */
 .ev.sel { z-index: 1; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--ink); }
 .ev i { position: absolute; right: -5px; top: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--bg); font: 700 10.5px/16px -apple-system, system-ui, sans-serif; text-align: center; } .ev.bare i { right: -11px; top: -11px; }
 
 .line { position: relative; height: 72px; touch-action: none; cursor: ew-resize; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-radius: 6px; }
 /* A finger on it moves the line and never the page, and it can be taken from the edge of the card to the edge: at now the knob stands at the line's very end. */
-.line:before { content: ""; position: absolute; inset: 0 -20px -12px; }
+.line:before { content: ""; position: absolute; inset: 0 -20px -12px; } :host([own]) .line:before { left: -14px; right: -14px; } :host([own]) .when .corner::after { right: -14px; } /* (nothing reaches past the page, whose own edge is as narrow as 14 px) */
 .line div { position: absolute; pointer-events: none; } .marks, .hours { inset: 0; } .marks.wide { left: -8px; right: -8px; border: solid transparent; border-width: 0 8px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); } /* stretched: it fades where it goes on */
-.track { left: 0; right: 0; top: 35px; height: 2px; background: var(--rule); border-radius: 2px; }
-.seg.in { top: 32px; height: 8px; border-radius: 4px; background: var(--ink); }
-.seg.out { top: 35px; height: 2px; background: var(--soft); }
-.seg.guest { top: 33.5px; height: 5px; border-radius: 3px; background: var(--soft); }
+.track { left: 0; right: 0; top: 35.5px; height: 1px; background: var(--rule); }
+.seg.in { top: 34px; height: 4px; border-radius: 2px; background: var(--ink); }
+.seg.out { top: 35.5px; height: 1px; background: var(--soft); }
+.seg.guest { top: 34.5px; height: 3px; border-radius: 2px; background: var(--soft); }
 .seg.gap { top: 34px; height: 4px; background: var(--bg); }
-.seg.late { top: 29px; height: 14px; min-width: 3px; border-radius: 4px; background: var(--late); }
-.dot { top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft); } .dot.was { background: var(--ink); box-shadow: 0 0 0 2px var(--bg); }
+.seg.late { top: 32px; height: 8px; min-width: 3px; border-radius: 4px; background: var(--late); }
+.dot { top: 33px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--faint); } .dot.was { background: var(--soft); box-shadow: 0 0 0 2px var(--bg); }
 /* One row of words, under the line. At rest: the name of what comes next, or the hour of what is shown, each at its place. Under a finger: the hours of the line. */
 .name { top: 56px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 12.5px; line-height: 16px; color: var(--ink); } .name s { text-decoration: none; color: var(--soft); } .name.mid { transform: translateX(-50%); } .name.at { color: var(--soft); }
-.knob { top: 27px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 2px var(--ink), 0 4px 14px rgba(0,0,0,.25); }
-.knob:after { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--ink); } .knob.late:after { background: var(--late); }
-.knob.away { box-shadow: 0 0 0 2px var(--soft), 0 4px 14px rgba(0,0,0,.25); } .knob.away:after { background: var(--soft); }
+.knob { top: 29px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px var(--bg); } .knob.late { background: var(--late); } .knob.away { background: var(--soft); }
 .hours { font-weight: 500; font-size: 12.5px; line-height: 16px; color: var(--faint); opacity: 0; transition: opacity .2s; } .line.on .hours { opacity: 1; }
 .hours span { position: absolute; top: 56px; transform: translateX(-50%); white-space: nowrap; } .hours span.first, .hours span.last { transform: none; }
-.knob.gone { display: none; } .knob { z-index: 2; transition: top .15s, width .15s, height .15s, margin-left .15s, background-color .15s, box-shadow .15s; } .knob:after { transition: opacity .15s; }
+.knob.gone { display: none; } .knob { z-index: 2; transition: top .15s, width .15s, height .15s, margin-left .15s, background-color .15s, box-shadow .15s; }
 /* Under a finger, and on a thing that was touched: a ring to look through, as large as what it stands on. */
-.knob.lens { top: 16.5px; width: 39px; height: 39px; margin-left: -19.5px; background: transparent; } .knob.lens:after { opacity: 0; }
+.knob.lens { top: 16.5px; width: 39px; height: 39px; margin-left: -19.5px; background: transparent; box-shadow: 0 0 0 1.5px var(--ink); }
 .knob.lens.small { top: 23.5px; width: 25px; height: 25px; margin-left: -12.5px; } .ev.sel.held:not(.hole) { box-shadow: 0 0 0 2.5px var(--bg); } .ev.held { scale: 1.1; } .ev.bare.held { scale: 1.3; } .ev.bare.old.held { scale: 1.8; } /* (one ring, the knob's: what is shown is larger) */
 
 .list { margin: 8px 0 0; padding: 0; list-style: none; }
@@ -133,5 +135,11 @@ button.go:active { transform: scale(.985); }
   h1 { font-size: clamp(36px, 6cqi, 60px); } h1.big { font-size: clamp(64px, 12cqi, 116px); } h1.long { font-size: clamp(30px, 5cqi, 48px); }
   p.body { font-size: clamp(20px, 3.4cqi, 28px); }
 }
-@media (prefers-reduced-motion: reduce) { .shot img { animation: none; } ha-card, .go, .knob, .knob:after { transition: none; } }
+/* A screen that is wide for its height (an open foldable on its side): a picture stands beside the words, as tall as there is room for, and not as a strip under them. */
+@media (min-aspect-ratio: 1/1) { @container (min-width: 560px) {
+  .wide:has(.slot.fill), .wide:has(.corner[data-act=now]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 46%); grid-template-rows: 1fr; column-gap: 28px; margin-bottom: 6px; }
+  .wide:has(.slot.fill) .grow, .wide:has(.corner[data-act=now]) .grow { display: none; } .wide .slot.fill { align-self: stretch; margin-top: 0; }
+  .wide:has(.slot.fill) h1:not(.big), .wide:has(.corner[data-act=now]) h1:not(.big) { font-size: clamp(28px, 5.4cqi, 48px); }
+} }
+@media (prefers-reduced-motion: reduce) { .shot img { animation: none; } ha-card, .go, .knob { transition: none; } }
 `;

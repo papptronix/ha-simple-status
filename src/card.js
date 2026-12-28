@@ -54,9 +54,9 @@ const HOLD = 60000, LISTED = 600; // ms: what was found on the line stays this l
 const LOOKED = "simple-status-looked", AWHILE = 120, GLANCE = 2000; // when this device last had the card on its screen; s: back within this is the same look; ms: on the screen for less than this was no look
 const SEEN = "simple-status-seen"; // the last "while you were out" that was closed, on this device
 const CLEARED = "simple-status-cleared"; // until when what happened while out was seen and put away ("Clear"), on this device
-const CAP = "--ha-view-sections-column-max-width";
-const LABEL = { theme: "Look", height: "Height", wide: "Use the whole width of the page", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for “Fine tonight”", normal: "Helper for “Always fine”" };
-const HELP = { height: "A CSS length, such as 600px", wide: "For a page of its own on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as “Shut off the water” when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
+const CAP = "--ha-view-sections-column-max-width", PAPER = "--lovelace-background"; // what Home Assistant's pages go by: how wide a section may be, and the page's own colour
+const LABEL = { theme: "Look", height: "Height", wide: "This card has a page of its own", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for “Fine tonight”", normal: "Helper for “Always fine”" };
+const HELP = { height: "A CSS length, such as 600px", wide: "It then has the whole width, where Home Assistant keeps a section to 500 pixels, and no frame: the page is its paper", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as “Shut off the water” when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
 
 /** How large a sentence is set: by its words, not by when it was so (one that changes its size under the finger looks like news). */
 const cut = (words, tone) => (tone !== "note" && words.length <= 24 ? "big" : words.length > 96 ? "long" : "");
@@ -175,17 +175,31 @@ class SimpleStatusCard extends HTMLElement {
   get hass() { return this._hass; }
 
   /**
-   * With `wide`, the page this card is on lets it have its whole width: Home Assistant keeps a section to 500 px.
-   * What is kept free at the edges of a screen (a clock at the side of a folded phone, a camera) stays free.
+   * With `wide`, the page is this card's own. It has the whole width: Home Assistant keeps a section to 500 px. (What is
+   * kept free at the edges of a screen, a clock at the side of a folded phone, a camera, stays free.) And it has no
+   * frame: the page takes the card's colour, paper by day, ink by night, red in danger. A page that has a background
+   * of its own keeps it, and then the card keeps its frame.
    */
   _widen() {
     this._narrow();
     if (!this._opts?.wide) return;
-    for (let n = this; n; n = n.parentNode || n.host) if (n.localName === "hui-sections-view") { n.style.setProperty(CAP, "1200px"); this._capped = n; break; }
+    for (let n = this; n; n = n.parentNode || n.host) {
+      if (n.localName === "hui-sections-view") { n.style.setProperty(CAP, "1200px"); this._capped = n; }
+      if (n.localName === "hui-view-container") { const back = n.querySelector("hui-view-background"); if (back && !getComputedStyle(back).getPropertyValue("--view-background").trim()) this._page = n; break; }
+    }
+    this._paper();
   }
-  _narrow() { this._capped?.style.removeProperty(CAP); this._capped = null; }
+  _narrow() { this._capped?.style.removeProperty(CAP); this._page?.style.removeProperty(PAPER); this._capped = this._page = null; this._paper(); }
+  /** The page in the card's colour, as that is now. */
+  _paper() {
+    const card = this.shadowRoot.querySelector("ha-card"), tint = this._page && card?.className;
+    if (!card || tint === this._tint) return;
+    this._tint = tint; this.toggleAttribute?.("own", !!this._page);
+    this._page?.style.setProperty(PAPER, getComputedStyle(card).getPropertyValue("--bg").trim());
+  }
   connectedCallback() {
     this._widen(); this._look(true);
+    clearTimeout(this._pageT); this._pageT = setTimeout(() => this._widen(), 1500); // (a page that is only just being made may get its own background a moment after the card)
     clearInterval(this._timer);
     this._timer = setInterval(() => this._tick(), 30000);
     document.addEventListener("visibilitychange", this._vis);
@@ -200,7 +214,7 @@ class SimpleStatusCard extends HTMLElement {
     } else if (this._hass && this._opts && !this._loading) this._start();
   }
   disconnectedCallback() {
-    this._narrow(); this._look(false);
+    clearTimeout(this._pageT); this._narrow(); this._look(false);
     this._ro?.disconnect(); this._ro = null;
     clearInterval(this._timer); clearTimeout(this._rl); clearTimeout(this._retry); clearTimeout(this._slowT); clearTimeout(this._staleT); clearTimeout(this._back); clearTimeout(this._armT); clearTimeout(this._noteT); clearTimeout(this._selT); clearTimeout(this._waitT); this._sendTemp();
     document.removeEventListener("visibilitychange", this._vis);
@@ -511,8 +525,8 @@ class SimpleStatusCard extends HTMLElement {
   /** The picture of a time out keeps the height it has at rest while a finger is on the line, whatever is said over it. */
   _hold() {
     if (!this._trip || this._scrub !== null || this._pick !== null) return;
-    const root = this.shadowRoot, card = root.querySelector("ha-card"), px = (e) => (e ? `${e.getBoundingClientRect().height.toFixed(1)}px` : ""), shot = root.querySelector(".slot")?.querySelector?.(".shot"), h1 = root.querySelector("h1");
-    for (const [k, v] of [["--shot", px(shot)], ["--said", px(h1)]]) if (v) card.style.setProperty(k, v); else card.style.removeProperty(k);
+    const root = this.shadowRoot, card = root.querySelector("ha-card"), px = (e) => (e ? `${e.getBoundingClientRect().height.toFixed(1)}px` : ""), shot = root.querySelector(".slot")?.querySelector?.(".shot"), top = root.querySelector(".top");
+    for (const [k, v] of [["--shot", px(shot)], ["--said", px(top)]]) if (v) card.style.setProperty(k, v); else card.style.removeProperty(k);
   }
   /**
    * The finger is lifted: the knob comes to rest on what is shown, if that is no further than a flick goes past a thing.
@@ -652,7 +666,7 @@ class SimpleStatusCard extends HTMLElement {
       // The underline is the measure: how far along a thing is; without one it only says that the word can be touched.
       const far = p.p ? ` style="--p:${Math.round(p.p * 100)}%"` : "";
       return `<button class="o${on}${p.t.length > 22 ? " wrap" : ""}" data-act="word" data-k="${esc(p.k)}" aria-pressed="${!!on}"${far}>${esc(p.t)}</button>`;
-    }).join("")).replace(/(<button class="o(?: sel)?"[^>]*>[^<]*<\/button>)([.,;])/g, '<span class="nb">$1$2</span>'); // a full stop does not stand alone on the next line
+    }).join("")).replace(/(<button class="o(?: sel)?"[^>]*>[^<]*<\/button>)([.,;])/g, '<span class="nb">$1$2</span>').replace(/ (\w{1,3}\.)$/, "&nbsp;$1"); // a full stop does not stand alone on the next line, nor does the last "on."
   }
   _touches(k) { return typeof k === "string" && !!this._said && !!touch(this._world, this._said, k, Date.now() / 1000, this._hass); }
   /** What the touched word offers now. A thermostat in Auto stays on the side being moved while its number is on its way. */
@@ -676,8 +690,8 @@ class SimpleStatusCard extends HTMLElement {
   _head(when, words, corner, opens = false) {
     const open = `data-act="proof" aria-expanded="${this._view.open === "checked"}"`, low = (s) => s.replace(/^(Every|No|Out )/, (x) => x.toLowerCase());
     const bits = [...(when ? [`<b>${esc(cap(when))}</b>`] : []), ...words.filter(Boolean).map((x, i) => { if (Array.isArray(x)) return x[0]; const t = esc(when && !i ? low(x) : x); return opens ? `<button ${open}>${t}</button>` : `<span>${t}</span>`; })];
-    const more = opens && !this._view.open ? `<button class="more" ${open} aria-label="What was checked"><i class="see" aria-hidden="true">›</i></button>` : "";
-    return `<div class="when"><span class="toks"><span class="tks">${bits.map((b, i) => `<span class="tk"><i aria-hidden="true">·</i>${b}${i === bits.length - 1 ? more : ""}</span>`).join("")}</span></span>${corner ? `<button class="corner" data-act="${corner[0]}"${corner[0] === "now" ? ' aria-label="Back to now"' : ""}>${corner[1]}</button>` : ""}</div>`;
+    const more = opens && bits.length && !this._view.open ? `<button class="more" ${open} aria-label="What was checked"></button>` : ""; // (small to see, and a finger finds it anywhere in the rest of the line)
+    return `<div class="when"><span class="toks"><span class="tks">${bits.map((b) => `<span class="tk"><i aria-hidden="true">·</i>${b}</span>`).join("")}</span></span>${more}${corner ? `<button class="corner" data-act="${corner[0]}"${corner[0] === "now" ? ' aria-label="Back to now"' : ""}>${corner[1]}</button>` : ""}</div>`;
   }
   /** How warm it is, in the line over the sentence: a word to touch, its underline how far along the warming is. T: as it was then, to be read. */
   _warm(said, T = null) {
@@ -698,7 +712,7 @@ class SimpleStatusCard extends HTMLElement {
     const top = root.querySelector(".top"), slot = root.querySelector(".slot"), line = root.querySelector(".line");
     const dark = this._opts.theme === "auto" ? !!hass.themes?.darkMode : this._opts.theme === "night";
     if (!w) {
-      card.className = dark ? "night" : "";
+      card.className = dark ? "night" : ""; this._paper();
       line.style.visibility = "hidden";
       this._set(top, this._error ? `<div class="when">Simple Status</div><p class="why">This home could not be read: ${esc(this._error)}</p>` : `<div class="when">Reading the house</div>`);
       return;
@@ -740,9 +754,12 @@ class SimpleStatusCard extends HTMLElement {
     const sig = JSON.stringify([live ? said.key : "", away ? [away.from, away.out, this._pick, this._news.map((e) => e.key)] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key]);
     if (sig !== this._sig) { this._sig = sig; this._goAt = performance.now(); v.armed = null; }
     // Full ink is live, faded is not: the past on the line, and a screen that stands where the house was last heard. Danger stays red.
-    card.className = [dark ? "night" : "", live && said.tone === "alarm" ? "alarm" : "", !live || at || (st && said.tone !== "alarm") ? "then" : ""].filter(Boolean).join(" ");
+    const how = [dark ? "night" : "", live && said.tone === "alarm" ? "alarm" : "", !live || at || (st && said.tone !== "alarm") ? "then" : ""].filter(Boolean).join(" ");
+    if (card.className !== how) card.className = how;
+    this._paper();
+    if (s?.shot?.line && !v.open) html += `<p class="saw">${tied(s.shot.line)}</p>`; // (what the camera saw stands with the words, never on the picture)
     this._set(top, html);
-    line.className = this._drag !== null || !away ? "line on" : "line"; // (the hours of the line are there while it is measured: under a finger)
+    line.className = this._drag !== null ? "line on" : "line"; // (the hours of the line are there while it is measured: under a finger)
     this._set(slot, this._slot(s, off));
     slot.className = `slot${!s ? " none" : s.shot?.url ? (held ? " fill held" : at ? " fill kept" : " fill") : ""}`; // (held: a picture of the day line, which comes and goes under the finger: the page keeps its columns)
     // Read aloud when the sentence changes, not every minute; and that the house is not heard, once it is said on the screen.
@@ -833,13 +850,10 @@ class SimpleStatusCard extends HTMLElement {
     let words = [outSince(tr, tz, o, now)];
     if (at) words = [this._warm(said, at.e.t)];
     else if (tr.out) {
-      // (what a starting Home Assistant holds may be from before; and a house somebody is in is not called secure, however its doors stand)
-      const st = standing(said, w, { inside: l.some((x) => x.going), starting: this._doubt === "starting" }), sel = v.sel === "lit";
+      const st = standing(said, w), sel = v.sel === "lit";
       const blind = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen.length ? "camera offline" : "", lit = st.lit && (this._touches("lit") && !this._stale ? [`<button class="u${sel ? " sel" : ""}" data-act="word" data-k="lit" aria-pressed="${sel}">${esc(st.lit)}</button>`] : st.lit);
-      // One word for how the house stands: a camera that is offline, else how many rooms are lit, else that it is secure.
-      // Beside the lights that too, where the line has room for both. (The rest is under what was checked.)
-      const fine = st.fine.length === 2 ? "secure" : (st.fine[0] || "").toLowerCase(), long = [words[0], fine, st.lit, st.heat].join("").length * 7 + 62 + (corner ? 56 : 0);
-      words.push(...(!blind && lit && fine && long <= this._box.width ? [fine] : []), blind || lit || fine, this._warm(said));
+      // A camera that is offline, else how many rooms are lit. (That the doors are locked is what "All quiet." says; which, and what else was looked at, is under what was checked.)
+      words.push(blind || lit, this._warm(said));
     }
     let h = this._stale ? this._stood(false, o) : this._head(at ? at.when : "", words, corner, tr.out && !at);
     h += this._tripTitle(said, now, o, tr.out && !at);
@@ -849,10 +863,11 @@ class SimpleStatusCard extends HTMLElement {
     if (v.note) return [h, { say: "", keys: [] }];
     return [h, e ? this._shot(e, news.length === 1 && !e.cleared, tz, o) : null];
   }
-  /** The picture, with what it shows and no more: when it was stands under it on the line, or over the sentence while a finger is on it. */
+  /** The picture, and what the camera saw as the line under the sentence, where the sentence is not that itself. When it was stands under the picture on the line, or over the sentence while a finger is on it. */
   _shot(e, alone, tz, o) {
     const [at, what] = label(e, alone, tz, { ...o, now: this._clock() }), stay = at.split(" · ")[1], say = `${what}${stay ? ` · ${stay}` : ""}`, pic = this._picOf(e);
-    return pic ? { say: "", keys: [], shot: { ...pic, at: "", what: say, open: ours(e.path) } } : { say: esc(say), keys: [] };
+    const rest = alone ? here([e], !!pic, tz, { ...o, now: this._clock() })[1] : !pic || e.words || stay ? say : ""; // (alone it is the sentence: only what that leaves to say)
+    return pic ? { say: "", keys: [], shot: { ...pic, what: say, line: esc(rest), open: ours(e.path) } } : { say: esc(rest), keys: [] };
   }
 
   /** What the home will do, or what the people here usually do, at about the time under the finger. */
@@ -882,17 +897,17 @@ class SimpleStatusCard extends HTMLElement {
     const soon = !pic && shown.pics.some((p) => ours(p) && !isEntity(p) && this._pics.has(p) && this._pics.get(p).url === undefined); // (its address is on its way: the sentence does not wait for it, nor change when it is there)
     const [t, rest] = here(many ? all : [e], !!pic || soon, tz, full), [hour, own] = caption(shown, tz, o), what = many || lone ? own : rest, at = many ? hour : "";
     const when = (many ? all[0] : e).old ? label(many ? all[0] : e, false, tz, full)[0].split(" · ")[0] : many ? hoursOn(all[0].t, all[all.length - 1].t, now, tz, full) : hourOn(e.t, now, tz, full);
-    if (pic) return { t, when, many, act: "", s: { say: "", keys: [], shot: { ...pic, at, what, open: ours(shown.path), of: shown.key } } };
+    if (pic) return { t, when, many, act: "", s: { say: "", keys: [], shot: { ...pic, what: own, line: what ? `${at ? `<b>${esc(at)}</b> ` : ""}${esc(what)}` : "", open: ours(shown.path), of: shown.key } } };
     const act = ours(e.path) ? ' data-act="event"' : isEntity(e.open) && this._hass.states[e.open] ? ` data-act="open" data-k="${esc(e.open)}"` : "", line = `${at ? `<b>${esc(at)}</b> · ` : ""}${esc(what)}`;
     return { t, when, many, act, s: what ? { say: act && (many || lone) ? `<button class="u"${act}>${line}</button>` : line, keys: [] } : null };
   }
   /** What the screen would have said then; or what the finger found there on the line (held: a mark of the day, at: a thing of the trip). */
   _earlier(said, T, now, o, held, at = null) {
     const tr = this._trip, w = this._world, tz = w.tz, e = held || at, calm = said.tone === "calm" || e?.kind === "danger", it = e && this._there(e, now, o, !calm), quiet = !!tr && !e && calm, st = standing(said, w);
-    const t = it && calm ? it.t : quiet ? told(until(this._news, T), !said.blind, tz, { ...o, now, then: true }) : text(said.title);
+    const t = it && calm ? it.t : quiet ? told(until(this._news, T), !said.blind, tz, { ...o, now }) : text(said.hero);
     let h = this._head(it ? it.when : tr ? hourOn(T, now, tz, o) : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", tr && !it?.many ? st.lit : "", said.loose.some((f) => f.group === "cold") ? "" : tr ? st.heat.split(" ")[0] : st.heat], ["now", "Back"]); // (the rooms that were lit before the temperature, as now: on a narrow screen what comes last is cut off. Not over the hours of several things: that is no one moment)
-    h += `<h1 class="${cut(t, (it && calm) || (quiet && !/ quiet\.$/.test(t)) ? "note" : said.tone)}">${it && calm ? (it.act ? `<button${it.act}>${esc(t)}</button>` : esc(t)) : quiet ? esc(t) : this._parts(said.title, "then")}</h1>`;
-    if (said.why && !(tr && e)) h += `<p class="why">${esc(said.why)}</p>`;
+    h += `<h1 class="${cut(t, (it && calm) || (quiet && !/ quiet\.$/.test(t)) ? "note" : said.tone)}">${it && calm ? (it.act ? `<button${it.act}>${esc(t)}</button>` : esc(t)) : quiet ? esc(t) : this._parts(said.hero, "then")}</h1>`;
+    if (said.why && !(tr && e)) h += `<p class="why">${tied(esc(said.why))}</p>`;
     if (said.body.length && !e && !tr) h += `<p class="body">${esc(text(said.body))}</p>`;
     if (e || tr) return [h, it ? it.s : null];
     const box = said.package?.path && Math.abs(said.package.since - T) <= SNAP;
@@ -915,11 +930,11 @@ class SimpleStatusCard extends HTMLElement {
     if (v.open === "list" && !said.loose.length) v.open = null;
     const one = st ? null : this._one(said, now);
     if (!one) v.sel = null; // a door that is locked now is no longer there to touch
-    const hero = text(said.title), out = this._trip?.out && !alarm, at = out ? this._picked(now, o) : null, seen = said.tone !== "calm" ? "" : said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
+    const hero = text(said.hero), out = this._trip?.out && !alarm, at = out ? this._picked(now, o) : null, seen = said.tone !== "calm" ? "" : said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
     const corner = v.open ? ["proof", "Close"] : at ? ["now", "Back"] : null;
     let h = st ? this._stood(alarm, o) : alarm ? this._head("", [said.who], null) : this._head(at ? at.when : "", at ? [this._warm(said, at.e.t)] : [out ? outSince(this._trip, w.tz, o, now) : said.who, seen, said.loose.some((f) => f.group === "cold") ? "" : this._warm(said)], corner, !at);
-    h += `<h1 class="${cut(hero, said.tone)}">${said.tone === "calm" && !at ? `<button data-act="proof">${esc(hero)}</button>` : this._parts(said.title, st ? "then" : "hero")}</h1>`; // ("All is well." opens what was checked, as the line over it does)
-    if (said.tone === "note" && said.why) h += `<p class="why">${esc(v.open === "checked" && said.because ? said.because : said.why)}</p>`; // (opened: with its count)
+    h += `<h1 class="${cut(hero, said.tone)}">${said.tone === "calm" && !at ? `<button data-act="proof">${esc(hero)}</button>` : this._parts(said.hero, st ? "then" : "hero")}</h1>`; // ("All is well." opens what was checked, as the line over it does)
+    if (said.tone === "note" && said.why) h += `<p class="why">${tied(esc(v.open === "checked" && said.because ? [said.why, said.because].filter((x) => x && x !== said.odd).join(" ") : said.why))}</p>`; // (opened: also what makes it worth a word, with its count)
     if (v.open === "list") h += this._list(said);
     else if (said.body.length) h += `<p class="body">${this._parts(said.body, st ? "then" : "body")}</p>`;
     if (v.open === "checked") h += this._checked(said);
@@ -947,7 +962,7 @@ class SimpleStatusCard extends HTMLElement {
     let say = v.note ? (s.after ? "" : esc(v.note)) : armed?.does ? esc(cap(armed.does)) : s.say, link = v.note ? v.more : s.link; // (in danger a note stands once, in the line under the button)
     let h = s.picture ? this._picture(s.picture) : "";
     if (s.shot?.id !== this._shown?.id) this._shown = { id: s.shot?.id, was: this._shown?.url }; // (the picture before it stays under it while it comes: never an empty frame, see .shot)
-    if (s.shot) { const was = this._shown.was; this._shown.url = s.shot.url; h = `<button class="shot" data-act="event"${s.shot.of ? ` data-k="${esc(s.shot.of)}"` : ""}${was ? ` style="background-image:url(&quot;${esc(was)}&quot;)"` : ""}${s.shot.open ? "" : " disabled"}><img src="${esc(s.shot.url)}" data-pic="${esc(s.shot.id)}" alt=""><span>${s.shot.at ? `<b>${esc(s.shot.at)}</b> ` : ""}${esc(s.shot.what)}</span></button>`; }
+    if (s.shot) { const was = this._shown.was; this._shown.url = s.shot.url; h = `<button class="shot" data-act="event" aria-label="${esc(s.shot.what)}"${s.shot.of ? ` data-k="${esc(s.shot.of)}"` : ""}${was ? ` style="background-image:url(&quot;${esc(was)}&quot;)"` : ""}${s.shot.open ? "" : " disabled"}><img src="${esc(s.shot.url)}" data-pic="${esc(s.shot.id)}" alt=""></button>`; }
     // A key that stands as a quiet word at the end of the line (a bed's "Turn off"), where no other word stands: the row under it stays one row.
     const li = link ? -1 : s.keys.findIndex((k) => k.link), lk = s.keys[li], busy = lk && this._doing(lk);
     if (say || link || lk) h += `<div class="cap${/class="u n"/.test(say || "") ? " names" : ""}"><span>${tied(say || "")}</span>${link ? `<button data-act="${esc(link[0])}" data-k="${esc(link[2] || "")}">${esc(link[1])}</button>` : lk ? `<button data-act="do" data-k="${li}"${busy || off ? " disabled" : ""}>${esc(busy || lk.label)}</button>` : ""}</div>`;

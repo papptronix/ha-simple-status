@@ -272,11 +272,11 @@ test("a lock on its way or jammed is “not locked”, never “unlocked” by s
   const lock = (state, name = "Back door") => tiny({ things: { ...sam("not_home", NOW - 5 * H), "lock.back": [name, null, {}, state, NOW - 2 * H] }, history: { "lock.back": [[LONG, "locked"]], "person.sam": [[LONG, "home"]] } }).tell();
   const stuck = lock("locking");
   assert.equal(text(stuck.hero), "The back door is still not locked, and nobody’s home.");
-  assert.equal(text(stuck.title), "The back door has not been locked for 2 h, and nobody’s home.");
+  assert.deepEqual([text(stuck.hero), stuck.why], ["The back door is still not locked, and nobody’s home.", "For 2 h."]);
   assert.match(row(stuck, "Secure").text, /back door not locked/);
   assert.equal(text(lock("jammed").hero), "The back door lock is still jammed, and nobody’s home.");
   assert.equal(text(lock("jammed", "Smart Lock").hero), "The smart lock is still jammed, and nobody’s home.");
-  assert.equal(text(lock("jammed").title), "The back door lock has been jammed for 2 h, and nobody’s home.");
+  assert.equal(text(lock("jammed").hero), "The back door lock is still jammed, and nobody’s home.");
   assert.equal(text(lock("unlocked").hero), "The back door is still unlocked, and nobody’s home.");
 });
 

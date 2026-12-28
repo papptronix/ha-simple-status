@@ -1,4 +1,4 @@
-// Simple Status 0.10.3 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.11.0 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -383,8 +383,8 @@ function usual(found, T, tz, { before = 3 * 3600, after = NEAR, skip = {}, on = 
   return out.sort((a, b) => a.t - b.t);
 }
 var today = (T, tz) => dayNo(T, tz);
-function usualReturn(w, person, T) {
-  const l = w.line(person), day = midnight(T, w.tz), times = [];
+function usualReturn(w, person2, T) {
+  const l = w.line(person2), day = midnight(T, w.tz), times = [];
   for (let i = 1; i < l.length; i++) {
     if (l[i][1] !== true || l[i - 1][1] !== false || l[i][0] >= day) continue;
     const s = secondOfDay(l[i][0], w.tz);
@@ -1263,18 +1263,10 @@ function last(fs, m) {
   if (fs.length === 1) return [...named(f.u, m), `${lock} was ${state} when it stopped answering ${f.when}`];
   return [...and(fs.map((x) => named(x.u, m))), ` were ${state} when they stopped answering`];
 }
-function lasting(group, fs, m, short2) {
-  const f = fs[0];
-  if (fs.length !== 1 || !(f.lasted >= 60) || f.held !== void 0) return null;
-  const many = f.u.kind === "lights" || several(f.u), be = short2 ? "" : many ? " have been" : " has been", long = ` for ${f.atLeast ? "more than " : ""}${span(f.lasted)}`, X = (t) => ({ t, k: f.u.key, m });
-  if (group === "unlocked" && f.how === "jammed") return [...named(f.u, m), `${/(?:lock|deadbolt)$/.test(f.u.label || "") ? "" : " lock"}${be} jammed${long}`];
-  if (f.how === "not locked") return [...named(f.u, m), `${short2 ? "" : " has"} not${short2 ? "" : " been"} locked${long}`];
-  if (group === "unlocked" || group === "open") return [...named(f.u, m), `${be} ${group}${long}`];
-  if (group === "lit") return [...named(f.u, m), `${be} on${long}`];
-  if (group === "tv") return f.u.place ? ["the ", X("TV"), `${be} on in ${f.u.place}${long}`] : [X(f.u.name), `${be} on${long}`];
-  if (group === "speaker") return f.u.place ? [X("music"), `${be} playing in ${f.u.place}${long}`] : [X(f.u.name), `${be} playing${long}`];
-  if (group === "running") return [X(f.u.name), `${be} running${long}`];
-  return null;
+function lasting(fs) {
+  if (fs.length > 2 || !fs.every((f) => f.lasted >= 60 && f.held === void 0 && f.group !== "cold")) return "";
+  const t = fs.map((f) => `${f.atLeast ? "more than " : ""}${span(f.lasted)}`);
+  return `${t[1] && t[0] === t[1] ? "Both for" : "For"} ${[...new Set(t)].join(" and ")}.`;
 }
 function clause(w, group, fs, m) {
   const n = fs.length, be = n === 1 ? "is" : "are", still = m && fs.some((f) => f.lasted >= 1800) ? " still" : "";
@@ -1478,7 +1470,7 @@ function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone = false, i
   const silent = small.filter((f) => f.group === "silent");
   const parcel = w.opts.package?.entity ? w.stateAt(w.opts.package.entity, T) : null, pack = parcel?.[0] === "on" ? { ...w.opts.package, since: parcel[1] } : null;
   const look2 = checked(w, T, x, going, past2);
-  let tone, hero, title = null, why = "", evidence = "";
+  let tone, hero, why = "", evidence = "", odd = "";
   const where = (a) => a.u.place && a.u.label === a.u.place ? ` in ${a.u.place}` : ` at ${a.u.label || a.u.name}`;
   const quieted = x.aside.filter((f) => f.tier === "alarm").sort(worst);
   const danger = (a, i) => `${i ? (DANGER[a.group] || "danger").toLowerCase() : DANGER[a.group] || "Danger"}${where(a)}`;
@@ -1497,16 +1489,10 @@ function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone = false, i
     const cl = clauses(w, loose, true), shown = cl.slice(0, 2), more = cl.slice(2).reduce((s, c) => s + c.facts.length, 0);
     const end = [...more ? [", and ", { t: `${more} more`, k: "group:more", m: true }] : [], x.away && inside2 ? ", and someone is inside." : x.away && !alone ? ", and nobody\u2019s home." : "."];
     hero = capParts([...and(shown.map((c) => c.parts), ", and "), ...end]);
-    const timed = [];
-    let short2 = false;
-    for (const c of shown) {
-      const p = lasting(c.group, c.facts, true, short2);
-      timed.push(p || c.parts);
-      short2 = !!p;
-    }
-    title = capParts([...and(timed, ", and "), ...end]);
-    evidence = because(w, T, shown.flatMap((c) => c.facts));
-    why = because(w, T, shown.flatMap((c) => c.facts), true);
+    const named3 = shown.flatMap((c) => c.facts);
+    evidence = because(w, T, named3);
+    odd = because(w, T, named3, true);
+    why = lasting(named3) || odd;
   } else {
     tone = "calm";
     hero = [look2.none ? w.units.some((u) => u.kind !== "person") ? "Nothing here answers." : "Nothing to watch here yet." : look2.blind.length || doubt ? "All seems well." : "All is well."];
@@ -1544,10 +1530,10 @@ function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone = false, i
   return {
     t: T,
     because: evidence,
+    odd: odd || why,
     tone,
     blind: look2.blind.length > 0 || !!doubt,
     hero,
-    title: title || hero,
     why,
     body,
     busy,
@@ -1877,6 +1863,14 @@ function happened(w, tr, moved = movement(w, tr), own = switched(w, tr), cut2 = 
 }
 var bare = (n) => cap(String(n).replace(/^(?:the|at the|at) /, ""));
 var LONG = 48;
+var SAYS = { package: /\b(?:packages?|parcels?|box(?:es)?|envelopes?|deliver\w*)\b/i, ring: /\b(?:ring(?:s|ing)?|rang|(?:door ?)?bell)\b/i };
+var headline = (e) => e.words && e.words.length <= LONG && (e.kind === "seen" || SAYS[e.kind]?.test(e.words)) ? cap(e.words.replace(/[.\s]+$/, "")) : "";
+var ON = /(?:drive ?way|porch|patio|deck|terrace|balcony|lawn|street|side ?walk|steps|stoop)$/;
+var IN = /(?:yard|garden|garage|car ?port|court|shed|alley)$/;
+var person = (e) => {
+  const p = norm(e.place).replace(/^the /, "");
+  return p ? `Person ${ON.test(p) ? "on" : IN.test(p) ? "in" : "at"} ${the(p)}` : "Someone was seen";
+};
 var hour = (t, tz, o) => `${o?.now && dayOf(t, tz, o.now) ? `${dayOf(t, tz, o.now)} ` : ""}${clock(t, tz, { ...o, ampm: !!o?.full || !!(o?.now && dayOf(t, tz, o.now)) })}`;
 var stay = (e) => !e.going && e.end - e.t >= 60 ? span(e.end - e.t) : "";
 var turned = (e, brief = false) => {
@@ -1885,10 +1879,10 @@ var turned = (e, brief = false) => {
   if (e.what === "music") return `Music ${over ? "played" : "started"} ${e.place}${run2}`;
   return `${e.what === "tv" ? "The TV" : "Lights"} ${!e.on ? "went off" : over ? `${e.what === "tv" ? "was" : "were"} on` : "came on"} ${e.place}${run2}`;
 };
-var words3 = (e, tz, o) => e.kind === "entry" ? e.going ? `Someone is inside, since ${hour(e.t, tz, o)}` : `Someone came in${stay(e) && ` for ${stay(e)}`}` : e.words && e.words.length <= LONG && e.kind !== "package" ? cap(e.words.replace(/[.\s]+$/, "")) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? e.old ? `A package ${e.place || "at the door"}` : "A package came" : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "switch" ? turned(e) : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${e.more ? "more than " : ""}${span(e.end - e.t)}` : "Someone was seen";
+var words3 = (e, tz, o) => e.kind === "entry" ? e.going ? `Someone is inside, since ${hour(e.t, tz, o)}` : `Someone came in${stay(e) && ` for ${stay(e)}`}` : headline(e) ? headline(e) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? e.old ? `A package ${e.place || "at the door"}` : "A package came" : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "switch" ? turned(e) : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${e.more ? "more than " : ""}${span(e.end - e.t)}` : person(e);
 function told(events, sure = true, tz, o) {
   if (!events.length) return sure ? "All quiet." : "All seems quiet.";
-  const one = events.length === 1 && !o?.then ? events[0] : events.find((e) => e.going);
+  const one = events.length === 1 ? events[0] : events.find((e) => e.going);
   if (one) return `${words3(one, tz, o)}${one.kind === "switch" && one.on && one.end !== null && one.end - one.t >= 60 ? `, until ${hour(one.end, tz, o)}` : ""}.`;
   const of = (...k) => events.filter((e) => k.includes(e.kind)), bits = [], times = (l) => l.length > 1 ? ` ${l.length} times` : "";
   const bit = (list2, rank, text2) => {
@@ -2010,8 +2004,6 @@ var NEAR2 = 180;
 var AGAIN2 = 600;
 var TWIN = 120;
 var STREET = /(?:^| )(?:street|side ?walk|pavement|road|neighbou?r)/;
-var ON = /(?:drive ?way|porch|patio|deck|terrace|balcony|lawn|street|side ?walk|steps|stoop)$/;
-var IN = /(?:yard|garden|garage|car ?port|court|shed|alley)$/;
 var FILE = /^(\d{2})(\d{2})(\d{2})\.([a-z0-9_]+)\.([a-z,]+)\.([A-Za-z0-9,_-]+)\.\d+\.\d+\.m[01]\.(jpg|webp|mp4)$/;
 function recorded(titles, day, t0, tz, told2 = {}) {
   const by = /* @__PURE__ */ new Map();
@@ -2081,16 +2073,12 @@ function marks(w, from, now) {
 function caption(e, tz, o) {
   const [at2, what] = label(e, false, tz, { ...o, now: void 0, full: true });
   if (e.kind === "entry") return [at2.split(" \xB7 ")[0], words3(e, tz, o)];
-  const place2 = norm(e.place);
-  return [at2, e.kind === "seen" && !e.words ? place2 ? `Person ${ON.test(place2) ? "on" : IN.test(place2) ? "in" : "at"} ${the(place2)}` : "Someone was seen" : what];
+  return [at2, e.kind === "seen" && !e.words ? words3(e) : what];
 }
 function here(events, shown, tz, o) {
   const e = events[0], dot = (s) => `${s.replace(/[.\s]+$/, "")}.`;
   if (events.length > 1) return [told(events, true, tz, { ...o, each: true }), ""];
-  const plain = e.kind === "seen" ? shown ? "A visit." : dot(caption({ ...e, words: "" }, tz, o)[1]) : told([{ ...e, words: "" }], true, tz, o);
-  if (!shown && e.words && (e.kind === "seen" || e.kind === "ring")) return [dot(cap(e.words)), bare(e.place)];
-  const [, what] = label(e, false, tz, o), rest = dot(what) === plain || !shown && e.kind === "seen" ? shown || e.kind !== "seen" ? label({ ...e, words: "" }, true, tz, o)[1] : "" : what;
-  return [plain, e.kind === "switch" || e.old && !e.words ? "" : rest];
+  return [told([e], true, tz, o), e.words && !headline(e) ? cap(e.words) : shown || !e.place || ["door", "motion", "danger", "offline", "switch"].includes(e.kind) || e.kind === "seen" && !e.words || e.old ? "" : bare(e.place)];
 }
 
 // src/data.js
@@ -2571,7 +2559,7 @@ function report(said, w, { trip: trip2 = null, news = [], events = [], next: nex
     const s = standing(said, w, { inside: events.some((e) => e.going), starting: starting2 });
     detail = [...s.fine, s.heat, s.lit].filter(Boolean).join(" \xB7 ");
   } else if (calm2) detail = said.proof.join(" \xB7 ");
-  else detail = said.tone === "note" ? said.why : said.does || "";
+  else detail = said.tone === "note" ? said.odd : said.does || "";
   return {
     state: away2 && !trip2.out ? `While you were out: ${line}` : line,
     // (back home: the sentence alone would read as the present)
@@ -2766,6 +2754,9 @@ ha-card { display: block; --bg: #F5F1E8; --ink: #1D1B18; --soft: #6F6A60; --fain
   font-family: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif; -webkit-font-smoothing: antialiased; }
 ha-card.night { --bg: #121315; --ink: #F1ECE2; --soft: #A39D90; --faint: #77726A; --rule: #2A2B2E; --late: #F2C14E; --btn: #F1ECE2; --btnink: #121315; }
 ha-card.alarm { --bg: #9E1B12; --ink: #FFF6EE; --soft: #F6CFC4; --faint: #D98C7E; --rule: #B8443A; --mark: #FFF6EE; --late: #FFF6EE; --btn: #FFF6EE; --btnink: #9E1B12; }
+/* On a page of its own the page is the paper: no frame, and the words begin where the page's own do. */
+:host([own]) ha-card { background: none; border-radius: 0; overflow: visible; transition: none; }
+:host([own]) .screen { padding-left: 6px; padding-right: 6px; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 .screen { container-type: inline-size; min-height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); padding: 28px 26px 18px; position: relative; display: flex; flex-direction: column; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; border-radius: 4px; }
@@ -2779,11 +2770,12 @@ button:focus-visible, .line:focus-visible { outline: 2px solid var(--ink); outli
 /* Always one row, so the sentence under it never moves: what has no room (a wide font, a small phone) goes to a second row far enough down to be cut off. */
 .toks { min-width: 0; overflow: hidden; box-sizing: border-box; max-height: 48px; padding: 14px 4px; margin: -14px -4px; } .tks { display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 20px; margin-left: -1.1em; } .tk { display: flex; align-items: baseline; min-width: 0; } .tk > i { flex: none; width: 1.1em; text-align: center; font-style: normal; }
 .when button { position: relative; } .when button::after { content: ""; position: absolute; inset: -14px -4px -10px; } /* (a finger's height, for 20 px of line; it ends where the sentence begins) */
-.more { padding: 0 10px 0 7px; } .see { font-size: 17px; line-height: 16px; font-weight: 500; color: var(--faint); font-style: normal; }
+/* What was checked is behind this: a hairline, 7 px wide, that points to where it opens. All that is left of the line is its button. */
+.more { flex: 1 0 22px; align-self: stretch; margin-left: -8px; } .more::before { content: ""; position: absolute; left: 1px; top: 6px; width: 5px; height: 5px; border: solid var(--soft); border-width: 0 1.2px 1.2px 0; transform: scaleY(.8) rotate(45deg); } .when .more::after { inset: -14px -10px -10px -4px; }
 /* The one way on from here: Clear, Close or Back, always in this corner, never two. */
 .corner { flex: none; font-weight: 600; color: var(--ink); } .when .corner::after { inset: -14px -22px -10px -18px; }
-/* A word that can be touched, wherever it stands: a bar under it, and in the bar how far along the thing is. */
-.u, p.body .o { background: linear-gradient(var(--ink), var(--ink)) 0 100% / var(--p, 0%) 2px no-repeat, linear-gradient(var(--rule), var(--rule)) 0 100% / 100% 2px no-repeat; color: var(--ink); }
+/* A word that can be touched, wherever it stands, is in full ink. The only line ever under one is how far along the thing is. */
+.u, p.body .o { background: linear-gradient(currentColor, currentColor) 0 100% / var(--p, 0%) 1.5px no-repeat; color: var(--ink); }
 .u { border-radius: 4px 4px 0 0; padding-bottom: 2px; margin-bottom: -2px; } .u.sel { background-color: color-mix(in srgb, var(--ink) 12%, transparent); }
 
 /* Two sizes. Large: there is nothing to read here. The other: read this. */
@@ -2799,6 +2791,7 @@ h1 .w.sel { background: var(--mark); } .night h1 .w.sel { background: color-mix(
 .then h1 { opacity: .82; }
 
 .why { font-weight: 500; font-size: 14px; line-height: 20px; color: var(--soft); margin: 10px 0 0; text-wrap: balance; }
+.saw { font-size: clamp(16px, 4.8cqi, 19px); line-height: 1.35; color: var(--soft); margin: 8px 0 0; text-wrap: pretty; } .saw b { font: 600 14px/20px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); margin-right: 4px; }
 p.body { font-size: clamp(17px, 6cqi, 22px); line-height: 1.6; color: var(--soft); margin: 12px 0 0; text-wrap: pretty; }
 p.body .o { display: inline; font-weight: 500; white-space: nowrap; border-radius: 4px 4px 0 0; padding: 0 0 .15em; }
 p.body .nb { white-space: nowrap; }
@@ -2827,38 +2820,35 @@ button.go:active { transform: scale(.985); }
 .clip img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* What happened while nobody was home: the picture takes the room there is. */
-.slot.fill { flex: 100 1 128px; min-height: 128px; max-height: 480px; display: flex; flex-direction: column; margin-top: 14px; } .slot.fill.kept { max-height: var(--shot, 480px); } .then:has(.corner[data-act=now]) h1 { min-height: var(--said, 0); } /* (a time out: the picture and the sentence keep the room they had when the finger came down) */
-.shot { position: relative; flex: 1; min-height: 0; width: 100%; border-radius: 20px; overflow: hidden; background: var(--rule) 50% 35% / cover; } @keyframes come { from { opacity: 0; } } .shot[disabled] { cursor: default; }
-.shot img { animation: come .13s; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
-.shot span { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px 11px; background: linear-gradient(transparent, rgba(0,0,0,.62)); color: #fff; font-size: 14px; font-weight: 500; line-height: 1.3; text-wrap: pretty; } .shot b { font-weight: 700; margin-right: 3px; }
+.slot.fill { flex: 100 1 128px; min-height: 128px; max-height: 480px; display: flex; flex-direction: column; margin-top: 14px; } .slot.fill.kept { max-height: var(--shot, 480px); } .then .top:has(.corner[data-act=now]) { min-height: var(--said, 0); } /* (a time out: the picture and the sentence keep the room they had when the finger came down) */
+.shot { position: relative; flex: 1; min-height: 0; width: 100%; border-radius: 20px; overflow: hidden; background: var(--rule) 50% 60% / cover; } @keyframes come { from { opacity: 0; } } .shot[disabled] { cursor: default; }
+.shot img { animation: come .13s; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; } /* (a tall picture of a door: who stands there, and what was put down) */
 .line .ev { top: 19px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: var(--rule); box-shadow: 0 0 0 2.5px var(--bg); } .ev img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: 50% 35%; display: block; }
-.line .ev.bare { top: 29px; width: 14px; height: 14px; margin-left: -7px; background: var(--ink); } .line .ev.bad { background: var(--late); } .line .ev.hole { background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft), 0 0 0 2.5px var(--bg); }
-.line .ev.bare.old { top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; background: var(--soft); box-shadow: 0 0 0 2px var(--bg); } /* seen and put away: a small dot, still there to touch */
-.line .ev.seen:not(.bare) { top: 25px; width: 22px; height: 22px; margin-left: -11px; } .line .ev.bare.seen { top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; } .ev.seen.held:not(.bare) { scale: 1.7; } .ev.bare.seen.held { scale: 1.8; } .ev.seen i { min-width: 13px; height: 13px; padding: 0 3px; font-size: 9px; line-height: 13px; } .ev.bare.seen i { right: -9px; top: -10px; } /* not new: smaller */
+.line .ev.bare { top: 31px; width: 10px; height: 10px; margin-left: -5px; background: var(--ink); } .line .ev.bad { background: var(--late); } .line .ev.hole { background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft), 0 0 0 2.5px var(--bg); }
+.line .ev.bare.old { top: 33px; width: 6px; height: 6px; margin-left: -3px; background: var(--soft); box-shadow: 0 0 0 2px var(--bg); } /* seen and put away: a small dot, still there to touch */
+.line .ev.seen:not(.bare) { top: 25px; width: 22px; height: 22px; margin-left: -11px; } .line .ev.bare.seen { top: 32.5px; width: 7px; height: 7px; margin-left: -3.5px; } .ev.seen.held:not(.bare) { scale: 1.7; } .ev.bare.seen.held { scale: 1.8; } .ev.seen i { min-width: 13px; height: 13px; padding: 0 3px; font-size: 9px; line-height: 13px; } .ev.bare.seen i { right: -9px; top: -10px; } /* not new: smaller */
 .ev.sel { z-index: 1; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--ink); }
 .ev i { position: absolute; right: -5px; top: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--bg); font: 700 10.5px/16px -apple-system, system-ui, sans-serif; text-align: center; } .ev.bare i { right: -11px; top: -11px; }
 
 .line { position: relative; height: 72px; touch-action: none; cursor: ew-resize; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-radius: 6px; }
 /* A finger on it moves the line and never the page, and it can be taken from the edge of the card to the edge: at now the knob stands at the line's very end. */
-.line:before { content: ""; position: absolute; inset: 0 -20px -12px; }
+.line:before { content: ""; position: absolute; inset: 0 -20px -12px; } :host([own]) .line:before { left: -14px; right: -14px; } :host([own]) .when .corner::after { right: -14px; } /* (nothing reaches past the page, whose own edge is as narrow as 14 px) */
 .line div { position: absolute; pointer-events: none; } .marks, .hours { inset: 0; } .marks.wide { left: -8px; right: -8px; border: solid transparent; border-width: 0 8px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); } /* stretched: it fades where it goes on */
-.track { left: 0; right: 0; top: 35px; height: 2px; background: var(--rule); border-radius: 2px; }
-.seg.in { top: 32px; height: 8px; border-radius: 4px; background: var(--ink); }
-.seg.out { top: 35px; height: 2px; background: var(--soft); }
-.seg.guest { top: 33.5px; height: 5px; border-radius: 3px; background: var(--soft); }
+.track { left: 0; right: 0; top: 35.5px; height: 1px; background: var(--rule); }
+.seg.in { top: 34px; height: 4px; border-radius: 2px; background: var(--ink); }
+.seg.out { top: 35.5px; height: 1px; background: var(--soft); }
+.seg.guest { top: 34.5px; height: 3px; border-radius: 2px; background: var(--soft); }
 .seg.gap { top: 34px; height: 4px; background: var(--bg); }
-.seg.late { top: 29px; height: 14px; min-width: 3px; border-radius: 4px; background: var(--late); }
-.dot { top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft); } .dot.was { background: var(--ink); box-shadow: 0 0 0 2px var(--bg); }
+.seg.late { top: 32px; height: 8px; min-width: 3px; border-radius: 4px; background: var(--late); }
+.dot { top: 33px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--faint); } .dot.was { background: var(--soft); box-shadow: 0 0 0 2px var(--bg); }
 /* One row of words, under the line. At rest: the name of what comes next, or the hour of what is shown, each at its place. Under a finger: the hours of the line. */
 .name { top: 56px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 12.5px; line-height: 16px; color: var(--ink); } .name s { text-decoration: none; color: var(--soft); } .name.mid { transform: translateX(-50%); } .name.at { color: var(--soft); }
-.knob { top: 27px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 2px var(--ink), 0 4px 14px rgba(0,0,0,.25); }
-.knob:after { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--ink); } .knob.late:after { background: var(--late); }
-.knob.away { box-shadow: 0 0 0 2px var(--soft), 0 4px 14px rgba(0,0,0,.25); } .knob.away:after { background: var(--soft); }
+.knob { top: 29px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px var(--bg); } .knob.late { background: var(--late); } .knob.away { background: var(--soft); }
 .hours { font-weight: 500; font-size: 12.5px; line-height: 16px; color: var(--faint); opacity: 0; transition: opacity .2s; } .line.on .hours { opacity: 1; }
 .hours span { position: absolute; top: 56px; transform: translateX(-50%); white-space: nowrap; } .hours span.first, .hours span.last { transform: none; }
-.knob.gone { display: none; } .knob { z-index: 2; transition: top .15s, width .15s, height .15s, margin-left .15s, background-color .15s, box-shadow .15s; } .knob:after { transition: opacity .15s; }
+.knob.gone { display: none; } .knob { z-index: 2; transition: top .15s, width .15s, height .15s, margin-left .15s, background-color .15s, box-shadow .15s; }
 /* Under a finger, and on a thing that was touched: a ring to look through, as large as what it stands on. */
-.knob.lens { top: 16.5px; width: 39px; height: 39px; margin-left: -19.5px; background: transparent; } .knob.lens:after { opacity: 0; }
+.knob.lens { top: 16.5px; width: 39px; height: 39px; margin-left: -19.5px; background: transparent; box-shadow: 0 0 0 1.5px var(--ink); }
 .knob.lens.small { top: 23.5px; width: 25px; height: 25px; margin-left: -12.5px; } .ev.sel.held:not(.hole) { box-shadow: 0 0 0 2.5px var(--bg); } .ev.held { scale: 1.1; } .ev.bare.held { scale: 1.3; } .ev.bare.old.held { scale: 1.8; } /* (one ring, the knob's: what is shown is larger) */
 
 .list { margin: 8px 0 0; padding: 0; list-style: none; }
@@ -2893,7 +2883,13 @@ button.go:active { transform: scale(.985); }
   h1 { font-size: clamp(36px, 6cqi, 60px); } h1.big { font-size: clamp(64px, 12cqi, 116px); } h1.long { font-size: clamp(30px, 5cqi, 48px); }
   p.body { font-size: clamp(20px, 3.4cqi, 28px); }
 }
-@media (prefers-reduced-motion: reduce) { .shot img { animation: none; } ha-card, .go, .knob, .knob:after { transition: none; } }
+/* A screen that is wide for its height (an open foldable on its side): a picture stands beside the words, as tall as there is room for, and not as a strip under them. */
+@media (min-aspect-ratio: 1/1) { @container (min-width: 560px) {
+  .wide:has(.slot.fill), .wide:has(.corner[data-act=now]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 46%); grid-template-rows: 1fr; column-gap: 28px; margin-bottom: 6px; }
+  .wide:has(.slot.fill) .grow, .wide:has(.corner[data-act=now]) .grow { display: none; } .wide .slot.fill { align-self: stretch; margin-top: 0; }
+  .wide:has(.slot.fill) h1:not(.big), .wide:has(.corner[data-act=now]) h1:not(.big) { font-size: clamp(28px, 5.4cqi, 48px); }
+} }
+@media (prefers-reduced-motion: reduce) { .shot img { animation: none; } ha-card, .go, .knob { transition: none; } }
 `;
 
 // src/touch.js
@@ -3022,7 +3018,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.10.3" : "dev";
+var VERSION = true ? "0.11.0" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -3076,8 +3072,9 @@ var GLANCE = 2e3;
 var SEEN3 = "simple-status-seen";
 var CLEARED = "simple-status-cleared";
 var CAP = "--ha-view-sections-column-max-width";
-var LABEL = { theme: "Look", height: "Height", wide: "Use the whole width of the page", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for \u201CFine tonight\u201D", normal: "Helper for \u201CAlways fine\u201D" };
-var HELP = { height: "A CSS length, such as 600px", wide: "For a page of its own on an unfolded phone or a tablet, where Home Assistant keeps a section to 500 pixels", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as \u201CShut off the water\u201D when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
+var PAPER = "--lovelace-background";
+var LABEL = { theme: "Look", height: "Height", wide: "This card has a page of its own", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for \u201CFine tonight\u201D", normal: "Helper for \u201CAlways fine\u201D" };
+var HELP = { height: "A CSS length, such as 600px", wide: "It then has the whole width, where Home Assistant keeps a section to 500 pixels, and no frame: the page is its paper", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as \u201CShut off the water\u201D when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
 var cut = (words4, tone) => tone !== "note" && words4.length <= 24 ? "big" : words4.length > 96 ? "long" : "";
 var until = (events, T) => events.filter((e) => e.t <= T + 1).map((e) => e.end > T && e.kind !== "offline" ? { ...e, end: null, over: false } : e);
 var same = (a, b) => a.nodeName === b.nodeName && (a.nodeType !== 1 || a.dataset.act === b.dataset.act && a.dataset.k === b.dataset.k && (a.dataset.act !== "do" || a.textContent === b.textContent) && (a.localName !== "img" || a.getAttribute("src") === b.getAttribute("src") || !!a.dataset.pic && a.dataset.pic === b.dataset.pic && a.naturalWidth > 0));
@@ -3253,25 +3250,46 @@ var SimpleStatusCard = class extends HTMLElement {
     return this._hass;
   }
   /**
-   * With `wide`, the page this card is on lets it have its whole width: Home Assistant keeps a section to 500 px.
-   * What is kept free at the edges of a screen (a clock at the side of a folded phone, a camera) stays free.
+   * With `wide`, the page is this card's own. It has the whole width: Home Assistant keeps a section to 500 px. (What is
+   * kept free at the edges of a screen, a clock at the side of a folded phone, a camera, stays free.) And it has no
+   * frame: the page takes the card's colour, paper by day, ink by night, red in danger. A page that has a background
+   * of its own keeps it, and then the card keeps its frame.
    */
   _widen() {
     this._narrow();
     if (!this._opts?.wide) return;
-    for (let n = this; n; n = n.parentNode || n.host) if (n.localName === "hui-sections-view") {
-      n.style.setProperty(CAP, "1200px");
-      this._capped = n;
-      break;
+    for (let n = this; n; n = n.parentNode || n.host) {
+      if (n.localName === "hui-sections-view") {
+        n.style.setProperty(CAP, "1200px");
+        this._capped = n;
+      }
+      if (n.localName === "hui-view-container") {
+        const back = n.querySelector("hui-view-background");
+        if (back && !getComputedStyle(back).getPropertyValue("--view-background").trim()) this._page = n;
+        break;
+      }
     }
+    this._paper();
   }
   _narrow() {
     this._capped?.style.removeProperty(CAP);
-    this._capped = null;
+    this._page?.style.removeProperty(PAPER);
+    this._capped = this._page = null;
+    this._paper();
+  }
+  /** The page in the card's colour, as that is now. */
+  _paper() {
+    const card = this.shadowRoot.querySelector("ha-card"), tint = this._page && card?.className;
+    if (!card || tint === this._tint) return;
+    this._tint = tint;
+    this.toggleAttribute?.("own", !!this._page);
+    this._page?.style.setProperty(PAPER, getComputedStyle(card).getPropertyValue("--bg").trim());
   }
   connectedCallback() {
     this._widen();
     this._look(true);
+    clearTimeout(this._pageT);
+    this._pageT = setTimeout(() => this._widen(), 1500);
     clearInterval(this._timer);
     this._timer = setInterval(() => this._tick(), 3e4);
     document.addEventListener("visibilitychange", this._vis);
@@ -3299,6 +3317,7 @@ var SimpleStatusCard = class extends HTMLElement {
     } else if (this._hass && this._opts && !this._loading) this._start();
   }
   disconnectedCallback() {
+    clearTimeout(this._pageT);
     this._narrow();
     this._look(false);
     this._ro?.disconnect();
@@ -3826,8 +3845,8 @@ var SimpleStatusCard = class extends HTMLElement {
   /** The picture of a time out keeps the height it has at rest while a finger is on the line, whatever is said over it. */
   _hold() {
     if (!this._trip || this._scrub !== null || this._pick !== null) return;
-    const root = this.shadowRoot, card = root.querySelector("ha-card"), px = (e) => e ? `${e.getBoundingClientRect().height.toFixed(1)}px` : "", shot = root.querySelector(".slot")?.querySelector?.(".shot"), h1 = root.querySelector("h1");
-    for (const [k, v] of [["--shot", px(shot)], ["--said", px(h1)]]) if (v) card.style.setProperty(k, v);
+    const root = this.shadowRoot, card = root.querySelector("ha-card"), px = (e) => e ? `${e.getBoundingClientRect().height.toFixed(1)}px` : "", shot = root.querySelector(".slot")?.querySelector?.(".shot"), top = root.querySelector(".top");
+    for (const [k, v] of [["--shot", px(shot)], ["--said", px(top)]]) if (v) card.style.setProperty(k, v);
     else card.style.removeProperty(k);
   }
   /**
@@ -4009,7 +4028,7 @@ var SimpleStatusCard = class extends HTMLElement {
       if (!this._touches(p.k)) return `<b>${esc(p.t)}</b>`;
       const far = p.p ? ` style="--p:${Math.round(p.p * 100)}%"` : "";
       return `<button class="o${on}${p.t.length > 22 ? " wrap" : ""}" data-act="word" data-k="${esc(p.k)}" aria-pressed="${!!on}"${far}>${esc(p.t)}</button>`;
-    }).join("")).replace(/(<button class="o(?: sel)?"[^>]*>[^<]*<\/button>)([.,;])/g, '<span class="nb">$1$2</span>');
+    }).join("")).replace(/(<button class="o(?: sel)?"[^>]*>[^<]*<\/button>)([.,;])/g, '<span class="nb">$1$2</span>').replace(/ (\w{1,3}\.)$/, "&nbsp;$1");
   }
   _touches(k) {
     return typeof k === "string" && !!this._said && !!touch(this._world, this._said, k, Date.now() / 1e3, this._hass);
@@ -4047,8 +4066,8 @@ var SimpleStatusCard = class extends HTMLElement {
       const t = esc(when2 && !i ? low(x) : x);
       return opens ? `<button ${open}>${t}</button>` : `<span>${t}</span>`;
     })];
-    const more = opens && !this._view.open ? `<button class="more" ${open} aria-label="What was checked"><i class="see" aria-hidden="true">\u203A</i></button>` : "";
-    return `<div class="when"><span class="toks"><span class="tks">${bits.map((b, i) => `<span class="tk"><i aria-hidden="true">\xB7</i>${b}${i === bits.length - 1 ? more : ""}</span>`).join("")}</span></span>${corner ? `<button class="corner" data-act="${corner[0]}"${corner[0] === "now" ? ' aria-label="Back to now"' : ""}>${corner[1]}</button>` : ""}</div>`;
+    const more = opens && bits.length && !this._view.open ? `<button class="more" ${open} aria-label="What was checked"></button>` : "";
+    return `<div class="when"><span class="toks"><span class="tks">${bits.map((b) => `<span class="tk"><i aria-hidden="true">\xB7</i>${b}</span>`).join("")}</span></span>${more}${corner ? `<button class="corner" data-act="${corner[0]}"${corner[0] === "now" ? ' aria-label="Back to now"' : ""}>${corner[1]}</button>` : ""}</div>`;
   }
   /** How warm it is, in the line over the sentence: a word to touch, its underline how far along the warming is. T: as it was then, to be read. */
   _warm(said, T = null) {
@@ -4078,6 +4097,7 @@ var SimpleStatusCard = class extends HTMLElement {
     const dark = this._opts.theme === "auto" ? !!hass.themes?.darkMode : this._opts.theme === "night";
     if (!w) {
       card.className = dark ? "night" : "";
+      this._paper();
       line.style.visibility = "hidden";
       this._set(top, this._error ? `<div class="when">Simple Status</div><p class="why">This home could not be read: ${esc(this._error)}</p>` : `<div class="when">Reading the house</div>`);
       return;
@@ -4134,9 +4154,12 @@ var SimpleStatusCard = class extends HTMLElement {
       this._goAt = performance.now();
       v.armed = null;
     }
-    card.className = [dark ? "night" : "", live && said.tone === "alarm" ? "alarm" : "", !live || at2 || st && said.tone !== "alarm" ? "then" : ""].filter(Boolean).join(" ");
+    const how = [dark ? "night" : "", live && said.tone === "alarm" ? "alarm" : "", !live || at2 || st && said.tone !== "alarm" ? "then" : ""].filter(Boolean).join(" ");
+    if (card.className !== how) card.className = how;
+    this._paper();
+    if (s?.shot?.line && !v.open) html += `<p class="saw">${tied(s.shot.line)}</p>`;
     this._set(top, html);
-    line.className = this._drag !== null || !away2 ? "line on" : "line";
+    line.className = this._drag !== null ? "line on" : "line";
     this._set(slot, this._slot(s, off));
     slot.className = `slot${!s ? " none" : s.shot?.url ? held ? " fill held" : at2 ? " fill kept" : " fill" : ""}`;
     if (st) {
@@ -4277,10 +4300,9 @@ var SimpleStatusCard = class extends HTMLElement {
     let words4 = [outSince(tr, tz, o, now)];
     if (at2) words4 = [this._warm(said, at2.e.t)];
     else if (tr.out) {
-      const st = standing(said, w, { inside: l.some((x) => x.going), starting: this._doubt === "starting" }), sel = v.sel === "lit";
+      const st = standing(said, w), sel = v.sel === "lit";
       const blind = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen.length ? "camera offline" : "", lit = st.lit && (this._touches("lit") && !this._stale ? [`<button class="u${sel ? " sel" : ""}" data-act="word" data-k="lit" aria-pressed="${sel}">${esc(st.lit)}</button>`] : st.lit);
-      const fine = st.fine.length === 2 ? "secure" : (st.fine[0] || "").toLowerCase(), long = [words4[0], fine, st.lit, st.heat].join("").length * 7 + 62 + (corner ? 56 : 0);
-      words4.push(...!blind && lit && fine && long <= this._box.width ? [fine] : [], blind || lit || fine, this._warm(said));
+      words4.push(blind || lit, this._warm(said));
     }
     let h = this._stale ? this._stood(false, o) : this._head(at2 ? at2.when : "", words4, corner, tr.out && !at2);
     h += this._tripTitle(said, now, o, tr.out && !at2);
@@ -4290,22 +4312,23 @@ var SimpleStatusCard = class extends HTMLElement {
     if (v.note) return [h, { say: "", keys: [] }];
     return [h, e ? this._shot(e, news.length === 1 && !e.cleared, tz, o) : null];
   }
-  /** The picture, with what it shows and no more: when it was stands under it on the line, or over the sentence while a finger is on it. */
+  /** The picture, and what the camera saw as the line under the sentence, where the sentence is not that itself. When it was stands under the picture on the line, or over the sentence while a finger is on it. */
   _shot(e, alone, tz, o) {
     const [at2, what] = label(e, alone, tz, { ...o, now: this._clock() }), stay2 = at2.split(" \xB7 ")[1], say2 = `${what}${stay2 ? ` \xB7 ${stay2}` : ""}`, pic = this._picOf(e);
-    return pic ? { say: "", keys: [], shot: { ...pic, at: "", what: say2, open: ours(e.path) } } : { say: esc(say2), keys: [] };
+    const rest = alone ? here([e], !!pic, tz, { ...o, now: this._clock() })[1] : !pic || e.words || stay2 ? say2 : "";
+    return pic ? { say: "", keys: [], shot: { ...pic, what: say2, line: esc(rest), open: ours(e.path) } } : { say: esc(rest), keys: [] };
   }
   /** What the home will do, or what the people here usually do, at about the time under the finger. */
   _later(nx, T, o) {
     const w = this._world, near = nx.soon.filter((s) => Math.abs(s.t - T) <= 1200).sort((a, b) => Math.abs(a.t - T) - Math.abs(b.t - T))[0], after = nx.soon.find((s) => s.t > T);
-    const person = (s) => s.entity?.startsWith("person."), at2 = (s) => clock(about(s.t), w.tz, { ...o, ampm: false });
-    const tell = (s) => s.kind === "set" ? `At ${clockWord(s.t, w.tz, { ...o, ampm: false })}, ${s.say}.` : person(s) ? `${s.say} around ${at2(s)}.` : `Around ${at2(s)}, usually ${s.say}.`;
-    const what = (s) => s.kind === "set" ? `${cap(s.say)}.` : person(s) ? `${s.say}.` : `Usually ${s.say}.`, when2 = near ? `${near.kind === "set" ? "" : "Around "}${near.kind === "set" ? cap(clockWord(near.t, w.tz, o)) : clock(about(near.t), w.tz, o)}` : clock(T, w.tz, o);
+    const person2 = (s) => s.entity?.startsWith("person."), at2 = (s) => clock(about(s.t), w.tz, { ...o, ampm: false });
+    const tell = (s) => s.kind === "set" ? `At ${clockWord(s.t, w.tz, { ...o, ampm: false })}, ${s.say}.` : person2(s) ? `${s.say} around ${at2(s)}.` : `Around ${at2(s)}, usually ${s.say}.`;
+    const what = (s) => s.kind === "set" ? `${cap(s.say)}.` : person2(s) ? `${s.say}.` : `Usually ${s.say}.`, when2 = near ? `${near.kind === "set" ? "" : "Around "}${near.kind === "set" ? cap(clockWord(near.t, w.tz, o)) : clock(about(near.t), w.tz, o)}` : clock(T, w.tz, o);
     let h = this._head(when2, [], ["now", "Back"]);
     h += `<h1>${esc(near ? what(near) : after ? "Nothing is set." : "Nothing more is set.")}</h1>`;
     const nights = near && isNight(near.t, w.tz) ? "nights" : "days";
     const why = !near ? after ? `Next: ${lower(tell(after))}` : "" : near.kind === "set" ? "" : near.of ? `On ${near.days} of the last ${near.of} ${nights}` : near.days ? `On ${near.days} recent days` : "";
-    const move = near?.kind === "usual" && !person(near) ? (this._moves || []).find((m) => m.entity === near.entity) : null;
+    const move = near?.kind === "usual" && !person2(near) ? (this._moves || []).find((m) => m.entity === near.entity) : null;
     if (why) h += `<p class="why">${esc(why)}</p>`;
     return [h, { say: "", keys: move ? [{ label: cap(move.name), move: move.entity, ask: true, quiet: true, does: move.does }] : [] }];
   }
@@ -4321,17 +4344,17 @@ var SimpleStatusCard = class extends HTMLElement {
     const soon = !pic && shown.pics.some((p) => ours(p) && !isEntity(p) && this._pics.has(p) && this._pics.get(p).url === void 0);
     const [t, rest] = here(many ? all : [e], !!pic || soon, tz, full), [hour2, own] = caption(shown, tz, o), what = many || lone ? own : rest, at2 = many ? hour2 : "";
     const when2 = (many ? all[0] : e).old ? label(many ? all[0] : e, false, tz, full)[0].split(" \xB7 ")[0] : many ? hoursOn(all[0].t, all[all.length - 1].t, now, tz, full) : hourOn(e.t, now, tz, full);
-    if (pic) return { t, when: when2, many, act: "", s: { say: "", keys: [], shot: { ...pic, at: at2, what, open: ours(shown.path), of: shown.key } } };
+    if (pic) return { t, when: when2, many, act: "", s: { say: "", keys: [], shot: { ...pic, what: own, line: what ? `${at2 ? `<b>${esc(at2)}</b> ` : ""}${esc(what)}` : "", open: ours(shown.path), of: shown.key } } };
     const act = ours(e.path) ? ' data-act="event"' : isEntity(e.open) && this._hass.states[e.open] ? ` data-act="open" data-k="${esc(e.open)}"` : "", line = `${at2 ? `<b>${esc(at2)}</b> \xB7 ` : ""}${esc(what)}`;
     return { t, when: when2, many, act, s: what ? { say: act && (many || lone) ? `<button class="u"${act}>${line}</button>` : line, keys: [] } : null };
   }
   /** What the screen would have said then; or what the finger found there on the line (held: a mark of the day, at: a thing of the trip). */
   _earlier(said, T, now, o, held, at2 = null) {
     const tr = this._trip, w = this._world, tz = w.tz, e = held || at2, calm2 = said.tone === "calm" || e?.kind === "danger", it = e && this._there(e, now, o, !calm2), quiet2 = !!tr && !e && calm2, st = standing(said, w);
-    const t = it && calm2 ? it.t : quiet2 ? told(until(this._news, T), !said.blind, tz, { ...o, now, then: true }) : text(said.title);
+    const t = it && calm2 ? it.t : quiet2 ? told(until(this._news, T), !said.blind, tz, { ...o, now }) : text(said.hero);
     let h = this._head(it ? it.when : tr ? hourOn(T, now, tz, o) : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", tr && !it?.many ? st.lit : "", said.loose.some((f) => f.group === "cold") ? "" : tr ? st.heat.split(" ")[0] : st.heat], ["now", "Back"]);
-    h += `<h1 class="${cut(t, it && calm2 || quiet2 && !/ quiet\.$/.test(t) ? "note" : said.tone)}">${it && calm2 ? it.act ? `<button${it.act}>${esc(t)}</button>` : esc(t) : quiet2 ? esc(t) : this._parts(said.title, "then")}</h1>`;
-    if (said.why && !(tr && e)) h += `<p class="why">${esc(said.why)}</p>`;
+    h += `<h1 class="${cut(t, it && calm2 || quiet2 && !/ quiet\.$/.test(t) ? "note" : said.tone)}">${it && calm2 ? it.act ? `<button${it.act}>${esc(t)}</button>` : esc(t) : quiet2 ? esc(t) : this._parts(said.hero, "then")}</h1>`;
+    if (said.why && !(tr && e)) h += `<p class="why">${tied(esc(said.why))}</p>`;
     if (said.body.length && !e && !tr) h += `<p class="body">${esc(text(said.body))}</p>`;
     if (e || tr) return [h, it ? it.s : null];
     const box = said.package?.path && Math.abs(said.package.since - T) <= SNAP;
@@ -4356,11 +4379,11 @@ var SimpleStatusCard = class extends HTMLElement {
     if (v.open === "list" && !said.loose.length) v.open = null;
     const one = st ? null : this._one(said, now);
     if (!one) v.sel = null;
-    const hero = text(said.title), out = this._trip?.out && !alarm, at2 = out ? this._picked(now, o) : null, seen2 = said.tone !== "calm" ? "" : said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
+    const hero = text(said.hero), out = this._trip?.out && !alarm, at2 = out ? this._picked(now, o) : null, seen2 = said.tone !== "calm" ? "" : said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
     const corner = v.open ? ["proof", "Close"] : at2 ? ["now", "Back"] : null;
     let h = st ? this._stood(alarm, o) : alarm ? this._head("", [said.who], null) : this._head(at2 ? at2.when : "", at2 ? [this._warm(said, at2.e.t)] : [out ? outSince(this._trip, w.tz, o, now) : said.who, seen2, said.loose.some((f) => f.group === "cold") ? "" : this._warm(said)], corner, !at2);
-    h += `<h1 class="${cut(hero, said.tone)}">${said.tone === "calm" && !at2 ? `<button data-act="proof">${esc(hero)}</button>` : this._parts(said.title, st ? "then" : "hero")}</h1>`;
-    if (said.tone === "note" && said.why) h += `<p class="why">${esc(v.open === "checked" && said.because ? said.because : said.why)}</p>`;
+    h += `<h1 class="${cut(hero, said.tone)}">${said.tone === "calm" && !at2 ? `<button data-act="proof">${esc(hero)}</button>` : this._parts(said.hero, st ? "then" : "hero")}</h1>`;
+    if (said.tone === "note" && said.why) h += `<p class="why">${tied(esc(v.open === "checked" && said.because ? [said.why, said.because].filter((x) => x && x !== said.odd).join(" ") : said.why))}</p>`;
     if (v.open === "list") h += this._list(said);
     else if (said.body.length) h += `<p class="body">${this._parts(said.body, st ? "then" : "body")}</p>`;
     if (v.open === "checked") h += this._checked(said);
@@ -4397,7 +4420,7 @@ var SimpleStatusCard = class extends HTMLElement {
     if (s.shot) {
       const was = this._shown.was;
       this._shown.url = s.shot.url;
-      h = `<button class="shot" data-act="event"${s.shot.of ? ` data-k="${esc(s.shot.of)}"` : ""}${was ? ` style="background-image:url(&quot;${esc(was)}&quot;)"` : ""}${s.shot.open ? "" : " disabled"}><img src="${esc(s.shot.url)}" data-pic="${esc(s.shot.id)}" alt=""><span>${s.shot.at ? `<b>${esc(s.shot.at)}</b> ` : ""}${esc(s.shot.what)}</span></button>`;
+      h = `<button class="shot" data-act="event" aria-label="${esc(s.shot.what)}"${s.shot.of ? ` data-k="${esc(s.shot.of)}"` : ""}${was ? ` style="background-image:url(&quot;${esc(was)}&quot;)"` : ""}${s.shot.open ? "" : " disabled"}><img src="${esc(s.shot.url)}" data-pic="${esc(s.shot.id)}" alt=""></button>`;
     }
     const li = link ? -1 : s.keys.findIndex((k) => k.link), lk = s.keys[li], busy = lk && this._doing(lk);
     if (say2 || link || lk) h += `<div class="cap${/class="u n"/.test(say2 || "") ? " names" : ""}"><span>${tied(say2 || "")}</span>${link ? `<button data-act="${esc(link[0])}" data-k="${esc(link[2] || "")}">${esc(link[1])}</button>` : lk ? `<button data-act="do" data-k="${li}"${busy || off ? " disabled" : ""}>${esc(busy || lk.label)}</button>` : ""}</div>`;

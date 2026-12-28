@@ -16,12 +16,14 @@ try:
 
         def shot(moment, w, h, card, touch=None, bar=True, pick=None, drag=None):
             pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
-            pg.goto(f"http://127.0.0.1:8097/demo/?s={moment}&bare=1&height={card}px")
+            pg.goto(f"http://127.0.0.1:8097/demo/?s={moment}&bare=1&own&height={card}px")
             pg.wait_for_selector("simple-status-card h1")
             dark = moment in "ABDGMN"
+            pg.wait_for_timeout(300)
+            tint = pg.evaluate("getComputedStyle(document.querySelector('hui-view-background')).backgroundColor")  # (a page of the card's own: all of it is its paper)
             if bar:
-                pg.evaluate("(h) => document.body.insertAdjacentHTML('afterbegin', h)", BAR % ("#cfcabf" if dark else "#55524b"))
-            pg.add_style_tag(content=f"body{{background:{'#08090a' if dark else '#ece7dc'}!important}}.wrap{{max-width:none!important;padding:{'8px 14px' if bar else '0'}!important}}")
+                pg.evaluate("(h) => document.body.insertAdjacentHTML('afterbegin', h)", BAR % ("#fff6ee" if moment == "D" else "#cfcabf" if dark else "#55524b"))
+            pg.add_style_tag(content=f"html,body{{background:{tint}!important}}.wrap{{padding:{'8px 16px' if bar else '14px 20px 0'}!important}}hui-view-container{{min-height:0!important}}")
             pg.wait_for_timeout(1000)
             if touch:
                 pg.locator(f"simple-status-card [data-k='{touch}']").first.click()
@@ -38,7 +40,7 @@ try:
                 pg.mouse.move(x(drag), l["y"] + 36, steps=5)
                 pg.mouse.up()
                 pg.wait_for_timeout(700)
-            png = pg.screenshot() if bar else pg.locator("simple-status-card").screenshot(omit_background=True)
+            png = pg.screenshot()
             pg.close()
             return png
 
@@ -53,7 +55,7 @@ try:
 
         # The same home on a foldable: open on its side, and closed.
         tag = lambda png, w, r: f'<img src="data:image/png;base64,{base64.b64encode(png).decode()}" style="width:{w}px;border-radius:{r}px;border:9px solid #1d1f23;box-shadow:0 0 0 1px #0004,0 26px 50px #0005;background:#121315">'
-        wide, closed = shot("B", 951, 669, 520, "lock.back_door", bar=False), shot("E", 430, 678, 520, bar=False, pick=1)
+        wide, closed = shot("B", 951, 640, 600, "lock.back_door", bar=False), shot("E", 430, 640, 600, bar=False, pick=1)
         pg = b.new_page(viewport={"width": 1400, "height": 640}, device_scale_factor=1.5)
         pg.set_content(f"<style>body{{margin:0;height:640px;display:flex;align-items:center;justify-content:center;gap:46px;background:transparent}}</style>{tag(wide, 880, 40)}{tag(closed, 400, 40)}")
         pg.wait_for_timeout(500)
