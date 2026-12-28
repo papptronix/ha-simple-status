@@ -230,3 +230,22 @@ def test_one_line_has_no_hint_where_something_needs_a_hand(page, moment):
     pg = page(moment, engine="webkit", width=370, height=560, own=True, look="one-line")
     pg.wait_for_timeout(600)
     assert not pg.evaluate(HINT)["dot"]
+
+
+@pytest.mark.parametrize("theme", ["paper", "night"])
+@pytest.mark.parametrize("look", LOOKS)
+def test_only_what_does_not_answer_has_the_colour_of_a_warning(page, look, theme):
+    """What was checked, opened: the name and "not answering" are gold (amber), heavier than the rest, and the good news beside them is not."""
+    pg = page("J", width=370, height=678, look=look, own=True)
+    pg.goto(f"{pg.url}&theme={theme}")
+    pg.wait_for_selector("simple-status-card h1")
+    pg.wait_for_timeout(600)
+    pg.locator("simple-status-card [data-act=proof]").first.click()
+    pg.wait_for_timeout(600)
+    row, bad = pg.locator("simple-status-card .list li.no"), pg.locator("simple-status-card .list li.no .amiss")
+    assert bad.count() == 1 and " ".join(bad.inner_text().split()) == "back door not answering" and "front door locked" in row.inner_text()
+    look_of = "e => { const c = getComputedStyle(e); return [c.color, +c.fontWeight]; }"
+    late = pg.evaluate("() => { const h = card.shadowRoot.querySelector('ha-card'), p = document.createElement('i'); p.style.color = 'var(--late)'; h.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }")
+    good = pg.locator("simple-status-card .list li:not(.no) > span").first.evaluate(look_of)
+    assert bad.evaluate(look_of) == [late, 600] and bad.locator("button").evaluate(look_of) == [late, 600]
+    assert row.locator("> span").evaluate(look_of)[0] != late and good[0] != late and good[1] < 600

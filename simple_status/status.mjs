@@ -1,4 +1,4 @@
-// Simple Status 0.13.0 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.13.1 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -1391,14 +1391,16 @@ function checked(w, T, x, going, past2) {
     return { u, a: s ? { ...a, on: null, since: T - s } : a };
   });
   const stuck = new Set(x.facts.filter((f) => f.how).map((f) => f.u.key));
+  const usualOpen = /* @__PURE__ */ new Set([...x.passing, ...x.facts.filter((f) => f.tier === "going" && (f.group === "unlocked" || f.group === "open")).map((f) => f.u.key)]);
   const tell2 = (list2, fine, one2, many2) => {
     if (!list2.length) return null;
     const blind2 = list2.filter((i) => i.a.on === null && i.a.since !== null && !i.u.quiet), on = list2.filter((i) => i.a.on === true), seen2 = list2.filter((i) => i.a.on !== null);
     if (!seen2.length && !blind2.length) return null;
     const n2 = seen2.length - on.length, bits = [], bare5 = (i) => (i.u.label || i.u.name).replace(/^the /, "");
-    if (seen2.length > 1 || seen2.length && !on.length) bits.push([on.length ? `${n2} of ${seen2.length} ${seen2.length === 1 ? one2 : many2} ${fine}` : seen2.length === 1 ? `${fine === "quiet" ? `${(DANGER[seen2[0].u.cls] || "").toLowerCase()} alarm`.trim() : bare5(seen2[0])} ${fine}` : `${seen2.length} ${many2} ${fine}`]);
-    if (on.length && seen2.length === 1) bits.push([`${words2(on.slice(0, 3).map(bare5))} ${fine === "dry" ? "wet" : fine === "locked" ? on.some((i) => stuck.has(i.u.key)) ? "not locked" : "unlocked" : fine === "quiet" ? "sounding" : "open"}`]);
-    if (blind2.length) bits.push([...and(blind2.slice(0, 3).map((i) => [{ t: bare5(i), k: i.u.key }])), " not answering"]);
+    const odd = on.some((i) => !usualOpen.has(i.u.key)), mark = (t) => odd ? { t, no: true } : t;
+    if (seen2.length > 1 || seen2.length && !on.length) bits.push([on.length ? mark(`${n2} of ${seen2.length} ${seen2.length === 1 ? one2 : many2} ${fine}`) : seen2.length === 1 ? `${fine === "quiet" ? `${(DANGER[seen2[0].u.cls] || "").toLowerCase()} alarm`.trim() : bare5(seen2[0])} ${fine}` : `${seen2.length} ${many2} ${fine}`]);
+    if (on.length && seen2.length === 1) bits.push([mark(`${words2(on.slice(0, 3).map(bare5))} ${fine === "dry" ? "wet" : fine === "locked" ? on.some((i) => stuck.has(i.u.key)) ? "not locked" : "unlocked" : fine === "quiet" ? "sounding" : "open"}`)]);
+    if (blind2.length) bits.push([...and(blind2.slice(0, 3).map((i) => [{ t: bare5(i), k: i.u.key }])), " not answering"].map((p) => typeof p === "string" ? { t: p, no: true } : { ...p, no: true }));
     const parts2 = joined(bits, ", ");
     return { ok: !on.length && !blind2.length, blind: blind2.length > 0, on: on.length, parts: parts2, text: text(parts2), all: seen2.length > 0 && !on.length && !blind2.length };
   };
@@ -1412,7 +1414,6 @@ function checked(w, T, x, going, past2) {
     return { parts: parts2, text: text(parts2) };
   };
   const loose = x.facts.filter((f) => f.tier === "loose");
-  const usualOpen = /* @__PURE__ */ new Set([...x.passing, ...x.facts.filter((f) => f.tier === "going" && (f.group === "unlocked" || f.group === "open")).map((f) => f.u.key)]);
   if (locks || doors) rows.push({ name: "Secure", ok: [locks, doors].every((r) => !r || r.ok || !r.blind && at2((u) => u.kind === "lock" || u.kind === "door").filter((i) => i.a.on).every((i) => usualOpen.has(i.u.key))), blind: !!(locks?.blind || doors?.blind), ...join(locks, doors) });
   if (leaks || smoke) rows.push({ name: "Safe", ok: [leaks, smoke].every((r) => !r || r.ok), blind: !!(leaks?.blind || smoke?.blind), ...join(leaks, smoke) });
   const warm = w.units.filter((u) => u.kind === "climate").map((u) => ({ ...w.climateAt(u, T), key: u.key })).filter((r) => known(r.current) && Number.isFinite(+r.current)).sort((a, b) => a.current - b.current);
@@ -2642,7 +2643,6 @@ var STYLE = `
 /* (a large house: the lines go on under the edge, and only they scroll) */
 :host([look="one-line"][open]) .top { min-height: 0; display: flex; flex-direction: column; } :host([look="one-line"][open]) .top > * { flex: none; }
 :host([look="one-line"][open]) .top > .list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; padding-bottom: 18px; -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); } :host([look="one-line"][open]) .grow { min-height: 0; }
- :host([look="one-line"]) .list li.no { color: var(--ink); }
 /* Open, the thing at the foot is as wide as the page; on its side it has the right half, where a thumb is, and the words the left. */
 @container (min-width: 560px) { :host([look="one-line"]) .slot { width: 100%; align-self: stretch; } }
 @media (min-aspect-ratio: 1/1) { @container (min-width: 560px) {
@@ -4540,7 +4540,9 @@ button.go:active { transform: scale(.985); }
 
 .list { margin: 8px 0 0; padding: 0; list-style: none; }
 .list li { display: grid; grid-template-columns: 20px 1fr; align-items: baseline; padding: 3.5px 0; font-size: 14px; line-height: 20px; color: var(--soft); }
-.list li em { font-style: normal; color: var(--soft); } .list li.no { color: var(--late); }
+.list li em { font-style: normal; color: var(--soft); }
+/* What is not as it should be has the colour of a warning, its name too, and only that much of the row: not the good news beside it. */
+.list .no em, .list .no .amiss, .list .no .amiss .u.n { color: var(--late); } .list .no .amiss { font-weight: 600; }
 .list .u { position: relative; } .list .u::after { content: ""; position: absolute; inset: -6px 0; }
 .list li.pick { display: block; padding: 0; } .list .pick .row { display: block; width: 100%; padding: 9px 0; } .list .pick b, .list .pick span { display: block; } .list .pick span { font-size: 13.5px; } .list .pick .sel b { color: var(--late); }
 
@@ -4705,7 +4707,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.13.0" : "dev";
+var VERSION = true ? "0.13.1" : "dev";
 var TAG = "simple-status-card";
 var esc2 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -5831,8 +5833,10 @@ var SimpleStatusCard = class extends HTMLElement {
     return v.sel ? touch(this._world, said, v.sel, now, this._hass, t && t.entity === v.sel ? t.side : void 0) : null;
   }
   /** Words outside the sentence (a row of what was checked, the line over the button): a name that can be touched is a button, the rest is read. */
+  /** no: that part is not as it should be; parts of it that follow each other are one. */
   _bits(parts2, live = true) {
-    return parts2.map((p) => typeof p === "string" ? tied(esc2(p)) : live && this._touches(p.k) ? `<button class="u n" data-act="word" data-k="${esc2(p.k)}">${esc2(p.t)}</button>` : esc2(p.t)).join("");
+    const one = (p) => live && p.k && this._touches(p.k) ? `<button class="u n" data-act="word" data-k="${esc2(p.k)}">${esc2(p.t)}</button>` : tied(esc2(p.t ?? p));
+    return parts2.map((p, i) => p.no ? `${parts2[i - 1]?.no ? "" : '<span class="amiss">'}${one(p)}${parts2[i + 1]?.no ? "" : "</span>"}` : one(p)).join("");
   }
   /** The touched thing's name: the way to its own page in Home Assistant, when it has one. */
   _name(one) {
@@ -6493,7 +6497,7 @@ var SimpleStatusCard = class extends HTMLElement {
     if (said.people && (!said.who || /^\d/.test(said.who))) h += `<li><em>\xB7</em><span>${esc2(said.people)}</span></li>`;
     for (const r of said.checked) {
       if (r.name === "Inside" || r.name === "Seen" || r.name === "In order" && !r.ok && !r.more?.length) continue;
-      h += `<li class="${r.ok ? "" : "no"}"><em>${r.blind ? "?" : r.ok ? "\u2713" : "!"}</em><span>${r.parts ? this._bits(r.parts, live) : tied(esc2(cap(r.text)))}</span></li>`;
+      h += `<li class="${r.ok ? "" : "no"}"><em>${r.blind ? "?" : r.ok ? "\u2713" : "!"}</em><span>${this._bits(r.parts || [r.ok ? cap(r.text) : { t: cap(r.text), no: true }], live)}</span></li>`;
       for (const a of r.more || []) h += `<li><em>\xB7</em><span>${live ? `<button class="u" data-act="word" data-k="${esc2(a.key)}">${esc2(cap(a.text))}</button>` : esc2(cap(a.text))}</span></li>`;
     }
     if (said.later) h += `<li><em>\xB7</em><span>${this._bits(said.wait, live)}</span></li>`;

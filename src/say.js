@@ -194,16 +194,19 @@ function checked(w, T, x, going, past) {
   const grace = w.dark() ? 0 : undefined;
   const at = (pred) => w.units.filter(pred).map((u) => { const a = w.active(u, T), s = a.on !== null ? w.silence(u, T, grace) : 0; return { u, a: s ? { ...a, on: null, since: T - s } : a }; });
   const stuck = new Set(x.facts.filter((f) => f.how).map((f) => f.u.key)); // a lock on its way or jammed: not "unlocked"
+  const usualOpen = new Set([...x.passing, ...x.facts.filter((f) => f.tier === "going" && (f.group === "unlocked" || f.group === "open")).map((f) => f.u.key)]); // open, and nothing to worry about
+  // (What is not as it should be is marked, `no`: the page can show that much of a row in its own colour, and not the good news beside it.)
   const tell = (list, fine, one, many) => {
     if (!list.length) return null;
     const blind = list.filter((i) => i.a.on === null && i.a.since !== null && !i.u.quiet), on = list.filter((i) => i.a.on === true), seen = list.filter((i) => i.a.on !== null);
     if (!seen.length && !blind.length) return null; // (off on purpose: nothing to say of it)
     const n = seen.length - on.length, bits = [], bare = (i) => (i.u.label || i.u.name).replace(/^the /, "");
     // (Of several, what is open or unlocked is counted, not named again: the sentence names it, or the line under it.)
-    if (seen.length > 1 || (seen.length && !on.length)) bits.push([on.length ? `${n} of ${seen.length} ${seen.length === 1 ? one : many} ${fine}` : seen.length === 1 ? `${fine === "quiet" ? `${(DANGER[seen[0].u.cls] || "").toLowerCase()} alarm`.trim() : bare(seen[0])} ${fine}` : `${seen.length} ${many} ${fine}`]);
-    if (on.length && seen.length === 1) bits.push([`${words(on.slice(0, 3).map(bare))} ${fine === "dry" ? "wet" : fine === "locked" ? (on.some((i) => stuck.has(i.u.key)) ? "not locked" : "unlocked") : fine === "quiet" ? "sounding" : "open"}`]);
+    const odd = on.some((i) => !usualOpen.has(i.u.key)), mark = (t) => (odd ? { t, no: true } : t);
+    if (seen.length > 1 || (seen.length && !on.length)) bits.push([on.length ? mark(`${n} of ${seen.length} ${seen.length === 1 ? one : many} ${fine}`) : seen.length === 1 ? `${fine === "quiet" ? `${(DANGER[seen[0].u.cls] || "").toLowerCase()} alarm`.trim() : bare(seen[0])} ${fine}` : `${seen.length} ${many} ${fine}`]);
+    if (on.length && seen.length === 1) bits.push([mark(`${words(on.slice(0, 3).map(bare))} ${fine === "dry" ? "wet" : fine === "locked" ? (on.some((i) => stuck.has(i.u.key)) ? "not locked" : "unlocked") : fine === "quiet" ? "sounding" : "open"}`)]);
     // (What does not answer is named as a word: touched, it says since when, and its name there opens its own page.)
-    if (blind.length) bits.push([...and(blind.slice(0, 3).map((i) => [{ t: bare(i), k: i.u.key }])), " not answering"]);
+    if (blind.length) bits.push([...and(blind.slice(0, 3).map((i) => [{ t: bare(i), k: i.u.key }])), " not answering"].map((p) => (typeof p === "string" ? { t: p, no: true } : { ...p, no: true })));
     const parts = joined(bits, ", ");
     return { ok: !on.length && !blind.length, blind: blind.length > 0, on: on.length, parts, text: text(parts), all: seen.length > 0 && !on.length && !blind.length };
   };
@@ -214,7 +217,6 @@ function checked(w, T, x, going, past) {
   const smoke = tell(at((u) => u.kind === "bad" && ALARM.has(u.cls) && u.cls !== "moisture"), "quiet", "alarm", "alarms");
   const rows = [], join = (...p) => { const parts = joined(p.filter(Boolean).map((r) => r.parts), " · "); return { parts, text: text(parts) }; };
   const loose = x.facts.filter((f) => f.tier === "loose");
-  const usualOpen = new Set([...x.passing, ...x.facts.filter((f) => f.tier === "going" && (f.group === "unlocked" || f.group === "open")).map((f) => f.u.key)]); // open, and nothing to worry about
   if (locks || doors) rows.push({ name: "Secure", ok: [locks, doors].every((r) => !r || r.ok || (!r.blind && at((u) => u.kind === "lock" || u.kind === "door").filter((i) => i.a.on).every((i) => usualOpen.has(i.u.key)))), blind: !!(locks?.blind || doors?.blind), ...join(locks, doors) });
   if (leaks || smoke) rows.push({ name: "Safe", ok: [leaks, smoke].every((r) => !r || r.ok), blind: !!(leaks?.blind || smoke?.blind), ...join(leaks, smoke) });
   const warm = w.units.filter((u) => u.kind === "climate").map((u) => ({ ...w.climateAt(u, T), key: u.key })).filter((r) => known(r.current) && Number.isFinite(+r.current)).sort((a, b) => a.current - b.current);

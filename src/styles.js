@@ -105,7 +105,9 @@ button.go:active { transform: scale(.985); }
 
 .list { margin: 8px 0 0; padding: 0; list-style: none; }
 .list li { display: grid; grid-template-columns: 20px 1fr; align-items: baseline; padding: 3.5px 0; font-size: 14px; line-height: 20px; color: var(--soft); }
-.list li em { font-style: normal; color: var(--soft); } .list li.no { color: var(--late); }
+.list li em { font-style: normal; color: var(--soft); }
+/* What is not as it should be has the colour of a warning, its name too, and only that much of the row: not the good news beside it. */
+.list .no em, .list .no .amiss, .list .no .amiss .u.n { color: var(--late); } .list .no .amiss { font-weight: 600; }
 .list .u { position: relative; } .list .u::after { content: ""; position: absolute; inset: -6px 0; }
 .list li.pick { display: block; padding: 0; } .list .pick .row { display: block; width: 100%; padding: 9px 0; } .list .pick b, .list .pick span { display: block; } .list .pick span { font-size: 13.5px; } .list .pick .sel b { color: var(--late); }
 

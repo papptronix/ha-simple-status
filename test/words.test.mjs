@@ -12,7 +12,8 @@ const H = 3600, MIN = 60, LONG = NOW - 30 * DAY; // NOW: Tuesday 11:30 PM
 const on = (n, r) => [n, r, {}, "on"];
 /** On every evening from this hour (and so tonight): lights as usual. */
 const evenings = (...from) => Object.fromEntries(from.map(([e, h]) => [e, [[LONG, "off"], ...daily(NOW, h, 24, "on", "off")]]));
-const words = (parts) => parts.filter((p) => typeof p !== "string").map((p) => [p.t, p.k]);
+const words = (parts) => parts.filter((p) => p.k).map((p) => [p.t, p.k]);
+const amiss = (parts) => parts.filter((p) => p.no).map((p) => p.t).join(""); // what a row of what was checked says is not as it should be
 const row = (s, name) => s.checked.find((r) => r.name === name);
 const ROOMS = { a: "Bedroom", b: "Garage", c: "Hall", d: "Kitchen", e: "Den", f: "Office" };
 
@@ -85,6 +86,7 @@ test("a thing that does not answer is a word: when it went silent, and its own p
   assert.equal(row(s, "Secure").text, "back door locked, front door not answering");
   assert.deepEqual(words(row(s, "Secure").parts), [["front door", "lock.front"]]);
   assert.equal(text(row(s, "Secure").parts), row(s, "Secure").text);
+  assert.equal(amiss(row(s, "Secure").parts), "front door not answering", "only that much of the row is a warning, not “back door locked”");
   assert.equal(touch(m.world, s, "lock.back", NOW, hass), null, "a lock that answers and is locked is no word");
 
   // Silent for ten minutes: not in the sentence yet, but said under what was checked, and a word there.
@@ -119,6 +121,17 @@ test("a leak sensor that does not answer is a word too, and two silent things ar
   assert.deepEqual(touch(m.world, s, "binary_sensor.leak", NOW, hass), { title: "Hall sensor", text: "not answering since 10:50 PM", open: "binary_sensor.leak", keys: [] });
   assert.deepEqual(words(row(s, "Safe").parts), [["hall", "binary_sensor.leak"]]);
   assert.deepEqual(words(row(s, "Secure").parts), [["kitchen door", "binary_sensor.door"]]);
+});
+
+test("what was checked: only what is not as it should be is a warning, and nothing is while all is as usual", () => {
+  const home = (change) => tiny({ things: { "person.sam": ["Sam", null, {}, "home"], "lock.back": ["Back door", null, {}, "locked"], "lock.front": ["Front door", null, {}, "locked"],
+    "binary_sensor.sink": ["Sink", null, { device_class: "moisture" }, "off"], "binary_sensor.tub": ["Tub", null, { device_class: "moisture" }, "off"], ...change } }).tell();
+  assert.deepEqual(home({}).checked.map((r) => amiss(r.parts || [])), home({}).checked.map(() => ""));
+  const open = home({ "lock.back": ["Back door", null, {}, "unlocked", NOW - 3 * H], "person.sam": ["Sam", null, {}, "not_home", NOW - 2 * H] }); // left unlocked, nobody home
+  assert.equal(open.tone, "note");
+  assert.deepEqual([row(open, "Secure").ok, amiss(row(open, "Secure").parts), amiss(row(open, "Safe").parts)], [false, "1 of 2 doors locked", ""]);
+  const now = home({ "lock.back": ["Back door", null, {}, "unlocked", NOW - 60] }); // just unlocked, somebody home: nothing to worry about
+  assert.deepEqual([row(now, "Secure").text, row(now, "Secure").ok, amiss(row(now, "Secure").parts)], ["1 of 2 doors locked", true, ""]);
 });
 
 // ---- What can wait -----------------------------------------------------------------------------------------------
@@ -215,7 +228,7 @@ test("on the card: a lock that does not answer is a word in the sentence and in 
   assert.deepEqual(c.el.events.filter((e) => e.type === "hass-more-info").map((e) => e.detail.entityId), ["lock.back_door"]);
   tap(c.el, "word", "lock.back_door"); frame(); advance(1000);
   tap(c.el, "proof"); frame();
-  assert.match(top(c.el), /<em>\?<\/em><span>front door locked, <button class="u n" data-act="word" data-k="lock\.back_door">back door<\/button> not answering · garage door closed<\/span>/);
+  assert.match(top(c.el), /<em>\?<\/em><span>front door locked, <span class="amiss"><button class="u n" data-act="word" data-k="lock\.back_door">back door<\/button> not answering<\/span> · garage door closed<\/span>/);
   tap(c.el, "word", "lock.back_door"); frame(); advance(1000);
   assert.equal(caption(c.el), "Back door not answering since 4:40 PM");
   assert.deepEqual(c.calls, [], "nothing is sent");

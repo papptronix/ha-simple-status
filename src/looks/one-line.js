@@ -57,7 +57,6 @@ export const STYLE = `
 /* (a large house: the lines go on under the edge, and only they scroll) */
 :host([look="one-line"][open]) .top { min-height: 0; display: flex; flex-direction: column; } :host([look="one-line"][open]) .top > * { flex: none; }
 :host([look="one-line"][open]) .top > .list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; padding-bottom: 18px; -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); } :host([look="one-line"][open]) .grow { min-height: 0; }
- :host([look="one-line"]) .list li.no { color: var(--ink); }
 /* Open, the thing at the foot is as wide as the page; on its side it has the right half, where a thumb is, and the words the left. */
 @container (min-width: 560px) { :host([look="one-line"]) .slot { width: 100%; align-self: stretch; } }
 @media (min-aspect-ratio: 1/1) { @container (min-width: 560px) {

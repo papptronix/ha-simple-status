@@ -722,7 +722,11 @@ class SimpleStatusCard extends HTMLElement {
   /** What the touched word offers now. A thermostat in Auto stays on the side being moved while its number is on its way. */
   _one(said, now) { const v = this._view, t = v.temp; return v.sel ? touch(this._world, said, v.sel, now, this._hass, t && t.entity === v.sel ? t.side : undefined) : null; }
   /** Words outside the sentence (a row of what was checked, the line over the button): a name that can be touched is a button, the rest is read. */
-  _bits(parts, live = true) { return parts.map((p) => (typeof p === "string" ? tied(esc(p)) : live && this._touches(p.k) ? `<button class="u n" data-act="word" data-k="${esc(p.k)}">${esc(p.t)}</button>` : esc(p.t))).join(""); }
+  /** no: that part is not as it should be; parts of it that follow each other are one. */
+  _bits(parts, live = true) {
+    const one = (p) => (live && p.k && this._touches(p.k) ? `<button class="u n" data-act="word" data-k="${esc(p.k)}">${esc(p.t)}</button>` : tied(esc(p.t ?? p)));
+    return parts.map((p, i) => (p.no ? `${parts[i - 1]?.no ? "" : '<span class="amiss">'}${one(p)}${parts[i + 1]?.no ? "" : "</span>"}` : one(p))).join("");
+  }
   /** The touched thing's name: the way to its own page in Home Assistant, when it has one. */
   _name(one) { return one.open && this._hass.states[one.open] ? `<button class="u" data-act="open" data-k="${esc(one.open)}">${esc(one.title)}</button>` : `<b>${esc(one.title)}</b>`; }
   /**
@@ -1247,7 +1251,7 @@ class SimpleStatusCard extends HTMLElement {
     if (said.people && (!said.who || /^\d/.test(said.who))) h += `<li><em>·</em><span>${esc(said.people)}</span></li>`;
     for (const r of said.checked) {
       if (r.name === "Inside" || r.name === "Seen" || (r.name === "In order" && !r.ok && !r.more?.length)) continue; // (what is not in order is the sentence)
-      h += `<li class="${r.ok ? "" : "no"}"><em>${r.blind ? "?" : r.ok ? "✓" : "!"}</em><span>${r.parts ? this._bits(r.parts, live) : tied(esc(cap(r.text)))}</span></li>`;
+      h += `<li class="${r.ok ? "" : "no"}"><em>${r.blind ? "?" : r.ok ? "✓" : "!"}</em><span>${this._bits(r.parts || [r.ok ? cap(r.text) : { t: cap(r.text), no: true }], live)}</span></li>`;
       for (const a of r.more || []) h += `<li><em>·</em><span>${live ? `<button class="u" data-act="word" data-k="${esc(a.key)}">${esc(cap(a.text))}</button>` : esc(cap(a.text))}</span></li>`;
     }
     if (said.later) h += `<li><em>·</em><span>${this._bits(said.wait, live)}</span></li>`;
