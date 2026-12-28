@@ -1,8 +1,8 @@
 // One line. One sentence, one grey line under it, one thing under that.
 // The grey line always says the most useful thing there is: when it came and what the camera saw, for how long, else what is on; and it ends
 // in the caret, which opens all that was checked. The one thing is the button that puts it right, else the picture of what is new, else nothing.
-// The day has no place on the page: a finger that slides sideways, anywhere, brings it, and the full stop of the sentence is its dot.
-//
+// Of the day only a hint stands at the foot, and not while something needs a hand: a point that is now, with the line fading away beside it. A
+// finger that slides sideways, anywhere on the page, draws the line out of it, and the full stop of the sentence comes down as its dot.
 import { carry, fresh, letGo, starts, still } from "./flick.js";
 export const STYLE = `
 :host([look="one-line"]) ha-card { --gold: #9A6C0C; --goldink: #1D1B18; --mark: var(--gold); --late: var(--gold); --rule: #DCD5C6; }
@@ -39,12 +39,14 @@ export const STYLE = `
 :host([look="one-line"]) .cap b { font-weight: 400; } :host([look="one-line"]) .does { margin-top: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 20px; }
 /* The day: there while it is measured, in the place of the one thing. */
 :host([look="one-line"]) .line { position: absolute; left: var(--side); right: var(--side); bottom: 2px; pointer-events: none; }
-:host([look="one-line"]) .line .marks { opacity: 0; transition: opacity .22s; }
+:host([look="one-line"]) .line .marks { --hr: 46px; opacity: 0; transition: opacity .22s, --hr .36s cubic-bezier(.3,.7,.3,1); } :host([look="one-line"][day]) .line .marks { --hr: 1500px; } :host([look="one-line"][tone="calm"]) .line .marks { opacity: 1; }
+:host([look="one-line"]) .line .marks:not(.wide) { --a: calc(var(--hx, 100%) - var(--hr)); --b: calc(var(--hx, 100%) + var(--hr)); -webkit-mask-image: linear-gradient(90deg, transparent var(--a), #000 calc(var(--a) + 44px), #000 calc(var(--b) - 44px), transparent var(--b)); mask-image: linear-gradient(90deg, transparent var(--a), #000 calc(var(--a) + 44px), #000 calc(var(--b) - 44px), transparent var(--b)); margin: 0 -18px; border: solid transparent; border-width: 0 18px; }
+:host([look="one-line"]) .marks > * { transition: opacity .22s; } :host([look="one-line"][tone="calm"]:not([day])) .marks > :not(.track) { opacity: 0; } :host([look="one-line"][tone="calm"]:not([day])) .track { background: var(--soft); opacity: .8; }
 :host([look="one-line"]) .knob { visibility: hidden; transition: width .14s, height .14s, margin .14s, top .14s, box-shadow .14s; }
 :host([look="one-line"][day]) .line .marks { opacity: 1; }
-:host([look="one-line"][day]) .knob { visibility: visible; }
+:host([look="one-line"][day]) .knob { visibility: visible; } :host([look="one-line"][tone="calm"]:not([day])) .knob, :host([look="one-line"][tone="calm"]:not([day])) .knob.lens { visibility: visible; top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; background: var(--soft); box-shadow: none; }
 :host([look="one-line"]) :is(.hours, .name) { display: none; }
-:host([look="one-line"][day]) .wide { padding-bottom: 66px; } :host([look="one-line"][touch]:not([past])) .slot:not(.fill) { visibility: hidden; } /* (a finger at now: the button waits for it to be lifted) */
+:host([look="one-line"][day]) .wide, :host([look="one-line"][tone="calm"]) .wide { padding-bottom: 66px; } /* (the line has its room at rest already: nothing moves when it comes) */ :host([look="one-line"][touch]:not([past])) .slot:not(.fill) { visibility: hidden; } /* (a finger at now: the button waits for it to be lifted) */
 :host([look="one-line"]) .ev.sel { box-shadow: 0 0 0 2.5px var(--bg); }
 :host([look="one-line"]) .track { height: 1px; } :host([look="one-line"]) .seg.in, :host([look="one-line"]) .seg.out { top: 35.5px; height: 1px; border-radius: 0; background: var(--soft); } :host([look="one-line"]) .seg.late { top: 34.5px; height: 3px; background: var(--ink); } :host([look="one-line"]) .line .ev.bad { background: var(--ink); }
 :host([look="one-line"]) .knob, :host([look="one-line"]) .knob.lens, :host([look="one-line"]) .knob.lens.small { background: var(--gold); top: 28px; width: 16px; height: 16px; margin-left: -8px; box-shadow: 0 0 0 4px var(--bg); }
@@ -64,7 +66,7 @@ export const STYLE = `
   :host([look="one-line"]) .wide h1:not(.big), :host([look="one-line"]) .wide:has(.slot.fill) h1:not(.big) { font-size: clamp(28px, 5.4cqi, 44px); }
   :host([look="one-line"]) .slot:not(.none), :host([look="one-line"]) .slot.fill { position: absolute; right: var(--side); bottom: 10px; width: calc(50% - 18px); }
   :host([look="one-line"]:not([own])) .slot:not(.none), :host([look="one-line"]:not([own])) .slot.fill { bottom: 22px; }
-  :host([look="one-line"]) .slot.fill { top: 4px; margin: 0; transition: bottom .26s cubic-bezier(.3,.7,.2,1); } :host([look="one-line"][day]) .slot:not(.none) { margin: 0; bottom: 74px; }
+  :host([look="one-line"]) .slot.fill { top: 4px; margin: 0; transition: bottom .26s cubic-bezier(.3,.7,.2,1); } :host([look="one-line"][day]) .slot:not(.none), :host([look="one-line"][tone="calm"]) .slot:not(.none) { margin: 0; bottom: 74px; } :host([look="one-line"][day]:not([own])) .slot:not(.none), :host([look="one-line"][tone="calm"]:not([own])) .slot:not(.none) { bottom: 88px; }
   :host([look="one-line"]) .slot:not(.none):not(.fill) { width: calc(45% - 14px); } :host([look="one-line"]) .list { width: 55%; } :host([look="one-line"]) .top:has(~ .slot.fill) { width: calc(50% - 18px); }
 } }
 `;
@@ -81,6 +83,7 @@ const short = (html) => { const s = bare(html.replace(/<\/?span[^>]*>/g, "")); r
   .replace(/^Your bed is at /, "bed at ").replace(/^The /, "").replace(/, as usual at this hour$/, ""); };
 
 export function lay(P) {
+  try { CSS.registerProperty({ name: "--hr", syntax: "<length>", inherits: true, initialValue: "46px" }); } catch (_) { /* had it, or draws at once */ }
   const { _build, _render, _gone, _now, _earlier, _later, _slot, _set, _knob, _click } = P;
   P._sub = { words: [], when: "", out: null, slid: false, page: null }; // (words, when: what the line over the sentence would have said; out: the day is on the page; slid: this touch was no tap)
 
@@ -165,6 +168,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
   P._knob = function (x, width, how, who, zoom) {
     this._knobWas = who === "finger" && this._knobWas?.who !== "finger" ? null : this._knobWas;
     _knob.call(this, x, width, how, who, zoom);
+    if (who === "now") this.shadowRoot.querySelector(".marks").style.setProperty("--hx", `${(x + 18).toFixed(1)}px`); // (where the hint stands)
     const near = this._trip && this._pick !== null && this.shadowRoot.querySelector(".ev.held:not(.bare)") && (this._spots || []).some((s) => Math.abs(s.x - x) < 7);
     this.shadowRoot.querySelector(".knob").classList.toggle("hoop", !!near);
   };

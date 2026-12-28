@@ -45,7 +45,7 @@ What the card knows and says is the same in all of them. Choose under **Look** i
 
 | Look | What you see | What a finger does |
 |---|---|---|
-| **One line** (the default) | A sentence, one grey line with the most useful facts, and one thing under it: a button, a picture, or nothing | Slide sideways anywhere for the day; the gold full stop becomes its dot. Flick the picture up to put it away |
+| **One line** (the default) | A sentence, one grey line with the most useful facts, and one thing under it: a button, a picture, or nothing. At the foot a dot with a bit of line that fades away: now, and a hint that the page slides | Slide sideways anywhere for the day; the gold full stop becomes its dot. Flick the picture up to put it away |
 | **Pages** | The sentence, and a small dot for each thing that happened | Swipe right for the thing before, left to come back. Slide along the dots for the day. Flick the picture up to put it away |
 | **One thing** | Large words, a picture or a button, in the middle | Flick a picture to the side: the next one is behind it. Drag the dot at the foot for the day |
 | **Margin** | The hours of the day down the right edge | Slide a thumb along the edge; draw it inwards to go slower. The six days before today are at its top |

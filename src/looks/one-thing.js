@@ -15,7 +15,7 @@ export const STYLE = `
 /* The words. One size for what is calm, one for what is to be read. */
 :host([look="one-thing"]) h1 { margin: 0; font-size: clamp(30px, 10.6cqi, 60px); line-height: 1.1; text-wrap: balance; }
 :host([look="one-thing"]) h1 > button { display: inline; text-align: center; }
-:host([look="one-thing"]) h1.gl-calm { font-size: clamp(54px, 19cqi, 118px); line-height: 1; letter-spacing: -.04em; }
+:host([look="one-thing"]) h1.gl-calm { font-size: clamp(40px, 19cqi, 118px); line-height: 1; letter-spacing: -.04em; }
 :host([look="one-thing"]) h1.gl-long { font-size: clamp(25px, 8.4cqi, 46px); line-height: 1.14; }
 :host([look="one-thing"]) h1.gl-cap { font-size: clamp(21px, 6.5cqi, 30px); line-height: 1.2; letter-spacing: -.012em; }
 :host([look="one-thing"]) .gl-sub { font: 500 14px/20px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--soft); margin: 14px 0 0; text-wrap: balance; }
@@ -96,7 +96,7 @@ export const STYLE = `
 @container (min-width: 560px) { :host([look="one-thing"][gl=open]) .top { max-width: 480px; } }
 
 /* A page that is low for its width: the button is as wide as a hand, not as the page. */
-@media (max-height: 480px) { :host([look="one-thing"]) .gl-slab { min-height: 150px; font-size: 46px; } :host([look="one-thing"]) h1.gl-calm { font-size: 104px; } :host([look="one-thing"][gl=alarm]) h1 { font-size: 54px; } :host([look="one-thing"][gl=alarm]) .gl-slab { min-height: 92px; font-size: 34px; } :host([look="one-thing"][gl=alarm]) .slot { margin-top: 18px; } .gl-step { font-size: 96px; } }
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) { :host([look="one-thing"]) .gl-slab { min-height: 150px; font-size: 46px; } :host([look="one-thing"]) h1.gl-calm { font-size: 104px; } :host([look="one-thing"][gl=alarm]) h1 { font-size: 54px; } :host([look="one-thing"][gl=alarm]) .gl-slab { min-height: 92px; font-size: 34px; } :host([look="one-thing"][gl=alarm]) .slot { margin-top: 18px; } .gl-step { font-size: 96px; } }
 @media (prefers-reduced-motion: reduce) { .gl-card, .gl-card::after, .gl-slab, .gl-row, :host([look="one-thing"]) .line .marks { transition: none; } }
 `;
 

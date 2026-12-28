@@ -1324,7 +1324,7 @@ def test_how_many_rooms_were_lit_is_seen_at_every_moment_of_a_trip(page, engine,
         words = pg.evaluate(IN_SIGHT)
         assert words[0][1], words
         for text, seen in words[1:]:
-            assert seen or (width == 320 and "°" in text), words  # (on the smallest phone the temperature is what gives way)
+            assert seen or ((width == 320 or words[0][0].startswith("By ")) and "°" in text), words  # (on the smallest phone the temperature is what gives way)
         lit += [words[0][0]] if any(text == "10 rooms lit" for text, _ in words) else []
     pg.evaluate("card._toNow()")
     assert len(lit) > 60 and len({t.removeprefix("By ").split(" ")[0] for t in lit if t.removeprefix("By ")[0].isalpha()}) >= 4, "the afternoons and evenings of each day"

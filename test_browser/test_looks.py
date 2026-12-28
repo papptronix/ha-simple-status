@@ -90,7 +90,7 @@ def test_news_without_a_picture_is_flicked_by_its_words(page, look):
 
 def test_one_line_slides_anywhere_from_now(page):
     pg = page("E", engine="webkit", width=370, height=560, own=True, look="one-line")
-    assert pg.evaluate("() => +getComputedStyle(card.shadowRoot.querySelector('.marks')).opacity") == 0 or pg.wait_for_timeout(700) is None
+    pg.wait_for_timeout(500)
     move(pg, (0.3, 0.6), (0.25, 0.6), lift=False)
     x = pg.evaluate("() => { const r = card.shadowRoot, k = r.querySelector('.knob').getBoundingClientRect(), l = r.querySelector('.line').getBoundingClientRect(); return (k.x + k.width / 2 - l.x) / l.width; }")
     assert x > 0.6, "wherever the finger came down, the day begins at now"
@@ -197,3 +197,36 @@ def test_one_line_says_the_day_of_the_one_thing_it_shows(page):
         assert line[:4] in ("Sun ", "Mon ", "Tue ", "Wed ", "Thu ", "Fri ", "Sat ") or line[0].isdigit(), line
         old = pg.evaluate("(k) => { const e = card._events.find((x) => x.key === k); return Date.now() / 1000 - e.t > 86400; }", key)
         assert not old or not line[0].isdigit(), line
+
+
+HINT = """() => { const r = card.shadowRoot, on = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }), k = r.querySelector('.knob'), b = k.getBoundingClientRect(), l = r.querySelector('.line').getBoundingClientRect(), s = r.querySelector('.slot > *')?.getBoundingClientRect();
+  return { dot: on(k) && +getComputedStyle(r.querySelector('.marks')).opacity === 1, at: Math.round(((b.x + b.width / 2 - l.x) / l.width) * 100), marks: [...r.querySelectorAll('.marks > *')].filter(on).length, size: b.width, slot: s ? [s.top, s.bottom] : null, y: b.top }; }"""
+
+
+@OWN
+@pytest.mark.parametrize("size", ["small", "folded", "open", "sideways"])
+def test_one_line_hints_that_the_page_slides_and_nothing_moves_when_it_does(page, own, size):
+    w, h = SIZES[size]
+    for moment, at in (("F", 100), ("E", 100), ("A", None), ("M", None), ("O", None)):
+        pg = page(moment, engine="webkit", width=w, height=h, own=own, look="one-line")
+        pg.wait_for_timeout(700)
+        rest = pg.evaluate(HINT)
+        assert rest["dot"] and rest["marks"] == 1 and rest["size"] < 10, (moment, rest)  # a point, and only the line itself beside it
+        assert at is None or rest["at"] == at, (moment, rest)
+        assert rest["slot"] is None or rest["slot"][1] < rest["y"], "nothing lies on it"
+        if moment == "E":
+            tall = pg.evaluate("() => card.shadowRoot.querySelector('.wide').clientHeight")
+            move(pg, (0.6, 0.45), (0.42, 0.45), lift=False)
+            pg.wait_for_timeout(500)
+            then = pg.evaluate(HINT)
+            assert then["marks"] > 3 and (then["slot"] is None or then["slot"][1] < then["y"] + 4), then  # the whole line, and it lies on nothing
+            assert pg.evaluate("() => card.shadowRoot.querySelector('.wide').clientHeight") == tall and pg.evaluate("() => getComputedStyle(card.shadowRoot.querySelector('.wide')).paddingBottom") == "66px", "its room was there already"
+            pg.mouse.up()
+        pg.context.close()
+
+
+@pytest.mark.parametrize("moment", ["B", "D", "H"])
+def test_one_line_has_no_hint_where_something_needs_a_hand(page, moment):
+    pg = page(moment, engine="webkit", width=370, height=560, own=True, look="one-line")
+    pg.wait_for_timeout(600)
+    assert not pg.evaluate(HINT)["dot"]
