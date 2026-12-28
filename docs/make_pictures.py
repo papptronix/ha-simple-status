@@ -14,9 +14,9 @@ try:
     with sync_playwright() as p:
         b = p.webkit.launch()
 
-        def shot(moment, w, h, card, touch=None, bar=True, pick=None, drag=None):
+        def shot(moment, w, h, card, touch=None, bar=True, pick=None, drag=None, look="one-line"):
             pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
-            pg.goto(f"http://127.0.0.1:8097/demo/?s={moment}&bare=1&own&height={card}px")
+            pg.goto(f"http://127.0.0.1:8097/demo/?s={moment}&bare=1&own&look={look}&height={card}px")
             pg.wait_for_selector("simple-status-card h1")
             dark = moment in "ABDGMN"
             pg.wait_for_timeout(300)
@@ -28,21 +28,23 @@ try:
             if touch:
                 pg.locator(f"simple-status-card [data-k='{touch}']").first.click()
                 pg.wait_for_timeout(600)
-            if pick is not None:
-                e = pg.locator("simple-status-card .ev").nth(pick).bounding_box()
-                pg.mouse.click(e["x"] + 17, e["y"] + 17)
-                pg.wait_for_timeout(600)
-            if drag is not None:  # a finger on the day line, dragged to this hour and lifted there
-                l = pg.locator("simple-status-card .line").bounding_box()
-                x = lambda hour: l["x"] + l["width"] * (hour - 6) / 24
-                pg.mouse.move(x(drag - 1.5), l["y"] + 36)
-                pg.mouse.down()
-                pg.mouse.move(x(drag), l["y"] + 36, steps=5)
-                pg.mouse.up()
+            if pick is not None:  # one thing of a time out, as a finger found it and was lifted there
+                pg.evaluate("(i) => { card._choose(card._events[i].key); }", pick)
                 pg.wait_for_timeout(700)
+            if drag is not None:  # the day, slid to this hour and let go there
+                pg.evaluate("(at) => { const l = card.shadowRoot.querySelector('.line').getBoundingClientRect(); card._drag = 1; card._scrubTo(l.x + l.width * at, performance.now()); card._lift(); }", (drag - 6) / 24)
+                pg.wait_for_timeout(900)
             png = pg.screenshot()
             pg.close()
             return png
+
+        # The same moment in the four looks.
+        four = [(name, base64.b64encode(shot("E", 390, 790, 700, look=look)).decode()) for look, name in (("one-line", "One line"), ("pages", "Pages"), ("one-thing", "One thing"), ("margin", "Margin"))]
+        pg = b.new_page(viewport={"width": 1720, "height": 930}, device_scale_factor=1.2)
+        pg.set_content("<style>body{margin:0;height:930px;display:flex;align-items:center;justify-content:center;gap:34px}figure{margin:0;text-align:center;font:500 26px -apple-system,system-ui,sans-serif;color:#8a7440}img{display:block;width:360px;border-radius:44px;border:10px solid #1d1f23;box-shadow:0 24px 50px #0005;margin-bottom:22px;background:#f5f1e8;padding-top:26px}</style>" + "".join(f'<figure><img src="data:image/png;base64,{png}">{name}</figure>' for name, png in four))
+        pg.wait_for_timeout(500)
+        pg.screenshot(path=str(HERE / "looks.png"), omit_background=True)
+        pg.close()
 
         fan(b, [shot("A", 390, 790, 700, "climate.home"), shot("B", 390, 790, 700), shot("D", 390, 790, 700)], HERE / "screens.png")
 

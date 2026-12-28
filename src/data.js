@@ -111,13 +111,14 @@ const NEST = "media-source://media_source/local/bestnest";
  * once (an older Best Nest has no such answer: they are read without). No picture is asked for here.
  * -> whether a folder was read. One that cannot be listed (or is not there yet) leaves what was known of its day.
  */
-export async function recordings(hass, world, now) {
+export async function recordings(hass, world, now, from = null) {
   if (!world.nest) return false;
   const tz = world.tz, ask = (m) => Promise.resolve().then(() => hass.callWS(m)), name = (t) => { const l = local(t, tz); return `${l.y}-${String(l.mo).padStart(2, "0")}-${String(l.d).padStart(2, "0")}`; };
-  const days = [...new Set([dayStart(now, tz), now].map((t) => midnight(t, tz)))].map((t0) => [name(t0 + 43200), t0]);
+  const days = [...new Set([from ?? dayStart(now, tz), now].map((t) => midnight(t, tz)))].map((t0) => [name(t0 + 43200), t0]);
   const [told, ...lists] = await Promise.all([ask({ type: "best_nest/captions" }).then((r) => r?.captions || {}, () => ({})), ...days.map(([day]) => ask({ type: "media_source/browse_media", media_content_id: `${NEST}/${day}` }).then((r) => (Array.isArray(r?.children) ? r.children.map((c) => c?.title) : null), () => null))]);
   if (lists.every((l) => !l)) return false;
-  world.recorded = days.flatMap(([day, t0], i) => (lists[i] ? recorded(lists[i], day, t0, tz, told) : (world.recorded || []).filter((r) => r.day === day)));
+  const other = (world.recorded || []).filter((r) => r.t > Date.now() / 1000 - 12 * 86400 && !days.some(([day]) => day === r.day)); // (days of the line that were read before)
+  world.recorded = [...other, ...days.flatMap(([day, t0], i) => (lists[i] ? recorded(lists[i], day, t0, tz, told) : (world.recorded || []).filter((r) => r.day === day)))].sort((a, b) => a.t - b.t);
   return true;
 }
 

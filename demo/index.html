@@ -28,11 +28,11 @@
   document.body.classList.toggle("dark", hass.themes.darkMode);
   document.body.classList.toggle("bare", q.has("bare"));
   document.body.classList.toggle("own", q.has("own"));
-  document.getElementById("nav").innerHTML = Object.entries(MOMENTS).map(([k, m]) => `<a class="${k === key ? "on" : ""}" href="?s=${k}">${k} · ${m.title}</a>`).join("");
+  document.getElementById("nav").innerHTML = Object.entries(MOMENTS).map(([k, m]) => `<a class="${k === key ? "on" : ""}" href="?s=${k}${q.get("look") ? `&look=${q.get("look")}` : ""}${q.has("own") ? "&own" : ""}">${k} · ${m.title}</a>`).join("");
   customElements.define("ha-card", class extends HTMLElement {});
   await import("../dist/ha-simple-status.js");
   const card = document.createElement("simple-status-card");
-  const options = { ...OPTIONS, ...(q.get("height") ? { height: q.get("height") } : {}), ...(q.has("own") ? { wide: true } : {}) };
+  const options = { ...OPTIONS, ...(q.get("height") ? { height: q.get("height") } : {}), ...(q.has("own") ? { wide: true } : {}), ...(q.get("look") ? { look: q.get("look") } : {}) };
   if (q.has("local")) delete options.store; // keep what is taught in this browser instead of the home's helpers
   card.setConfig(options);
   let live = hass;

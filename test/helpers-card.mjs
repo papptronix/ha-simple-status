@@ -72,7 +72,7 @@ console.info = () => {};
 await import("../src/card.js");
 
 /** A card on the page, set up with these options. */
-export function card(options) { const el = new (customElements.get("simple-status-card"))(); el.setConfig(options); connect(el); return el; }
+export function card(options) { const el = new (customElements.get("simple-status-card"))(); el.setConfig({ look: "timeline", ...options }); connect(el); return el; }
 export function connect(el) { el.isConnected = true; el.connectedCallback(); }
 export function disconnect(el) { el.isConnected = false; el.disconnectedCallback(); }
 /** A tap on the thing with this data-act (and data-k). */

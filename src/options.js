@@ -40,6 +40,9 @@ function entry(s, list) {
   else return bad(s.sun !== undefined ? `its sun ${JSON.stringify(s.sun)} is not sunset or sunrise` : "it has no at or sun");
   return { say: s.say, ...when, ...(typeof s.entity === "string" ? { entity: s.entity } : {}), ...(typeof s.when === "string" ? { when: s.when } : {}), ...(Array.isArray(s.days) ? { days: list(s.days).map((d) => d.slice(0, 3).toLowerCase()) } : {}) };
 }
+/** The looks to choose from (see looks.js), the first where none is named. */
+export const LOOKS = ["one-line", "pages", "one-thing", "margin"];
+const lookOf = (v) => { const n = typeof v === "string" ? v.trim().toLowerCase().replace(/[\s_]+/g, "-") : ""; return LOOKS.includes(n) || n === "timeline" ? n : LOOKS[0]; }; // (timeline: the card without any)
 /** The card's options, made safe: a wrong type is ignored, never a crash. */
 export function clean(c) {
   const list = (v) => (typeof v === "string" && v ? [v] : Array.isArray(v) ? v.filter((x) => typeof x === "string") : []); // one alone needs no list
@@ -59,7 +62,7 @@ export function clean(c) {
     beds: c.beds === false ? false : list(c.beds), // more beds than are found by themselves; false: none is one
     water_valve: typeof c.water_valve === "string" && /^(valve|switch)\./.test(c.water_valve) ? c.water_valve : "",
     low_battery: Number.isFinite(+c.low_battery) && c.low_battery !== null && c.low_battery !== "" ? +c.low_battery : 15,
-    wide: c.wide === true,
+    look: lookOf(c.look), wide: c.wide === true,
     h24: c.h24 === true ? true : c.h24 === false ? false : undefined,
     theme: c.theme === "night" || c.theme === "paper" ? c.theme : "auto", height: /^\s*\d+(\.\d+)?\s*$/.test(c.height) ? `${parseFloat(c.height)}px` : typeof c.height === "string" ? c.height : "", // a bare number: pixels
   };

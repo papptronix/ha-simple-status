@@ -1,4 +1,4 @@
-// Simple Status 0.12.0 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.13.0 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -232,8 +232,8 @@ function homeBand(w, from, to) {
   const people2 = w.units.filter((u) => u.kind === "person");
   if (!(to > from)) return [];
   if (!people2.length) return [{ from, to, out: false }];
-  const lines = people2.map((u) => w.line(u)), at2 = /* @__PURE__ */ new Set([from]);
-  for (const l of lines) for (const [t] of l) if (t > from && t < to) at2.add(t);
+  const lines2 = people2.map((u) => w.line(u)), at2 = /* @__PURE__ */ new Set([from]);
+  for (const l of lines2) for (const [t] of l) if (t > from && t < to) at2.add(t);
   const out = [];
   for (const t of [...at2].sort((a, b) => a - b)) {
     const empty = people2.every((u) => w.through(u, t) === false), last2 = out[out.length - 1];
@@ -358,10 +358,10 @@ function moves(rows, tz, names = {}, skip = () => false, span2 = null, nameOf = 
     best.at = ((best.at - EARLY) % DAY + DAY) % DAY + EARLY;
     const could = /* @__PURE__ */ new Set();
     for (let base = midnight(from - EARLY, tz), i = 0; i < 400 && Math.round(base / DAY) < today2; base = nextDay(base, tz), i++) if (wall(base, best.at, tz) >= from) could.add(Math.round(base / DAY));
-    const days = new Set(tod.filter(([s]) => apart(s, best.c) <= NEAR).map(([s, day]) => occasion(s, day, best.at)).filter((o) => could.has(o))).size, of = could.size;
-    if (days < 3 || days < 0.3 * of || best.inside < 0.6 * tod.length) continue;
+    const days = new Set(tod.filter(([s]) => apart(s, best.c) <= NEAR).map(([s, day]) => occasion(s, day, best.at)).filter((o) => could.has(o))).size, of2 = could.size;
+    if (days < 3 || days < 0.3 * of2 || best.inside < 0.6 * tod.length) continue;
     const given = names[entity], name = (typeof given === "string" ? given : given?.say) || nameOf(entity) || rowName(list2, entity);
-    out.push({ entity, name: String(name), does: typeof given === "object" && given?.does || "", at: best.at, days, of, runs: runs.get(entity) || [], by: who.get(entity) || {}, hands: every.length });
+    out.push({ entity, name: String(name), does: typeof given === "object" && given?.does || "", at: best.at, days, of: of2, runs: runs.get(entity) || [], by: who.get(entity) || {}, hands: every.length });
   }
   return out.sort((a, b) => a.at - b.at);
 }
@@ -421,13 +421,13 @@ function next(w, T, { schedule, found, skip, h12 = true, me = null, kept: kept2 
 var DAY2 = 86400;
 function daysLike(w, u, T, n = 10, over = null) {
   let days = 0, on = 0, near = false;
-  const marks2 = [], sec = secondOfDay(T, w.tz), read = over || ((a, b) => w.overlap(u, a, b));
+  const marks2 = [], sec = secondOfDay(T, w.tz), read2 = over || ((a, b) => w.overlap(u, a, b));
   const shifts = (to) => (sec - secondOfDay(to, w.tz)) % DAY2 !== 0;
   const look2 = (mid, at2) => {
-    const o = read(mid - 1800, mid + 1800);
+    const o = read2(mid - 1800, mid + 1800);
     let known2 = o.known, lit = o.on;
     if (at2 !== void 0 && Math.abs(at2 - mid) > 60) {
-      const o2 = read(at2 - 1800, at2 + 1800);
+      const o2 = read2(at2 - 1800, at2 + 1800);
       known2 = Math.max(known2, o2.known);
       lit = Math.max(lit, o2.on);
     }
@@ -671,7 +671,7 @@ function units(home, opts = {}) {
   };
   const areaName = (a) => areas[a] ? norm(areas[a].name) : "";
   for (const u of list2) u.place = areaName(u.area) ? the(areaName(u.area)) : "";
-  const label2 = (u, short2) => {
+  const label2 = (u, short3) => {
     let n = norm(u.name);
     if (u.kind === "lock" || u.kind === "door" || u.kind === "lid") {
       const thing = u.cls === "window" ? "window" : u.cls === "gate" ? "gate" : "door";
@@ -681,7 +681,7 @@ function units(home, opts = {}) {
         if (!has(n, "doors?|gates?|windows?")) n = n ? `${n} ${thing}` : thing;
       }
       const a = areaName(u.area);
-      if (short2 && a && n.startsWith(a + " ") && !/^(door|gate|window|lock|deadbolt)s?$/.test(n.slice(a.length + 1))) n = n.slice(a.length + 1);
+      if (short3 && a && n.startsWith(a + " ") && !/^(door|gate|window|lock|deadbolt)s?$/.test(n.slice(a.length + 1))) n = n.slice(a.length + 1);
       return the(n);
     }
     if (u.kind === "bed") {
@@ -1231,9 +1231,9 @@ var RANK = { carbon_monoxide: 0, smoke: 1, gas: 2, moisture: 3 };
 var worst = (a, b) => (RANK[a.group] ?? 4) - (RANK[b.group] ?? 4) || (a.since || 0) - (b.since || 0);
 var heads = (list2) => list2.filter((f, i) => list2.findIndex((g2) => g2.group === f.group) === i).slice(0, 2);
 var cap = (s) => s.slice(0, 1).toUpperCase() + s.slice(1);
-var text = (parts) => parts.map((p) => typeof p === "string" ? p : p.t).join("");
-function capParts(parts) {
-  const out = parts.slice();
+var text = (parts2) => parts2.map((p) => typeof p === "string" ? p : p.t).join("");
+function capParts(parts2) {
+  const out = parts2.slice();
   if (!out.length) return out;
   out[0] = typeof out[0] === "string" ? cap(out[0]) : { ...out[0], t: cap(out[0].t) };
   return out;
@@ -1269,27 +1269,27 @@ function lasting(fs) {
   return `${t[1] && t[0] === t[1] ? "Both for" : "For"} ${[...new Set(t)].join(" and ")}.`;
 }
 function clause(w, group, fs, m) {
-  const n = fs.length, be = n === 1 ? "is" : "are", still = m && fs.some((f) => f.lasted >= 1800) ? " still" : "";
+  const n = fs.length, be = n === 1 ? "is" : "are", still2 = m && fs.some((f) => f.lasted >= 1800) ? " still" : "";
   const X = (t, f) => ({ t, k: f ? f.u.key : `group:${group}`, m });
   const places = [...new Set(fs.map((f) => f.u.place).filter(Boolean))];
   if (group === "unlocked" || group === "open") {
-    if (group === "unlocked" && n === 1 && fs[0].how === "jammed") return [...named(fs[0].u, m), `${/(?:lock|deadbolt)$/.test(fs[0].u.label || "") ? "" : " lock"} is${still} jammed`];
+    if (group === "unlocked" && n === 1 && fs[0].how === "jammed") return [...named(fs[0].u, m), `${/(?:lock|deadbolt)$/.test(fs[0].u.label || "") ? "" : " lock"} is${still2} jammed`];
     const state = group === "open" ? "open" : fs.some((f) => f.how) ? "not locked" : "unlocked";
     if (n > 3) {
       const kind = (f) => f.u.cls === "window" ? "window" : f.u.cls === "gate" ? "gate" : "door", count = (k, one) => k === 1 ? `a ${one}` : `${k} ${one}s`;
       const tally = ["door", "window", "gate"].map((one) => [one, fs.filter((f) => kind(f) === one).length]).filter(([, k]) => k).sort((a, b) => b[1] - a[1]);
-      return [X(tally.length === 1 ? `${n} ${tally[0][0]}s` : words2(tally.map(([one, k]) => count(k, one)))), ` are${still} ${state}`];
+      return [X(tally.length === 1 ? `${n} ${tally[0][0]}s` : words2(tally.map(([one, k]) => count(k, one)))), ` are${still2} ${state}`];
     }
     const usual2 = !m && fs.every((f) => f.asUsual) ? ", as usual at this hour" : "";
-    return [...and(fs.map((f) => named(f.u, m))), ` ${be}${still} ${state}${usual2}`];
+    return [...and(fs.map((f) => named(f.u, m))), ` ${be}${still2} ${state}${usual2}`];
   }
   if (group === "lit") {
     if (n > 2) {
       const where = fs.every((f) => f.u.kind === "lights") ? `${n} rooms` : `${n} places`;
       const why = fs.every((f) => f.why === "rare") ? " where they usually are not" : fs.every((f) => f.why === "long") ? " longer than usual" : "";
-      return [X("lights"), ` are${why ? "" : still} on in ${where}${why}`];
+      return [X("lights"), ` are${why ? "" : still2} on in ${where}${why}`];
     }
-    return [...and(fs.map((f) => named(f.u, m))), ` ${n === 1 && fs[0].u.kind === "light" && !several(fs[0].u) ? "is" : "are"}${still} on`];
+    return [...and(fs.map((f) => named(f.u, m))), ` ${n === 1 && fs[0].u.kind === "light" && !several(fs[0].u) ? "is" : "are"}${still2} on`];
   }
   if (group === "cold") return [`it\u2019s only `, X(`${fs[0].current}\xB0`, fs[0]), ` ${w.units.filter((u) => u.kind === "climate").length > 1 && fs[0].u.place ? `in ${fs[0].u.place}` : "inside"}`];
   if (group === "bed") {
@@ -1300,13 +1300,13 @@ function clause(w, group, fs, m) {
     return [`${own(a)} is${is(a)}`, word(a), ...more];
   }
   if (group === "tv") {
-    if (n === 1) return fs[0].u.place ? ["the ", X("TV", fs[0]), ` is${still} on in ${fs[0].u.place}`] : [X(fs[0].u.name, fs[0]), ` is${still} on`];
+    if (n === 1) return fs[0].u.place ? ["the ", X("TV", fs[0]), ` is${still2} on in ${fs[0].u.place}`] : [X(fs[0].u.name, fs[0]), ` is${still2} on`];
     return places.length === n ? [X("TVs"), ` are on in ${words2(places)}`] : [X(`${n} TVs`), " are on"];
   }
   if (group === "speaker") {
     const rooms = new Set(fs.map((f) => f.u.area || f.u.key)).size;
-    if (places.length === rooms && rooms <= 2) return [X("music", n === 1 ? fs[0] : null), ` is${still} playing in ${words2(places)}`];
-    if (n === 1) return [X(fs[0].u.name, fs[0]), ` is${still} playing`];
+    if (places.length === rooms && rooms <= 2) return [X("music", n === 1 ? fs[0] : null), ` is${still2} playing in ${words2(places)}`];
+    if (n === 1) return [X(fs[0].u.name, fs[0]), ` is${still2} playing`];
     return [X("music"), ` is playing in ${rooms} rooms`];
   }
   if (group === "heating" || group === "cooling") {
@@ -1324,7 +1324,7 @@ function clause(w, group, fs, m) {
     if (n > 1) return [X(`${n} robots`), " are heading back"];
     return w.units.filter((u) => u.kind === "vacuum").length === 1 ? ["the ", X("robot", fs[0]), " is heading back"] : [X(fs[0].u.name, fs[0]), " is heading back"];
   }
-  if (group === "running") return [...and(fs.slice(0, 2).map((f) => [X(f.u.name, f)])), ` ${be}${still} running`];
+  if (group === "running") return [...and(fs.slice(0, 2).map((f) => [X(f.u.name, f)])), ` ${be}${still2} running`];
   return [];
 }
 function clauses(w, fs, m) {
@@ -1391,25 +1391,25 @@ function checked(w, T, x, going, past2) {
     return { u, a: s ? { ...a, on: null, since: T - s } : a };
   });
   const stuck = new Set(x.facts.filter((f) => f.how).map((f) => f.u.key));
-  const tell = (list2, fine, one2, many2) => {
+  const tell2 = (list2, fine, one2, many2) => {
     if (!list2.length) return null;
     const blind2 = list2.filter((i) => i.a.on === null && i.a.since !== null && !i.u.quiet), on = list2.filter((i) => i.a.on === true), seen2 = list2.filter((i) => i.a.on !== null);
     if (!seen2.length && !blind2.length) return null;
-    const n2 = seen2.length - on.length, bits = [], bare4 = (i) => (i.u.label || i.u.name).replace(/^the /, "");
-    if (seen2.length > 1 || seen2.length && !on.length) bits.push([on.length ? `${n2} of ${seen2.length} ${seen2.length === 1 ? one2 : many2} ${fine}` : seen2.length === 1 ? `${fine === "quiet" ? `${(DANGER[seen2[0].u.cls] || "").toLowerCase()} alarm`.trim() : bare4(seen2[0])} ${fine}` : `${seen2.length} ${many2} ${fine}`]);
-    if (on.length && seen2.length === 1) bits.push([`${words2(on.slice(0, 3).map(bare4))} ${fine === "dry" ? "wet" : fine === "locked" ? on.some((i) => stuck.has(i.u.key)) ? "not locked" : "unlocked" : fine === "quiet" ? "sounding" : "open"}`]);
-    if (blind2.length) bits.push([...and(blind2.slice(0, 3).map((i) => [{ t: bare4(i), k: i.u.key }])), " not answering"]);
-    const parts = joined(bits, ", ");
-    return { ok: !on.length && !blind2.length, blind: blind2.length > 0, on: on.length, parts, text: text(parts), all: seen2.length > 0 && !on.length && !blind2.length };
+    const n2 = seen2.length - on.length, bits = [], bare5 = (i) => (i.u.label || i.u.name).replace(/^the /, "");
+    if (seen2.length > 1 || seen2.length && !on.length) bits.push([on.length ? `${n2} of ${seen2.length} ${seen2.length === 1 ? one2 : many2} ${fine}` : seen2.length === 1 ? `${fine === "quiet" ? `${(DANGER[seen2[0].u.cls] || "").toLowerCase()} alarm`.trim() : bare5(seen2[0])} ${fine}` : `${seen2.length} ${many2} ${fine}`]);
+    if (on.length && seen2.length === 1) bits.push([`${words2(on.slice(0, 3).map(bare5))} ${fine === "dry" ? "wet" : fine === "locked" ? on.some((i) => stuck.has(i.u.key)) ? "not locked" : "unlocked" : fine === "quiet" ? "sounding" : "open"}`]);
+    if (blind2.length) bits.push([...and(blind2.slice(0, 3).map((i) => [{ t: bare5(i), k: i.u.key }])), " not answering"]);
+    const parts2 = joined(bits, ", ");
+    return { ok: !on.length && !blind2.length, blind: blind2.length > 0, on: on.length, parts: parts2, text: text(parts2), all: seen2.length > 0 && !on.length && !blind2.length };
   };
   const shut = at2((u) => u.kind === "door"), wins = shut.filter((i) => i.u.cls === "window").length;
   const [one, many] = !wins ? ["door", "doors"] : wins === shut.length ? ["window", "windows"] : ["door or window", "doors and windows"];
-  const locks = tell(at2((u) => u.kind === "lock"), "locked", "door", "doors"), doors = tell(shut, "closed", one, many);
-  const leaks = tell(at2((u) => u.kind === "bad" && u.cls === "moisture"), "dry", "leak sensor", "leak sensors");
-  const smoke = tell(at2((u) => u.kind === "bad" && ALARM.has(u.cls) && u.cls !== "moisture"), "quiet", "alarm", "alarms");
+  const locks = tell2(at2((u) => u.kind === "lock"), "locked", "door", "doors"), doors = tell2(shut, "closed", one, many);
+  const leaks = tell2(at2((u) => u.kind === "bad" && u.cls === "moisture"), "dry", "leak sensor", "leak sensors");
+  const smoke = tell2(at2((u) => u.kind === "bad" && ALARM.has(u.cls) && u.cls !== "moisture"), "quiet", "alarm", "alarms");
   const rows = [], join = (...p) => {
-    const parts = joined(p.filter(Boolean).map((r) => r.parts), " \xB7 ");
-    return { parts, text: text(parts) };
+    const parts2 = joined(p.filter(Boolean).map((r) => r.parts), " \xB7 ");
+    return { parts: parts2, text: text(parts2) };
   };
   const loose = x.facts.filter((f) => f.tier === "loose");
   const usualOpen = /* @__PURE__ */ new Set([...x.passing, ...x.facts.filter((f) => f.tier === "going" && (f.group === "unlocked" || f.group === "open")).map((f) => f.u.key)]);
@@ -1588,23 +1588,23 @@ var EMPTY = 3 * 3600;
 function away(w, now) {
   const people2 = w.units.filter((u) => u.kind === "person");
   if (!people2.length) return null;
-  const read = w.since < w.now;
-  const of = (b, out) => {
+  const read2 = w.since < w.now;
+  const of2 = (b, out) => {
     const last2 = people2.map((u) => w.active(u, b.from)).reduce((x, y) => y.since > x.since ? y : x), open = b.from <= w.start + 1 || last2.open;
-    const to = out ? now : b.to, from = open && read ? Math.min(to, Math.max(b.from, w.start, w.since)) : b.from;
-    return { from, to, out, open, least: open && read, far: open && read && from <= w.start + 1 };
+    const to = out ? now : b.to, from = open && read2 ? Math.min(to, Math.max(b.from, w.start, w.since)) : b.from;
+    return { from, to, out, open, least: open && read2, far: open && read2 && from <= w.start + 1 };
   };
-  return { people: people2, bands: homeBand(w, w.start, now), of };
+  return { people: people2, bands: homeBand(w, w.start, now), of: of2 };
 }
 function trip(w, now, tells = () => true) {
   const all = away(w, now), bands = all?.bands || [], last2 = bands[bands.length - 1];
   if (!last2) return null;
-  const { people: people2, of } = all;
-  if (last2.out && now - last2.from >= LEFT) return of(last2, true);
+  const { people: people2, of: of2 } = all;
+  if (last2.out && now - last2.from >= LEFT) return of2(last2, true);
   if (!last2.out && !people2.some((u) => w.active(u, now).on === true)) return null;
   for (let i = bands.length - (last2.out ? 3 : 2); i >= 0 && now - bands[i].to < LONGEST; i -= 2) {
     if (bands[i].to - bands[i].from < WORTH) continue;
-    const was = of(bands[i], false);
+    const was = of2(bands[i], false);
     if (now - was.to < (was.far ? LONGEST : Math.min(LONGEST, Math.max(TOLD, (was.to - was.from) / 24))) && tells(was)) return was;
   }
   return null;
@@ -1698,7 +1698,7 @@ function movement(w, tr) {
     return out;
   };
   const today2 = midnight(Math.floor(to), w.tz), empty = homeBand(w, w.start, to).filter((s) => s.out).map((s) => [s.from + SETTLE, s.to >= to ? to : s.to - COMING]);
-  const rooms = /* @__PURE__ */ new Map(), tell = [], usual2 = [], often = [], ask = [];
+  const rooms = /* @__PURE__ */ new Map(), tell2 = [], usual2 = [], often = [], ask = [];
   for (const [e, place2] of w.inside || []) rooms.set(place2, [...rooms.get(place2) || [], e]);
   const opened = () => w.units.filter(way).flatMap((u) => w.line(u).filter(([t, on], i, l) => on && i && l[i - 1][1] === false && empty.some(([a, b]) => t >= a && t <= b)).map(([t]) => ({ t }))).sort((a, b) => a.t - b.t);
   const all = () => [...rooms.values()].flat().flatMap((e) => hits(w.series(e), empty)).sort((a, b) => a.t - b.t);
@@ -1710,9 +1710,9 @@ function movement(w, tr) {
     ask.push(...ents);
     const since2 = Math.max(w.start, Math.min(...lists.map((l) => l[0]?.[0] ?? Infinity))), spans = [], days = [];
     for (let d = midnight(Math.floor(since2), w.tz), i = 0; d < today2 && i < 40; i++) {
-      const next2 = nextDay(d, w.tz), parts = empty.map(([a, b]) => [Math.max(a, d, since2), Math.min(b, next2), days.length]).filter(([a, b]) => b > a);
-      if (parts.reduce((sum, [a, b]) => sum + b - a, 0) >= EMPTY) {
-        spans.push(...parts);
+      const next2 = nextDay(d, w.tz), parts2 = empty.map(([a, b]) => [Math.max(a, d, since2), Math.min(b, next2), days.length]).filter(([a, b]) => b > a);
+      if (parts2.reduce((sum, [a, b]) => sum + b - a, 0) >= EMPTY) {
+        spans.push(...parts2);
         days.push(false);
       }
       d = next2;
@@ -1725,10 +1725,10 @@ function movement(w, tr) {
     }), n = days.length < 3 ? stretches(mine3).length : 0;
     if (pets) usual2.push(at(place2));
     else if (n > 3 && n > (to - from) / 10800) often.push(`${at(place2)} ${n} times`);
-    else tell.push(...mine3);
+    else tell2.push(...mine3);
   }
   const notes = [usual2.length && `Movement ${and2(usual2)} is usual while nobody is home.`, often.length && `Movement ${and2(often)}: taken for a pet.`].filter(Boolean);
-  return { hits: tell.sort((a, b) => a.t - b.t), notes, ask };
+  return { hits: tell2.sort((a, b) => a.t - b.t), notes, ask };
 }
 function switches(w, tr) {
   const from = tr.from + SETTLE, to = tr.out ? tr.to : tr.to - COMING, out = [];
@@ -1761,15 +1761,15 @@ function switched(w, tr) {
   const events = [], often = [];
   for (const u of new Set(own.map((c) => c.u))) {
     const mine3 = own.filter((c) => c.u === u), lit = u.kind.startsWith("light"), ons = mine3.filter((c) => c.on);
-    const tell = mine3.filter((c) => c.on || !ons.some((o) => o.end !== null && Math.abs(o.end - c.t) < 2));
+    const tell2 = mine3.filter((c) => c.on || !ons.some((o) => o.end !== null && Math.abs(o.end - c.t) < 2));
     const where = u.place || "", name = (u.label || u.name || "").replace(/^the /, "");
     const what = lit ? "lights" : u.kind === "tv" ? "tv" : "music";
     const place2 = lit ? u.kind === "lights" && where ? `in ${where}` : `the ${name}` : where ? `in ${where}` : `the ${name}`;
-    if (tell.length > 3 && new Set(tell.map((c) => midnight(Math.floor(c.t), w.tz))).size >= 3) {
+    if (tell2.length > 3 && new Set(tell2.map((c) => midnight(Math.floor(c.t), w.tz))).size >= 3) {
       often.push(lit ? u.kind === "lights" && where ? `the lights in ${where}` : `the ${name}` : what === "tv" ? where ? `the TV in ${where}` : `the ${name}` : where ? `music in ${where}` : `the ${name}`);
       continue;
     }
-    for (const c of tell) events.push({ t: c.t, end: c.end, kind: "switch", what, on: c.on, lone: u.kind === "light" || !lit && !where, place: place2, area: u.area || null, words: "", pics: [], path: "", unit: u.key });
+    for (const c of tell2) events.push({ t: c.t, end: c.end, kind: "switch", what, on: c.on, lone: u.kind === "light" || !lit && !where, place: place2, area: u.area || null, words: "", pics: [], path: "", unit: u.key });
   }
   events.sort((a, b) => a.t - b.t);
   const one = events.filter((e) => !(e.what === "music" && e.area && events.some((x) => x.what === "tv" && x.area === e.area && Math.abs(x.t - e.t) <= BLIP)));
@@ -1889,30 +1889,30 @@ function told(events, sure = true, tz, o) {
   if (!events.length) return sure ? "All quiet." : "All seems quiet.";
   const one = events.length === 1 ? events[0] : events.find((e) => e.going);
   if (one) return `${words3(one, tz, o)}${one.kind === "switch" && one.on && one.end !== null && one.end - one.t >= 60 ? `, until ${hour(one.end, tz, o)}` : ""}.`;
-  const of = (...k) => events.filter((e) => k.includes(e.kind)), bits = [], times = (l) => l.length > 1 ? ` ${l.length} times` : "";
+  const of2 = (...k) => events.filter((e) => k.includes(e.kind)), bits = [], times = (l) => l.length > 1 ? ` ${l.length} times` : "";
   const bit = (list2, rank, text2) => {
     if (list2.length) bits.push({ n: list2.length, rank, text: text2(list2) });
   };
-  bit(of("danger"), 0, (l) => l.length > 1 ? `${l.length} alarms` : `${DANGER[l[0].cls].toLowerCase()} ${l[0].place}`);
-  bit(of("entry"), 1, (l) => `someone came in${times(l)}`);
-  bit(of("motion"), 2, (l) => `motion inside${times(l)}`);
-  bit(of("seen", "ring"), 4, (l) => l.length === 1 ? "a visit" : `${l.length} visits`);
-  bit(of("package"), 5, (l) => l.length > 1 ? `${l.length} packages` : "a package");
-  bit(of("door"), 3, (l) => {
+  bit(of2("danger"), 0, (l) => l.length > 1 ? `${l.length} alarms` : `${DANGER[l[0].cls].toLowerCase()} ${l[0].place}`);
+  bit(of2("entry"), 1, (l) => `someone came in${times(l)}`);
+  bit(of2("motion"), 2, (l) => `motion inside${times(l)}`);
+  bit(of2("seen", "ring"), 4, (l) => l.length === 1 ? "a visit" : `${l.length} visits`);
+  bit(of2("package"), 5, (l) => l.length > 1 ? `${l.length} packages` : "a package");
+  bit(of2("door"), 3, (l) => {
     const how = l.some((d) => d.how === "opened") ? "opened" : "unlocked", names = new Set(l.map((d) => d.place));
     return names.size > 1 ? `${names.size} doors ${how}` : `${bare(l[0].place).toLowerCase()} ${how}${times(l)}`;
   });
   const own = /* @__PURE__ */ new Map();
-  for (const e of of("switch")) own.set(e.unit, [...own.get(e.unit) || [], e]);
+  for (const e of of2("switch")) own.set(e.unit, [...own.get(e.unit) || [], e]);
   if (o?.each && own.size && (own.size > 1 || bits.length) && own.size + bits.length <= 3) for (const l of own.values()) bit(l, 3.5, () => `${l[0].lone ? l[0].place : `${l[0].what === "tv" ? "TV" : l[0].what === "music" ? "music" : "lights"} ${l[0].place}`}${times(l)}`);
-  else bit(of("switch"), 3.5, (l) => {
+  else bit(of2("switch"), 3.5, (l) => {
     if (own.size > 1) return `${l.length} things switched`;
     const e = l[0];
     if (o?.each && e.what === "tv" && !e.lone && l.every((x) => x.on)) return `the TV was on ${e.place}${times(l)}`;
     if (l.length === 1) return ((x) => x[0].toLowerCase() + x.slice(1))(turned(e, true));
     return `${e.lone ? `${e.place} ${e.what === "lights" ? "switched" : "on"}` : e.what === "music" ? `music ${e.place}` : `${e.what === "tv" ? "TV on" : "lights switched"} ${e.place}`}${times(l)}`;
   });
-  bit(of("offline"), 6, (l) => `offline for ${l.some((g2) => g2.more) ? "more than " : ""}${span(l.reduce((sum, g2) => sum + g2.end - g2.t, 0))}`);
+  bit(of2("offline"), 6, (l) => `offline for ${l.some((g2) => g2.more) ? "more than " : ""}${span(l.reduce((sum, g2) => sum + g2.end - g2.t, 0))}`);
   const say2 = (l) => cap(l.map((b) => b.text).join(", "));
   if (bits.length <= 3) return `${say2(bits)}.`;
   const first = [...bits].sort((a, b) => a.rank - b.rank).slice(0, 2);
@@ -2100,8 +2100,8 @@ function eyes(hass, found) {
   for (const [e, s] of Object.entries(hass.states || {})) {
     const a = s.attributes || {}, r = hass.entities?.[e], d = e.split(".")[0];
     if (d !== "event" && d !== "binary_sensor" || r?.hidden || r?.entity_category || found.excluded(e)) continue;
-    const dev = hass.devices?.[r?.device_id], full = String(a.friendly_name || e), short2 = full.replace(/\b(?:camera|doorbell|chime|ringing|motion|person|visitor|occupancy|detected|detection)\b/gi, "").replace(/\s+/g, " ").trim();
-    const place2 = short2 || dev?.name_by_user || dev?.name || full;
+    const dev = hass.devices?.[r?.device_id], full = String(a.friendly_name || e), short3 = full.replace(/\b(?:camera|doorbell|chime|ringing|motion|person|visitor|occupancy|detected|detection)\b/gi, "").replace(/\s+/g, " ").trim();
+    const place2 = short3 || dev?.name_by_user || dev?.name || full;
     if (d === "event") {
       const types = (Array.isArray(a.event_types) ? a.event_types : []).filter((t) => /person|ring|visitor/i.test(t));
       if (a.device_class === "doorbell") out[e] = { kind: "ring", place: place2, types: null };
@@ -2164,16 +2164,17 @@ async function load(hass, opts, now) {
   return { world: build(hass, opts, now, found, { main, seen: seen2, warm, caught }), found, past: main !== null && main !== NONE, none: main === NONE };
 }
 var NEST = "media-source://media_source/local/bestnest";
-async function recordings(hass, world, now) {
+async function recordings(hass, world, now, from = null) {
   if (!world.nest) return false;
   const tz = world.tz, ask = (m) => Promise.resolve().then(() => hass.callWS(m)), name = (t) => {
     const l = local(t, tz);
     return `${l.y}-${String(l.mo).padStart(2, "0")}-${String(l.d).padStart(2, "0")}`;
   };
-  const days = [...new Set([dayStart(now, tz), now].map((t) => midnight(t, tz)))].map((t0) => [name(t0 + 43200), t0]);
+  const days = [...new Set([from ?? dayStart(now, tz), now].map((t) => midnight(t, tz)))].map((t0) => [name(t0 + 43200), t0]);
   const [told2, ...lists] = await Promise.all([ask({ type: "best_nest/captions" }).then((r) => r?.captions || {}, () => ({})), ...days.map(([day]) => ask({ type: "media_source/browse_media", media_content_id: `${NEST}/${day}` }).then((r) => Array.isArray(r?.children) ? r.children.map((c) => c?.title) : null, () => null))]);
   if (lists.every((l) => !l)) return false;
-  world.recorded = days.flatMap(([day, t0], i) => lists[i] ? recorded(lists[i], day, t0, tz, told2) : (world.recorded || []).filter((r) => r.day === day));
+  const other = (world.recorded || []).filter((r) => r.t > Date.now() / 1e3 - 12 * 86400 && !days.some(([day]) => day === r.day));
+  world.recorded = [...other, ...days.flatMap(([day, t0], i) => lists[i] ? recorded(lists[i], day, t0, tz, told2) : (world.recorded || []).filter((r) => r.day === day))].sort((a, b) => a.t - b.t);
   return true;
 }
 var BOOT = 600;
@@ -2293,9 +2294,9 @@ async function daysBefore(hass, world, now) {
 }
 async function silences(hass, world, from, now, outs = [[from, now]]) {
   const KINDS = ["lock", "door", "bad", "lights", "light", "speaker"], live = (e) => known(world.states[e]?.state);
-  const still = KINDS.flatMap((k) => world.units.filter((u) => u.kind === k).map((u) => u.ents[0])).filter(live).slice(0, 12);
-  if (still.length < 3) return [];
-  const rows = await quiet(past(hass, still, from, now, { minimal_response: false })) || {}, anew = [], mute = [];
+  const still2 = KINDS.flatMap((k) => world.units.filter((u) => u.kind === k).map((u) => u.ents[0])).filter(live).slice(0, 12);
+  if (still2.length < 3) return [];
+  const rows = await quiet(past(hass, still2, from, now, { minimal_response: false })) || {}, anew = [], mute = [];
   for (const [e, l] of Object.entries(rows)) if (Array.isArray(l)) {
     let was = null;
     for (const r of l) {
@@ -2308,14 +2309,14 @@ async function silences(hass, world, from, now, outs = [[from, now]]) {
     }
   }
   anew.sort((a, b) => a[0] - b[0]);
-  const starts = [];
+  const starts2 = [];
   for (let i = 0; i < anew.length; i++) {
     const t = anew[i][0], group = anew.filter(([x]) => x >= t && x < t + 300);
-    if (new Set(group.map((x) => x[1])).size < Math.max(3, still.length / 2)) continue;
-    starts.push(Math.min(t, ...mute.filter((x) => x > t - 120 && x < t)));
+    if (new Set(group.map((x) => x[1])).size < Math.max(3, still2.length / 2)) continue;
+    starts2.push(Math.min(t, ...mute.filter((x) => x > t - 120 && x < t)));
     i += group.length - 1;
   }
-  if (!starts.length) return [];
+  if (!starts2.length) return [];
   const busy = Object.values(world.states).filter((s) => s.entity_id?.startsWith("sensor.") && s.attributes?.unit_of_measurement && !world.excluded(s.entity_id) && live(s.entity_id)).map((s) => [Date.parse(s.last_updated) || 0, s.entity_id]).sort((a, b) => b[0] - a[0]).slice(0, 12).map((x) => x[1]);
   const spoke = async (a, b, start) => Object.values(await quiet(past(hass, busy, a, b, { include_start_time_state: false })) || {}).flatMap((l) => Array.isArray(l) ? l.map((r) => r.lc ?? r.lu) : []).filter((t) => Number.isFinite(t) && t < start).sort((x, y) => x - y);
   const hole = (ts, start) => [...ts, start].map((t, i, l) => [l[i - 1], t]).filter(([, t], i) => i && t >= start - BOOT).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0];
@@ -2344,7 +2345,7 @@ async function silences(hass, world, from, now, outs = [[from, now]]) {
     if (!(to - last2 >= DOWN && hour2.length >= 5 && to - last2 > 3 * pause)) return null;
     return sure ? { from: last2, to } : { from: to - silent, to, more: true };
   };
-  const each = starts.map((s, i) => [s, starts[i - 1] ?? world.start]).filter(([s, lo]) => s - lo >= DOWN && outs.some(([a, b]) => s > a && s <= b + BOOT)).slice(-STARTS);
+  const each = starts2.map((s, i) => [s, starts2[i - 1] ?? world.start]).filter(([s, lo]) => s - lo >= DOWN && outs.some(([a, b]) => s > a && s <= b + BOOT)).slice(-STARTS);
   return (await Promise.all(each.map(([s, lo]) => gap(s, lo)))).filter(Boolean);
 }
 function keepUp(world, hass, before, watch, unseen = false) {
@@ -2505,6 +2506,11 @@ function entry(s, list2) {
   } else return bad(s.sun !== void 0 ? `its sun ${JSON.stringify(s.sun)} is not sunset or sunrise` : "it has no at or sun");
   return { say: s.say, ...when2, ...typeof s.entity === "string" ? { entity: s.entity } : {}, ...typeof s.when === "string" ? { when: s.when } : {}, ...Array.isArray(s.days) ? { days: list2(s.days).map((d) => d.slice(0, 3).toLowerCase()) } : {} };
 }
+var LOOKS = ["one-line", "pages", "one-thing", "margin"];
+var lookOf = (v) => {
+  const n = typeof v === "string" ? v.trim().toLowerCase().replace(/[\s_]+/g, "-") : "";
+  return LOOKS.includes(n) || n === "timeline" ? n : LOOKS[0];
+};
 function clean(c) {
   const list2 = (v) => typeof v === "string" && v ? [v] : Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
   const map = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
@@ -2529,6 +2535,7 @@ function clean(c) {
     // more beds than are found by themselves; false: none is one
     water_valve: typeof c.water_valve === "string" && /^(valve|switch)\./.test(c.water_valve) ? c.water_valve : "",
     low_battery: Number.isFinite(+c.low_battery) && c.low_battery !== null && c.low_battery !== "" ? +c.low_battery : 15,
+    look: lookOf(c.look),
     wide: c.wide === true,
     h24: c.h24 === true ? true : c.h24 === false ? false : void 0,
     theme: c.theme === "night" || c.theme === "paper" ? c.theme : "auto",
@@ -2546,6 +2553,1669 @@ function inRooms(opts, areas = {}) {
   const protect = opts.protect.map((p) => ({ ...p, areas: p.areas.map(id) })), motion = {};
   for (const [a, es] of Object.entries(opts.motion)) motion[id(a)] = [...motion[id(a)] || [], ...es];
   return { opts: { ...opts, protect, motion }, missing: [...new Set(missing)] };
+}
+
+// src/looks/flick.js
+var still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+var fresh = (c) => c.hasAttribute("own") && !!c._trip && c._said?.tone === "calm" && !c._stale && c._pick === null && c._scrub === null && !c._view.open && !c._view.sel && c._news.length > 0 && !c._events.some((e) => e.going);
+var thrown = (c) => c.shadowRoot.querySelector(".slot.fill") || c.shadowRoot.querySelector(".top");
+var starts = (c, e) => fresh(c) && e.composedPath().includes(thrown(c));
+function carry(c, dy) {
+  const el = thrown(c), y = dy < 0 ? dy : dy / 4;
+  el.style.translate = `0 ${y}px`;
+  el.style.opacity = String(Math.max(0.15, 1 + y / 420));
+}
+function letGo(c, dy, speed, lost) {
+  const el = thrown(c), was = { translate: el.style.translate || "0 0", opacity: el.style.opacity || "1" };
+  el.style.translate = "";
+  el.style.opacity = "";
+  if (lost || !(dy < -90 || dy < -24 && speed > 0.45)) {
+    el.animate([was, { translate: "0 0", opacity: "1" }], { duration: 260, easing: "cubic-bezier(.3,.75,.2,1)" });
+    return;
+  }
+  const seen2 = () => {
+    c._goAt = -1e9;
+    c._click({ composedPath: () => [{ dataset: { act: "seen" } }] });
+  };
+  if (still()) return seen2();
+  const run2 = el.animate([was, { translate: "0 -70%", opacity: "0" }], { duration: 220, easing: "ease-in", fill: "forwards" });
+  run2.onfinish = () => {
+    seen2();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      run2.cancel();
+      c.shadowRoot.querySelector("h1")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
+    }));
+  };
+}
+
+// src/looks/one-line.js
+var STYLE = `
+:host([look="one-line"]) ha-card { --gold: #9A6C0C; --goldink: #1D1B18; --mark: var(--gold); --late: var(--gold); --rule: #DCD5C6; }
+:host([look="one-line"]) ha-card.night { --gold: #E9B949; --goldink: #F1ECE2; --rule: #303134; }
+:host([look="one-line"]) ha-card.alarm { --gold: #FFF6EE; --goldink: #FFF6EE; }
+:host([look="one-line"]) .screen { height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); min-height: 340px; } :host([look="one-line"]) .wide { min-height: 0; } :host([look="one-line"]:not([open])) .screen:not(:has(.slot.fill)) { height: auto; min-height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); } :host([look="one-line"]:not([open])) .screen:not(:has(.slot.fill)) .wide { flex: 1 0 auto; } /* (large letters on a small screen: the page is as long as what it says) */ :host([look="one-line"]:not([own])) .screen { padding-bottom: 22px; } :host([look="one-line"]:not([own])) .line { margin-bottom: 10px; }
+/* One typeface, two sizes: the sentence, and all the rest. */
+:host([look="one-line"]) .screen { --s: min(12.2cqi, 9vh); --r: clamp(17px, 3.4cqi, 20px); padding-top: 22px; padding-bottom: 10px; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: default; }
+:host([look="one-line"]) :is(.hr, .why, .saw, p.body, .also, .list li, .cap, .does, .cap button, .list .pick span) { font: 400 var(--r)/1.38 ui-serif, "New York", "Iowan Old Style", Georgia, serif; letter-spacing: -.003em; color: var(--soft); }
+:host([look="one-line"]) :is(.saw, .also) b { font: inherit; color: var(--ink); margin-right: 6px; }
+:host([look="one-line"]) h1 { margin-top: 0; letter-spacing: -.025em; line-height: 1.08; font-size: clamp(25px, 8.9cqi, 42px); } :host([look="one-line"]) h1.long { font-size: clamp(23px, 8cqi, 38px); } :host([look="one-line"]) h1.big { font-size: clamp(40px, 14.2cqi, 72px); line-height: 1; letter-spacing: -.035em; } :host([look="one-line"]) .alarm h1 { font-size: clamp(32px, 12.4cqi, 56px); }
+/* The grey line, and the caret after its last word. A camera's words may need a second row; it stands under the sentence, so nothing over it moves. */
+:host([look="one-line"]) .und { margin: 11px 0 0; position: relative; overflow-x: clip; font: 400 var(--r)/1.4 ui-serif, "New York", "Iowan Old Style", Georgia, serif; color: var(--soft); font-variant-numeric: tabular-nums; text-wrap: pretty; }
+:host([look="one-line"]) .und b { font: inherit; color: var(--ink); margin-right: 5px; } :host([look="one-line"]) .und :is(.u, .o) { position: relative; background: none; color: var(--ink); font: inherit; padding: 0; margin: 0; border-radius: 4px; white-space: nowrap; } :host([look="one-line"]) .und :is(.u, .o)::after { content: ""; position: absolute; inset: -9px -3px; } :host([look="one-line"]) .und .sel { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+:host([look="one-line"]) .und .tail { white-space: nowrap; } :host([look="one-line"]) .und .more { display: inline-block; width: 22px; height: 1em; margin: 0; position: relative; vertical-align: baseline; } :host([look="one-line"]) .und .more::before { left: 9px; top: 0; width: 6px; height: 6px; } :host([look="one-line"]) .und .more.up::before { top: 4px; transform: scaleY(.8) rotate(-135deg); } :host([look="one-line"]) .und .more::after { content: ""; position: absolute; inset: -14px -400px -14px 2px; }
+:host([look="one-line"]) .then h1 { opacity: 1; }
+:host([look="one-line"]) h1 .w, :host([look="one-line"]) .night h1 .w, :host([look="one-line"]) .alarm h1 .w { background: none; color: var(--gold); padding: 0; margin: 0; text-decoration: none; }
+:host([look="one-line"]) .then h1 .w, :host([look="one-line"]) .night.then h1 .w { color: inherit; } /* (nor is anything gold that has gone by: only the dot is in the hand) */
+:host([look="one-line"]) h1 .w.sel, :host([look="one-line"]) .night h1 .w.sel { background: none; }
+:host([look="one-line"]) :is(.why, .saw, p.body, .also) { margin: 14px 0 0; text-wrap: pretty; } :host([look="one-line"]) .also + .also { margin-top: 7px; }
+/* Gold is what a finger can do something with. */
+:host([look="one-line"]) :is(.u, p.body .o, .list .o, .list .u, .cap .u, .cap button, .does .u) { background: none; color: var(--goldink); font: inherit; padding: 0; margin: 0; }
+/* The full stop. */
+:host([look="one-line"]) .fin { white-space: nowrap; }
+:host([look="one-line"]) .fs { display: inline-block; width: .22em; height: .22em; margin-left: .07em; border-radius: 50%; background: var(--gold); position: relative; vertical-align: baseline; }
+:host([look="one-line"][day]) .fs { visibility: hidden; }
+/* One thing under the sentence. */
+:host([look="one-line"]) .slot { margin: 0; }
+:host([look="one-line"]) .slot.fill { flex: 0 1 104cqi; min-height: 128px; margin: 16px 0 auto; max-height: none; } :host([look="one-line"]) .wide:has(.slot.fill) .grow { display: none; } :host([look="one-line"]) .wide { transition: padding .26s cubic-bezier(.3,.7,.2,1); }
+:host([look="one-line"]) .shot { border-radius: 22px; } :host([look="one-line"][own][news]) .slot.fill, :host([look="one-line"][own][news]:not([open])) .top:not(:has(~ .slot.fill)) { touch-action: none; } /* (it can be flicked away) */ :host([look="one-line"]) .slot.fill .cap { margin: 10px 0 0; }
+:host([look="one-line"]) .go { font: 500 19px/1.15 ui-serif, "New York", Georgia, serif; letter-spacing: -.01em; min-height: 58px; border-radius: 22px; }
+:host([look="one-line"]) .go.quiet { box-shadow: inset 0 0 0 1px var(--faint); } :host([look="one-line"]) .go.armed { box-shadow: inset 0 0 0 2px var(--gold); }
+:host([look="one-line"]) .cap { margin-bottom: 12px; } :host([look="one-line"]) .cap > button { margin-left: auto !important; }
+:host([look="one-line"]) .cap b { font-weight: 400; } :host([look="one-line"]) .does { margin-top: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 20px; }
+/* The day: there while it is measured, in the place of the one thing. */
+:host([look="one-line"]) .line { position: absolute; left: var(--side); right: var(--side); bottom: 2px; pointer-events: none; }
+:host([look="one-line"]) .line .marks { opacity: 0; transition: opacity .22s; }
+:host([look="one-line"]) .knob { visibility: hidden; transition: width .14s, height .14s, margin .14s, top .14s, box-shadow .14s; }
+:host([look="one-line"][day]) .line .marks { opacity: 1; }
+:host([look="one-line"][day]) .knob { visibility: visible; }
+:host([look="one-line"]) :is(.hours, .name) { display: none; }
+:host([look="one-line"][day]) .wide { padding-bottom: 66px; } :host([look="one-line"][touch]:not([past])) .slot:not(.fill) { visibility: hidden; } /* (a finger at now: the button waits for it to be lifted) */
+:host([look="one-line"]) .ev.sel { box-shadow: 0 0 0 2.5px var(--bg); }
+:host([look="one-line"]) .track { height: 1px; } :host([look="one-line"]) .seg.in, :host([look="one-line"]) .seg.out { top: 35.5px; height: 1px; border-radius: 0; background: var(--soft); } :host([look="one-line"]) .seg.late { top: 34.5px; height: 3px; background: var(--ink); } :host([look="one-line"]) .line .ev.bad { background: var(--ink); }
+:host([look="one-line"]) .knob, :host([look="one-line"]) .knob.lens, :host([look="one-line"]) .knob.lens.small { background: var(--gold); top: 28px; width: 16px; height: 16px; margin-left: -8px; box-shadow: 0 0 0 4px var(--bg); }
+:host([look="one-line"]) .knob.hoop.lens { background: transparent; top: 16.5px; width: 39px; height: 39px; margin-left: -19.5px; box-shadow: 0 0 0 2px var(--gold); }
+/* Opened: all of it, a line each. No ticks: what is not in order is the sentence. */
+:host([look="one-line"]) .list { margin: 14px 0 0; animation: open .24s ease-out; } @keyframes open { from { opacity: 0; translate: 0 -6px; } }
+:host([look="one-line"]) .list li { display: block; padding: 0 0 7px; transition: opacity .2s; } :host([look="one-line"]) .list:has(.sel) li:not(:has(.sel)) { opacity: .5; } :host([look="one-line"]) .list li em { display: none; }
+/* (a large house: the lines go on under the edge, and only they scroll) */
+:host([look="one-line"][open]) .top { min-height: 0; display: flex; flex-direction: column; } :host([look="one-line"][open]) .top > * { flex: none; }
+:host([look="one-line"][open]) .top > .list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; padding-bottom: 18px; -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); } :host([look="one-line"][open]) .grow { min-height: 0; }
+ :host([look="one-line"]) .list li.no { color: var(--ink); }
+/* Open, the thing at the foot is as wide as the page; on its side it has the right half, where a thumb is, and the words the left. */
+@container (min-width: 560px) { :host([look="one-line"]) .slot { width: 100%; align-self: stretch; } }
+@media (min-aspect-ratio: 1/1) { @container (min-width: 560px) {
+  :host([look="one-line"]) .screen { --r: 17px; }
+  :host([look="one-line"]) .wide, :host([look="one-line"]) .wide:has(.slot.fill) { display: flex; margin-bottom: 0; }
+  :host([look="one-line"]) .wide h1:not(.big), :host([look="one-line"]) .wide:has(.slot.fill) h1:not(.big) { font-size: clamp(28px, 5.4cqi, 44px); }
+  :host([look="one-line"]) .slot:not(.none), :host([look="one-line"]) .slot.fill { position: absolute; right: var(--side); bottom: 10px; width: calc(50% - 18px); }
+  :host([look="one-line"]:not([own])) .slot:not(.none), :host([look="one-line"]:not([own])) .slot.fill { bottom: 22px; }
+  :host([look="one-line"]) .slot.fill { top: 4px; margin: 0; transition: bottom .26s cubic-bezier(.3,.7,.2,1); } :host([look="one-line"][day]) .slot:not(.none) { margin: 0; bottom: 74px; }
+  :host([look="one-line"]) .slot:not(.none):not(.fill) { width: calc(45% - 14px); } :host([look="one-line"]) .list { width: 55%; } :host([look="one-line"]) .top:has(~ .slot.fill) { width: calc(50% - 18px); }
+} }
+`;
+var h1 = (html) => (html.match(/<h1[\s\S]*<\/h1>/) || [""])[0];
+var of = (html, c) => (html.match(new RegExp(`<p class="${c}">[\\s\\S]*?</p>`)) || [""])[0];
+var inner = (p) => p.replace(/^<p[^>]*>|<\/p>$/g, "");
+var GOLDEN = (html) => html.replace(/([^\s<>]+)\.(<\/(?:button|span)>)?<\/h1>/, (_, last2, end = "") => `<span class="fin">${last2}<i class="fs"></i></span>${end}</h1>`);
+var li = (html, more = "") => html ? `<li${more}><span>${html}</span></li>` : "";
+var bare2 = (s) => s.trim().replace(/\.(<\/(?:span|button)>)*$/, "$1");
+var lines = (html) => inner(of(html, "body")).split(/(?<=\.(?:<\/span>)?) (?=[A-Z<])/).filter(Boolean);
+var plain = (html) => html.replace(/<[^>]+>/g, "");
+var cap2 = (s) => s.slice(0, 1).toUpperCase() + s.slice(1);
+var short = (html) => {
+  const s = bare2(html.replace(/<\/?span[^>]*>/g, ""));
+  return s.replace(/^Lights are on in (.*)$/, (_, r) => `${r.replace(/(^| )the /g, "$1")} lit`).replace(/ is (\d+(?: |&nbsp;)?% done(?:<\/button>)?)$/, " $1").replace(/^(?:The |the )?(<button.*?<\/button>|[^<]*?) (?:is|are)( still)? on(?: in .*)?$/, "$1 on").replace(/^(?:The |the )?(<button.*?<\/button>|[^<]*?) is( still)? playing in .*$/, "$1 on").replace(/^Your bed is at /, "bed at ").replace(/^The /, "").replace(/, as usual at this hour$/, "");
+};
+function lay(P) {
+  const { _build, _render, _gone, _now, _earlier, _later, _slot, _set, _knob, _click } = P;
+  P._sub = { words: [], when: "", out: null, slid: false, page: null };
+  P._head = function(when2, words4, corner, opens) {
+    this._sub.when = when2 || "";
+    this._sub.words = words4.filter(Boolean).map((w) => Array.isArray(w) ? w[0] : w);
+    return "";
+  };
+  P._set = function(el, html) {
+    return _set.call(this, el, el.classList?.contains("top") ? GOLDEN(html) : html);
+  };
+  const lead = (when2) => when2 ? `<b>${cap2(when2)}</b> ` : "";
+  const und = (card, html, opens = true) => {
+    const open = card._view.open === "checked", at2 = `data-act="proof" aria-expanded="${open}" aria-label="${open ? "Close what was checked" : "What was checked"}"`;
+    const more = opens ? `<button class="more${open ? " up" : ""}" ${at2}></button>` : "", tail = html.match(/^([\s\S]*?)([^\s<>]+|<button[^<]*<\/button>)$/);
+    return `<div class="und">${more && tail ? `${tail[1]}<span class="tail">${tail[2]}${more}</span>` : html + more}</div>`;
+  };
+  const join = (l) => l.filter(Boolean).join(", ");
+  const came = (card, now, h12) => {
+    if (card._trip || !card._marks.length) return "";
+    const l = card._marks, was = card._with;
+    card._with = l.map((m) => m.key);
+    try {
+      return `<button class="u" data-act="fresh">${bare2(card._there(l[l.length - 1], now, { h12 }, false).t).replace(/^A /, "a ").replace(/^(.*)$/, "$1 today")}</button>`;
+    } finally {
+      card._with = was;
+    }
+  };
+  const all = (card, said, now, html) => {
+    const n = card._next?.first, news = card._news || [], trip2 = card._trip;
+    const why = said.tone === "note" ? plain(of(html, "why")).split(/(?<=\.) /).slice(1) : [], body = lines(html), on_ = card._sub.words.filter((w) => !/^Out |^since /.test(plain(w)));
+    const rows = card._checked(said).replace(/^<ul class="list">|<\/ul>$/g, "").replace(/ · /g, ", ").replace(/\.<\/span><\/li>/g, "</span></li>");
+    const next2 = n && !trip2?.out && said.tone === "calm" ? `${cap2(n.say)} ${/^around /.test(n.at) ? "" : "at "}${n.at}` : "", put = trip2 && news.length && said.tone === "calm" ? `<button class="u" data-act="seen">Clear what is new</button>` : trip2 && news.length ? `<button class="u" data-act="fresh">${bare2(plain(card._tripTitle(said, now, { h12: true })))}</button>` : "";
+    return `<ul class="list">${[...why, ...body, body.length || said.tone === "note" ? cap2(join(on_)) : ""].map((x) => li(bare2(x))).join("")}${rows}${li(next2)}${li(put)}</ul>`;
+  };
+  P._gone = function(said, nx, now, o) {
+    const open = this._view.open, [h, s] = _gone.call(this, said, nx, now, o), x = this._sub, v = this._view, news = this._news;
+    if (open && !v.open && this._trip) v.open = open;
+    let grey = join([x.words[0]?.replace(/^Out since /, "Since "), ...lines(h).map(short), ...x.words.slice(1)]);
+    if (s?.shot || s && !s.keys?.length && !s.step && s.say) {
+      const i = this._chosen(), e = this._events[i], pick = this._pick;
+      let at2 = "";
+      if (e) {
+        this._pick = e.key;
+        at2 = this._picked(now, o)?.when || "";
+        this._pick = pick;
+      }
+      const what = s.shot ? s.shot.line : s.say;
+      s.shot ? s.shot.line = "" : s.say = "";
+      if (at2 && news.length) grey = what ? `${lead(at2.replace(/^(\d+:\d+) [AP]M$/, "$1"))}${what}` : join([`<b style="margin:0">${cap2(at2.replace(/^(\d+:\d+) [AP]M$/, "$1"))}</b>`, ...lines(h).map(short), x.words[x.words.length - 1]]);
+    }
+    if (v.note && !v.more) grey = v.note.replace(/\.$/, "");
+    const head = h1(h) + und(this, grey);
+    if (v.open !== "checked") return [head, news.length && !this.hasAttribute("own") && !this._stale && !news.some((e) => e.going) && !s?.keys?.length && !s?.step ? { say: "", keys: [], ...s, link: ["seen", "Clear"] } : s];
+    return [head + all(this, said, now, h), s?.keys?.length || s?.step ? s : null];
+  };
+  P._now = function(said, nx, now, o) {
+    const [h, s] = _now.call(this, said, nx, now, o), v = this._view, x = this._sub, held = !!x.when;
+    if (said.tone === "alarm") return [h1(h) + und(this, bare2(plain(of(h, "body"))), false), s];
+    const temp = x.words[x.words.length - 1], busy = lines(h).map(short), who = x.words[0], some = x.words.slice(1, -1).filter((w) => /offline/.test(plain(w)));
+    let grey = held ? `${lead(x.when)}${temp || ""}` : said.tone === "note" ? bare2(plain(of(h, "why")).split(/(?<=\.) (?=[A-Z])/)[0] || "") || join(x.words) : join([...busy, came(this, now, o.h12), ...busy.length ? [] : [who], ...some, x.words.length > 1 ? temp : ""]);
+    if (v.note && !v.more) grey = v.note.replace(/\.$/, "");
+    const head = h1(h) + und(this, grey.replace(/^(<button[^>]*>)?([a-z])/, (_, b = "", c) => b + c.toUpperCase()), !this._stale && !held);
+    if (v.open === "list") return [head + this._list(said), s];
+    if (v.open !== "checked") return [head, s];
+    return [head + all(this, said, now, h), s?.keys?.length || s?.step ? s : null];
+  };
+  P._earlier = function(said, T, now, o, held, at2) {
+    const [h, s] = _earlier.call(this, said, T, now, o, held, at2), x = this._sub, what = s?.shot ? s.shot.line : s && !s.keys.length ? s.say : "";
+    if (s?.shot) s.shot.line = "";
+    const rest = what ? what.replace("</b> \xB7 ", "</b> ").replace(/<b>/g, "<b>") : join([!held && !at2 && said.tone === "note" ? bare2(plain(of(h, "why"))) : "", ...lines(h).map(short), ...x.words]);
+    let when2 = x.when, tell2 = rest;
+    if (what && /<b>/.test(rest)) {
+      const e = this._events.find((v) => v.key === s.shot?.of) || at2, pick = this._pick;
+      tell2 = rest.replace(/<b>.*?<\/b> ?/, "");
+      if (e) {
+        this._pick = e.key;
+        when2 = this._picked(now, o)?.when || when2;
+        this._pick = pick;
+      } else when2 = rest.match(/<b>(.*?)<\/b>/)[1];
+    }
+    return [h1(h) + und(this, `${lead(when2)}${tell2}`, false), s && !s.shot && !s.keys.length ? null : s];
+  };
+  P._later = function(nx, T, o) {
+    const r = _later.call(this, nx, T, o);
+    const b = of(r[0], "body") || of(r[0], "why");
+    return [h1(r[0]) + und(this, `${lead(this._sub.when)}${b ? bare2(inner(b)) : ""}`, false), r[1]];
+  };
+  P._slot = function(s, off) {
+    if (s?.link && !this._view.armed && s.keys?.some((k) => k.move)) s = { ...s, say: "", link: null };
+    if (s?.shot && !s.shot.of) s = { ...s, shot: { ...s.shot, of: this._events[this._chosen()]?.key } };
+    if (s?.after) s = { ...s, after: s.after.replace("Silence for 10 minutes", "Silence for 10 min").replace("</button> \xB7 <button", "</button><button") };
+    const v = this._view, note = v.note;
+    if (note && !v.more) v.note = "";
+    try {
+      return _slot.call(this, s, off);
+    } finally {
+      v.note = note;
+    }
+  };
+  P._click = function(e) {
+    const act = e.composedPath().find((n) => n.dataset && n.dataset.act)?.dataset.act;
+    if (act === "fresh") {
+      const l = this._news;
+      if (this._trip && l.length) this._choose(l[l.length - 1].key);
+      else {
+        const m = this._marks[this._marks.length - 1];
+        if (m) {
+          this._view.open = null;
+          this._scrub = m.on;
+          this._held = m.key;
+          this._letGo();
+          this._refresh();
+        }
+      }
+      return;
+    }
+    if (act === "seen" && this._view.open) {
+      if (!this._settled(performance.now())) return;
+      this._view.open = null;
+      this._goAt -= 1e3;
+    }
+    return _click.call(this, e);
+  };
+  P._knob = function(x, width, how, who, zoom) {
+    this._knobWas = who === "finger" && this._knobWas?.who !== "finger" ? null : this._knobWas;
+    _knob.call(this, x, width, how, who, zoom);
+    const near = this._trip && this._pick !== null && this.shadowRoot.querySelector(".ev.held:not(.bare)") && (this._spots || []).some((s) => Math.abs(s.x - x) < 7);
+    this.shadowRoot.querySelector(".knob").classList.toggle("hoop", !!near);
+  };
+  const fly = (el, from, ms) => {
+    if (!el?.animate || !from?.width || still()) return;
+    const to = el.getBoundingClientRect();
+    if (!to.width) return;
+    const x = from.left + from.width / 2 - to.left - to.width / 2, y = from.top + from.height / 2 - to.top - to.height / 2, k = from.width / to.width;
+    el.animate([{ translate: `${x}px ${y}px`, scale: k }, { translate: "0px 0px", scale: 1 }], { duration: ms, easing: "cubic-bezier(.3,.75,.2,1)" });
+  };
+  P._render = function(...a) {
+    const root = this.shadowRoot, q = (s) => root.querySelector(s), x = this._sub, from = q(x.out ? ".knob" : ".fs")?.getBoundingClientRect(), r = _render.apply(this, a);
+    if (!x.met && q(".fs")) {
+      x.met = true;
+      if (!still() && !q(".go")) {
+        x.hello = true;
+        setTimeout(() => {
+          x.hello = false;
+          this._refresh();
+        }, 380);
+      }
+    }
+    const out = this._drag !== null || this._scrub !== null || this._pick !== null || !!x.hello;
+    if (out !== x.out) {
+      const first = x.out === null;
+      x.out = out;
+      this.toggleAttribute("day", out);
+      if (!first) fly(q(out ? ".knob" : ".fs"), from, out ? 260 : 380);
+    }
+    return r;
+  };
+  P._build = function(...a) {
+    const r = _build.apply(this, a), page = this.shadowRoot.querySelector(".screen");
+    if (this._sub.page === page) return r;
+    this._sub.page = page;
+    let g2 = null;
+    const row = () => this.shadowRoot.querySelector(".line").getBoundingClientRect(), onLine = (y) => this.hasAttribute("day") && !this._sub.hello && y > row().top - 6;
+    const to = (x) => {
+      const l = row();
+      if (g2.abs) return x;
+      const b = page.getBoundingClientRect(), a2 = Math.max(0, b.left) + 12, z = Math.min(innerWidth, b.right) - 12, k = (room2, way2) => Math.min(2.2, Math.max(1, room2 / Math.max(1, way2)));
+      const v = g2.at + (x - g2.x) * (x < g2.x ? k(g2.at - l.left, g2.x - a2) : k(l.right - g2.at, z - g2.x));
+      if (v < l.left || v > l.right) {
+        g2.x = x;
+        g2.at = v < l.left ? l.left : l.right;
+      }
+      return Math.min(l.right, Math.max(l.left, v));
+    };
+    const begin = (x, t) => {
+      const k = this.shadowRoot.querySelector(".knob").getBoundingClientRect(), l = row();
+      g2.mode = "time";
+      this._sub.slid = true;
+      g2.abs = onLine(g2.y);
+      g2.at = k.width ? Math.min(l.right, Math.max(l.left, k.left + k.width / 2)) : l.right;
+      try {
+        page.setPointerCapture(g2.id);
+      } catch (_) {
+      }
+      this._drag = g2.id;
+      this._stop = null;
+      this._at = null;
+      this._met = /* @__PURE__ */ new Set();
+      this._rest = null;
+      this._scrubTo(to(x), t);
+      this._fetch();
+    };
+    page.addEventListener("pointerdown", (e) => {
+      if (!this._world || e.button > 0 || g2 || e.pointerType === "touch" && (e.clientX < 14 || e.clientX > innerWidth - 14)) return;
+      this._sub.slid = false;
+      g2 = { id: e.pointerId, x: e.clientX, y: e.clientY, y0: e.clientY, mode: "", flick: starts(this, e), trail: [] };
+    });
+    page.addEventListener("pointermove", (e) => {
+      if (!g2 || e.pointerId !== g2.id) return;
+      const dx = e.clientX - g2.x, dy = e.clientY - g2.y0;
+      if (!g2.mode && Math.abs(dx) > 9 && Math.abs(dx) >= Math.abs(dy)) {
+        if (this._said?.tone === "alarm" && this._scrub === null) g2.mode = "none";
+        else begin(e.clientX, e.timeStamp);
+      } else if (!g2.mode && dy < -9 && g2.flick) {
+        g2.mode = "away";
+        this._sub.slid = true;
+        try {
+          page.setPointerCapture(g2.id);
+        } catch (_) {
+        }
+      } else if (!g2.mode && Math.abs(dy) > 12) g2.mode = "none";
+      if (g2.mode === "time") this._scrubTo(to(e.clientX), e.timeStamp);
+      if (g2.mode === "away") {
+        g2.trail.push([e.timeStamp, e.clientY]);
+        while (g2.trail.length > 2 && e.timeStamp - g2.trail[0][0] > 90) g2.trail.shift();
+        carry(this, dy);
+      }
+    });
+    const end = (e) => {
+      if (!g2 || e.pointerId !== g2.id) return;
+      const { mode, y0, trail } = g2;
+      g2 = null;
+      if (mode === "time") this._lift();
+      if (mode === "away") {
+        const a2 = trail[0];
+        letGo(this, e.clientY - y0, a2 && e.timeStamp > a2[0] ? (a2[1] - e.clientY) / (e.timeStamp - a2[0]) : 0, e.type !== "pointerup");
+      }
+    };
+    page.addEventListener("pointerup", end);
+    page.addEventListener("pointercancel", end);
+    page.addEventListener("lostpointercapture", (e) => {
+      if (e.target === page) end(e);
+    });
+    page.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+    });
+    page.addEventListener("dragstart", (e) => e.preventDefault());
+    page.addEventListener("touchmove", (e) => {
+      if (g2 && (g2.mode === "time" || g2.mode === "away") && e.cancelable) e.preventDefault();
+    }, { passive: false });
+    page.addEventListener("click", (e) => {
+      if (this._sub.slid) {
+        this._sub.slid = false;
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, true);
+    page.addEventListener("click", (e) => {
+      if (!this._world || this._scrub === null && this._pick === null) return;
+      if (onLine(e.clientY)) {
+        this._stop = null;
+        this._at = null;
+        this._met = /* @__PURE__ */ new Set();
+        this._scrubTo(e.clientX, performance.now());
+        this._letGo();
+        this._refresh();
+        return;
+      }
+      if (!e.composedPath().some((n) => n.dataset && n.dataset.act)) this._letGo(0);
+    });
+    return r;
+  };
+}
+
+// src/looks/pages.js
+var V = `:host([look="pages"])`;
+var R = `:host([look="pages"][ruler])`;
+var G = `:host([look="pages"][paging])`;
+var STYLE2 = `
+/* The page slides from edge to edge, and nothing it slides past makes the page itself wider. */
+${G} ha-card { overflow: visible; overflow-x: clip; margin-left: calc(-1 * var(--el, 0px)); margin-right: calc(-1 * var(--er, 0px)); padding-left: var(--el, 0px); padding-right: var(--er, 0px); }
+${V} .screen { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+${G} .wide { will-change: transform; }
+${V} .leaf { position: absolute; pointer-events: none; } ${V} .leaf .shot img { animation: none; }
+${V} .leaf h1 { opacity: 1; } ${V} .leaf.past h1 { opacity: .82; } ${G} .shot img { animation: none; }
+
+/* The words in the corner are gestures now. They are still there for a keyboard and for VoiceOver. */
+:host([look="pages"][own]) .corner, ${V} .corner:not([data-act=seen]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } :host([look="pages"][own]) .when .corner::after, ${V} .when .corner:not([data-act=seen])::after { content: none; } /* (where a card shares its page nothing is flicked: there "Clear" is a word) */
+:host([look="pages"][own][news]) .slot.fill, :host([look="pages"][own][news]:not([open])) .top:not(:has(~ .slot.fill)) { touch-action: none; }
+/* The caret turns over where it stands: what opened the list closes it. */
+${V} .more.up::before { top: 9px; transform: scaleY(.8) rotate(-135deg); }
+${V} .saw b { margin-right: 6px; }
+
+/* The dots, and the line they open into. */
+${V} .line { height: 60px; cursor: default; margin-top: 2px; } ${V}[tone="alarm"]:not([past]) .line { height: 6px; pointer-events: none; }
+${V} .marks, ${V} .hours { top: -11px; bottom: 11px; } ${V} .knob { margin-top: -11px; }
+${V} .marks { opacity: 0; transform: scaleX(.35); transition: opacity .16s, transform .3s cubic-bezier(.2,.8,.2,1); }
+${V} .knob { opacity: 0; transition: opacity .16s, top .15s, width .15s, height .15s, margin-left .15s; }
+${V} .hours { opacity: 0; } ${V} .name { display: none; }
+${R} .marks { opacity: 1; transform: none; } ${R} .knob { opacity: 1; } ${R} .hours { opacity: 1; }
+.dots { display: none; } ${V} .dots { display: block; inset: 0; }
+${V} .dots i { position: absolute; left: 0; top: 25px; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--faint); transform: translateX(var(--x)) scale(var(--s, 1)); opacity: var(--o, 1);
+  transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .2s, background-color .2s, box-shadow .2s; }
+${V} .dots i.old { --s: .65; }
+${V} .dots i.soon { background: transparent; box-shadow: inset 0 0 0 1.4px var(--faint); }
+${V} .dots i.bad { background: var(--late); }
+${V} .dots i.now { background: var(--soft); } ${V} .dots i.now.bad { background: var(--late); }
+${V} .dots i.on { background: var(--ink); --s: 1.15; box-shadow: none; } ${V} .dots i.on.bad { background: var(--late); }
+${V} .dots i.new { --s: 0; }
+${R} .dots i { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { ${V} .marks, ${V} .dots i { transition: opacity .16s; } }
+`;
+function lay2(P) {
+  const { _build, _render, _head, _shot } = P, mine3 = /* @__PURE__ */ new WeakMap(), of2 = (c) => {
+    let s = mine3.get(c);
+    if (!s) mine3.set(c, s = { g: null, dots: /* @__PURE__ */ new Map() });
+    return s;
+  };
+  const LEARNT = "simple-status-pages";
+  const face = (c) => {
+    if (!c._trip || c._said?.tone !== "calm") return null;
+    const p = c._pick;
+    c._pick = null;
+    const e = c._events[c._chosen()];
+    c._pick = p;
+    return e && !e.cleared ? e.key : null;
+  };
+  function pages(c) {
+    const now = c._clock(), tr = c._trip, top = face(c), last2 = [...c._events].reverse().find((e) => !e.going)?.key, l = [];
+    if (tr) {
+      for (const e of c._events) if (!e.going && (e.key !== top || e.key !== last2 || e.key === c._pick)) l.push({ key: e.key, t: e.t, bad: e.kind === "danger", old: !!e.cleared, e });
+    } else for (const e of c._marks || []) l.push({ key: e.key, t: e.on, bad: e.kind === "danger", e });
+    const late = c._late(now) || [], over = c._trail?.open ? late.slice(0, -1) : late, all = tr ? c._events : c._marks || [];
+    for (const [, , a, b] of over) if (!all.some((e) => e.kind === "danger" && (e.on ?? e.t) > a - 1800 && (e.on ?? e.t) < b + 1800)) l.push({ key: `late ${a}`, t: a, at: (a + b) / 2, a, b, bad: true });
+    l.sort((p, q) => p.t - q.t);
+    l.push({ key: "now", t: now, now: true, bad: c._said?.tone === "note" });
+    return l;
+  }
+  function stand(c, l) {
+    const T = c._scrub, key2 = c._trip ? T === null ? c._pick : null : c._held, i = T === null && c._pick === null ? l.findIndex((p) => p.now) : key2 !== null ? l.findIndex((p) => p.key === key2) : l.findIndex((p) => p.at && T >= p.a - 1 && T <= p.b + 1);
+    if (i >= 0) return { i, before: i - 1, after: i + 1 };
+    const t = T ?? c._clock(), a = l.findIndex((p) => p.t > t);
+    return { i: -1, before: (a < 0 ? l.length : a) - 1, after: a < 0 ? l.length : a };
+  }
+  const beside = (c, l, dir) => {
+    const at2 = stand(c, l);
+    return (dir > 0 ? l[at2.before] : l[at2.after]) || null;
+  };
+  const keep = (c) => ({ p: c._pick, s: c._scrub, h: c._held, w: c._with, v: { ...c._view }, cleared: c._cleared, shut: c._shut, handed: { ...c._handed || {} } });
+  const back = (c, k) => {
+    c._pick = k.p;
+    c._scrub = k.s;
+    c._held = k.h;
+    c._with = k.w;
+    for (const n of ["sel", "open", "note", "more"]) c._view[n] = k.v[n];
+    c._cleared = k.cleared;
+    c._shut = k.shut;
+    c._handed = k.handed;
+  };
+  function turn(c, p) {
+    const v = c._view;
+    v.sel = null;
+    v.open = null;
+    v.note = "";
+    v.more = null;
+    c._with = null;
+    c._stop = null;
+    c._pick = null;
+    c._held = null;
+    c._scrub = null;
+    if (p.now) return;
+    if (p.at) c._scrub = p.at;
+    else if (c._trip) c._pick = p.key;
+    else {
+      c._scrub = p.t;
+      c._held = p.key;
+    }
+  }
+  const load2 = (c, l) => {
+    const at2 = stand(c, l);
+    for (const p of [l[at2.before - 1], l[at2.before], l[at2.after]]) {
+      const u = p?.e && c._picOf(p.e)?.url;
+      if (u && !c._ready.has(u)) {
+        const i = new Image();
+        i.src = u;
+        c._ready.set(u, i);
+      }
+    }
+  };
+  const wide = (c) => c.shadowRoot.querySelector(".wide:not(.leaf)");
+  const put = (el, x) => {
+    el.style.transform = x ? `translate3d(${x.toFixed(1)}px,0,0)` : "";
+  };
+  function lift(c, g2) {
+    const page = (c._page || document.documentElement).getBoundingClientRect(), box = c.getBoundingClientRect(), card = c.shadowRoot.querySelector("ha-card"), w = wide(c);
+    card.style.setProperty("--el", `${Math.max(0, box.left - page.left)}px`);
+    card.style.setProperty("--er", `${Math.max(0, page.right - box.right)}px`);
+    g2.mode = "page";
+    g2.wide = page.width;
+    g2.from = keep(c);
+    g2.list = pages(c);
+    g2.at = stand(c, g2.list).i;
+    g2.dir = 0;
+    g2.x = 0;
+    clearTimeout(c._back);
+    c.setAttribute("paging", "");
+    load2(c, g2.list);
+    const l = g2.leaf = w.cloneNode(true);
+    l.classList.add("leaf");
+    l.classList.toggle("past", card.classList.contains("then"));
+    for (const n of ["--shot", "--said"]) {
+      const v = card.style.getPropertyValue(n);
+      if (v) l.style.setProperty(n, v);
+      card.style.removeProperty(n);
+    }
+    clearTimeout(of2(c).shut);
+    of2(c).open = false;
+    l.setAttribute("aria-hidden", "true");
+    l.querySelectorAll("[data-act]").forEach((b) => {
+      b.removeAttribute("data-act");
+      b.tabIndex = -1;
+    });
+    l.querySelectorAll("img").forEach((i) => i.decoding = "sync");
+    Object.assign(l.style, { left: `${w.offsetLeft}px`, top: `${w.offsetTop}px`, width: `${w.offsetWidth}px`, height: `${w.offsetHeight}px` });
+  }
+  function drag(c, g2, x) {
+    const dir = Math.sign(x) || g2.dir || 1, w = wide(c);
+    if (dir !== g2.dir) {
+      if (g2.dir) {
+        back(c, g2.from);
+        g2.leaf.remove();
+      }
+      g2.dir = dir;
+      g2.to = beside(c, g2.list, dir);
+      if (g2.to) {
+        turn(c, g2.to);
+        c._shown = null;
+        w.after(g2.leaf);
+      }
+      c._render(false);
+    }
+    g2.x = g2.to ? x : Math.sign(x) * 70 * (1 - Math.exp(-Math.abs(x) / 180));
+    put(w, g2.to ? g2.x - dir * g2.wide : g2.x);
+    if (g2.to) put(g2.leaf, g2.x);
+    dots(c);
+  }
+  function settle(c, g2, speed) {
+    const far = Math.abs(g2.x) / g2.wide, go = !!g2.to && (speed * g2.dir > 0.25 || far > 0.33 && speed * g2.dir > -0.15), w = wide(c), dir = g2.dir;
+    const a = g2.to ? g2.x - dir * g2.wide : g2.x, to = g2.to && !go ? -dir * g2.wide : 0, time = still() ? 1 : Math.min(420, Math.max(240, Math.abs(to - a) / Math.max(1, Math.abs(speed) * 1e3) * 2600)), how = { duration: time, easing: "cubic-bezier(.2,.85,.25,1)", fill: "forwards" };
+    g2.mode = "rest";
+    g2.go = go;
+    if (go) {
+      c._feel();
+      try {
+        localStorage.setItem(LEARNT, "1");
+      } catch (_) {
+      }
+      if (c._scrub === null && c._pick === null) c._due = 0;
+      else c._letGo();
+    } else if (c._due) c._letGo();
+    const run2 = [w.animate([{ transform: `translate3d(${a}px,0,0)` }, { transform: `translate3d(${to}px,0,0)` }], how)];
+    if (g2.to) run2.push(g2.leaf.animate([{ transform: `translate3d(${g2.x}px,0,0)` }, { transform: `translate3d(${go ? dir * g2.wide : 0}px,0,0)` }], how));
+    g2.end = () => {
+      if (g2.over) return;
+      g2.over = true;
+      if (!go && g2.to) {
+        back(c, g2.from);
+        c._shown = null;
+      }
+      put(w, 0);
+      if (!go) c._render(false);
+      run2.forEach((r) => r.cancel());
+      g2.leaf.remove();
+      if (of2(c).g === g2) of2(c).g = null;
+      c.removeAttribute("paging");
+      c._render(false);
+      load2(c, pages(c));
+    };
+    run2[0].finished.then(g2.end, () => {
+    });
+    dots(c);
+  }
+  function apart3(xs, a, b, gap) {
+    const r = [...xs];
+    for (let i = 0; i < r.length; i++) r[i] = Math.max(r[i], i ? r[i - 1] + gap : a);
+    for (let i = r.length - 1; i >= 0; i--) r[i] = Math.min(r[i], i < r.length - 1 ? r[i + 1] - gap : b);
+    return r;
+  }
+  function dots(c) {
+    const root = c.shadowRoot, line = root.querySelector(".line"), s = of2(c), g2 = s.g?.list ? s.g : null;
+    let box = line?.querySelector(".dots");
+    if (!line || !c._world) return;
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "dots";
+      line.append(box);
+    }
+    const hold = g2 && (g2.mode === "page" || !g2.go), l = hold ? g2.list : pages(c), at2 = hold ? g2.to && Math.abs(g2.x) > g2.wide / 2 ? g2.list.indexOf(g2.to) : g2.at : stand(c, l).i;
+    const ruler = c._drag !== null || s.open || at2 < 0 && !g2, W = c._box?.width || line.clientWidth, n = l.length, range = c._range(c._clock()), spots = new Map((c._trip ? c._spots || [] : c._dots || []).map((d) => [d.key, d.x]));
+    if (c.hasAttribute("ruler") !== ruler) c.toggleAttribute("ruler", ruler);
+    const quiet2 = c._said?.tone === "alarm", seen2 = /* @__PURE__ */ new Set(), xs = l.map((p) => p.now && c._trip?.out ? W - 5 : spots.get(p.key) ?? (p.t - range.start) / Math.max(1, range.end - range.start) * W), till = c._trip ? xs : l.map((p) => (p.t - range.start) / Math.max(1, c._clock() - range.start) * (W - 5)), rest = apart3(till, 5, W - 5, Math.min(13, (W - 10) / Math.max(1, n - 1)));
+    l.forEach((p, i) => {
+      let d = s.dots.get(p.key), born = !d;
+      if (born) {
+        d = document.createElement("i");
+        s.dots.set(p.key, d);
+        box.append(d);
+      }
+      seen2.add(p.key);
+      const x = ruler ? xs[i] : rest[i], how = [i === at2 ? "on" : "", p.old ? "old" : "", p.soon ? "soon" : "", p.bad ? "bad" : "", p.now ? "now" : ""].filter(Boolean).join(" ");
+      d.style.setProperty("--x", `${x.toFixed(1)}px`);
+      d.style.setProperty("--o", quiet2 ? "0" : "1");
+      d.className = how;
+      d._x = x;
+      if (born && s.drawn && d.animate && !still()) d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
+    });
+    for (const [k, d] of s.dots) if (!seen2.has(k)) {
+      d.remove();
+      s.dots.delete(k);
+    }
+    s.drawn = true;
+  }
+  function tap(c, x) {
+    const l = pages(c), W = c.shadowRoot.querySelector(".line").getBoundingClientRect(), px = x - W.left, s = of2(c), near = l.map((p2) => ({ p: p2, d: Math.abs((s.dots.get(p2.key)?._x ?? 1e4) - px) })).sort((a, b) => a.d - b.d)[0], p = near && near.d < 20 ? near.p : l.find((q) => q.now);
+    if (!p || c._said?.tone === "alarm") return;
+    if (l.indexOf(p) !== stand(c, l).i) return glide(c, p, l);
+    s.open = true;
+    clearTimeout(s.shut);
+    s.shut = setTimeout(() => {
+      s.open = false;
+      dots(c);
+    }, 8e3);
+    dots(c);
+  }
+  function glide(c, p, l = pages(c)) {
+    const s = of2(c), at2 = stand(c, l), i = l.indexOf(p);
+    if (i < 0 || i === at2.i) return;
+    const g2 = s.g = { trail: [] };
+    lift(c, g2);
+    g2.dir = i < (at2.i < 0 ? at2.after : at2.i) ? 1 : -1;
+    g2.list = l;
+    g2.to = p;
+    turn(c, p);
+    c._shown = null;
+    wide(c).after(g2.leaf);
+    c._render(false);
+    settle(c, g2, g2.dir);
+  }
+  P._build = function(...a) {
+    const r = _build.apply(this, a), c = this, s = of2(c), screen = c.shadowRoot.querySelector(".screen"), line = c.shadowRoot.querySelector(".line");
+    if (s.built === screen) return r;
+    s.built = screen;
+    const close = () => {
+      if (!s.took) return;
+      s.took = false;
+      s.open = false;
+      clearTimeout(s.shut);
+      c._refresh();
+    };
+    line.addEventListener("pointerup", close);
+    line.addEventListener("pointercancel", close);
+    const slide2 = (e) => {
+      const g2 = s.g;
+      clearTimeout(g2.wait);
+      s.g = null;
+      c._drag = e.pointerId;
+      c._stop = null;
+      c._at = null;
+      c._met = /* @__PURE__ */ new Set();
+      c._rest = null;
+      c._hold();
+      c._scrubTo(e.clientX, e.timeStamp);
+      c._fetch();
+    };
+    screen.addEventListener("pointerdown", (e) => {
+      if (!c._world || e.button > 0 || c._drag !== null || e.isPrimary === false) return;
+      s.g?.end?.();
+      clearTimeout(s.hint);
+      s.hinted?.cancel();
+      const g2 = { id: e.pointerId, x0: e.clientX, y0: e.clientY, mode: "", trail: [], flick: starts(c, e) };
+      if (e.composedPath().includes(line)) {
+        if (c.hasAttribute("ruler")) {
+          s.took = true;
+          clearTimeout(s.shut);
+          return;
+        }
+        e.stopPropagation();
+        try {
+          line.setPointerCapture(e.pointerId);
+        } catch (_) {
+        }
+        g2.mode = "dots";
+        g2.wait = setTimeout(() => {
+          if (s.g === g2) slide2({ pointerId: g2.id, clientX: g2.last ?? g2.x0, timeStamp: performance.now() });
+        }, 180);
+      } else if (e.pointerType !== "mouse" && (e.clientX < 14 || e.clientX > innerWidth - 14)) return;
+      s.g = g2;
+    }, true);
+    screen.addEventListener("pointermove", (e) => {
+      const g2 = s.g;
+      if (!g2 || g2.id !== e.pointerId || g2.mode === "rest") return;
+      const x = e.clientX - g2.x0, y = e.clientY - g2.y0;
+      g2.last = e.clientX;
+      if (g2.mode === "dots") {
+        if (Math.abs(x) > 5) slide2(e);
+        return;
+      }
+      if (!g2.mode) {
+        if (y < -9 && -y > Math.abs(x) && g2.flick) {
+          g2.mode = "off";
+          g2.y1 = e.clientY;
+          try {
+            screen.setPointerCapture(e.pointerId);
+          } catch (_) {
+          }
+        } else if (Math.abs(y) > 9 && Math.abs(y) > Math.abs(x)) {
+          s.g = null;
+          return;
+        }
+        if (g2.mode !== "off" && Math.abs(x) < 9) return;
+        if (g2.mode !== "off" && c._said?.tone === "alarm" && c._scrub === null) {
+          s.g = null;
+          return;
+        }
+        if (g2.mode !== "off") try {
+          screen.setPointerCapture(e.pointerId);
+        } catch (_) {
+        }
+        if (g2.mode !== "off") {
+          g2.x0 = e.clientX - Math.sign(x) * 2;
+          lift(c, g2);
+        }
+      }
+      if (g2.mode === "off") {
+        g2.trail.push([e.timeStamp, e.clientY]);
+        while (g2.trail.length > 2 && e.timeStamp - g2.trail[0][0] > 90) g2.trail.shift();
+        carry(c, e.clientY - g2.y0);
+        return;
+      }
+      g2.trail.push([e.timeStamp, e.clientX]);
+      while (g2.trail.length > 2 && e.timeStamp - g2.trail[0][0] > 90) g2.trail.shift();
+      drag(c, g2, e.clientX - g2.x0);
+    }, true);
+    const up = (e) => {
+      const g2 = s.g;
+      if (!g2 || g2.id !== e.pointerId || g2.mode === "rest") return;
+      clearTimeout(g2.wait);
+      if (g2.mode === "dots") {
+        s.g = null;
+        if (e.type === "pointerup") tap(c, e.clientX);
+        return;
+      }
+      if (g2.mode === "off") {
+        s.g = null;
+        s.quiet = performance.now() + 350;
+        const a3 = g2.trail[0];
+        letGo(c, e.clientY - g2.y0, a3 && e.timeStamp > a3[0] ? (a3[1] - e.clientY) / (e.timeStamp - a3[0]) : 0, e.type !== "pointerup");
+        return;
+      }
+      if (g2.mode !== "page") {
+        s.g = null;
+        return;
+      }
+      const [a2, b] = [g2.trail[0], g2.trail[g2.trail.length - 1]], v = a2 && b && b[0] > a2[0] && e.timeStamp - b[0] < 80 ? (b[1] - a2[1]) / (b[0] - a2[0]) : 0;
+      s.quiet = performance.now() + 350;
+      settle(c, g2, e.type === "pointerup" ? v : 0);
+    };
+    screen.addEventListener("pointerup", up, true);
+    screen.addEventListener("pointercancel", up, true);
+    screen.addEventListener("click", (e) => {
+      if (performance.now() < (s.quiet || 0)) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, true);
+    screen.addEventListener("touchmove", (e) => {
+      if ((s.g?.mode === "page" || s.g?.mode === "off") && e.cancelable) e.preventDefault();
+    }, { passive: false });
+    screen.addEventListener("dragstart", (e) => e.preventDefault());
+    return r;
+  };
+  const { _toNow, _earlier } = P;
+  P._toNow = function() {
+    if (this._world && this.isConnected && !document.hidden && this._drag === null && !of2(this).g && !still()) {
+      const l = pages(this), at2 = stand(this, l), n = l.find((p) => p.now);
+      if (at2.i >= 0 && l[at2.i] !== n) {
+        clearTimeout(this._back);
+        this._due = 0;
+        return glide(this, n, l);
+      }
+    }
+    return _toNow.call(this);
+  };
+  P._earlier = function(said, T, now, o, held, at2) {
+    const e = held || at2;
+    return _earlier.call(this, e && e.kind !== "danger" && said.tone === "note" ? { ...said, tone: "calm", why: "", loose: [] } : said, T, now, o, held, at2);
+  };
+  P._render = function(...a) {
+    const r = _render.apply(this, a);
+    dots(this);
+    hint(this);
+    return r;
+  };
+  function hint(c) {
+    const s = of2(c);
+    if (s.told || !c._world || still()) return;
+    s.told = true;
+    try {
+      if (localStorage.getItem(LEARNT)) return;
+    } catch (_) {
+    }
+    s.hint = setTimeout(() => {
+      const l = pages(c), at2 = stand(c, l);
+      if (s.g || c._drag !== null || !l[at2.i]?.now || at2.before < 0 || c._view.open || c._view.sel || c._said?.tone === "alarm") return;
+      s.hinted = wide(c).animate([{ transform: "none" }, { transform: "translateX(22px)", offset: 0.38, easing: "cubic-bezier(.3,0,.3,1)" }, { transform: "none" }], { duration: 900, easing: "cubic-bezier(.3,.7,.3,1)" });
+    }, 2600);
+  }
+  const { _checked, _click } = P;
+  P._checked = function(said) {
+    const h = _checked.call(this, said);
+    const n = this._next?.first, next2 = n && !this._trip?.out && said.tone === "calm" ? `<li><em>\u2192</em><span>${n.say.slice(0, 1).toUpperCase()}${n.say.slice(1)} ${/^around /.test(n.at) ? "" : "at "}${n.at}</span></li>` : "", clear = fresh(this) ? `<li><em>\xB7</em><span><button class="u" data-act="seen">Clear what is new</button></span></li>` : "";
+    return h.replace(/<\/ul>$/, `${next2}${clear}</ul>`);
+  };
+  P._click = function(e) {
+    if (this._view.open && e.composedPath().find((n) => n.dataset?.act)?.dataset.act === "seen") {
+      if (!this._settled(performance.now())) return;
+      this._view.open = null;
+      this._goAt -= 1e3;
+    }
+    return _click.call(this, e);
+  };
+  P._head = function(when2, words4, corner, opens) {
+    const h = _head.call(this, when2, words4, corner, opens);
+    return opens && this._view.open === "checked" ? h.replace(/(<button class="corner"|<\/div>$)/, '<button class="more up" data-act="proof" aria-expanded="true" aria-label="Close what was checked"></button>$1') : h;
+  };
+  P._shot = function(e, alone, tz, o) {
+    const r = _shot.call(this, e, alone, tz, o);
+    if (this._pick !== null) return r;
+    this._pick = e.key;
+    const at2 = this._picked(this._clock(), o)?.when.replace(/^(\d+:\d+) [AP]M$/, "$1");
+    this._pick = null;
+    if (!at2 || alone && r.shot && !r.shot.line && this._said?.busy.length) return r;
+    const b = `<b>${at2}</b> `;
+    if (r.shot) r.shot.line = b + (r.shot.line || "");
+    else r.say = b + (r.say || "");
+    return r;
+  };
+}
+
+// src/looks/one-thing.js
+var STYLE3 = `
+:host([look="one-thing"]) .screen { --gold: #F2C14E; --slab: #1D1B18; --edge: transparent; padding: 22px var(--side) 18px; min-height: max(380px, var(--simple-status-height, min(560px, calc(100dvh - 190px)))); } :host([look="one-thing"][own]) .screen { padding-block: 10px; }
+:host([look="one-thing"]) .night .screen, :host([look="one-thing"]) .screen.night { --slab: #1D1E21; --edge: rgba(242,193,78,.34); }
+:host([look="one-thing"]) .alarm .screen { --gold: #9E1B12; --slab: #FFF6EE; --edge: transparent; }
+:host([look="one-thing"]) .wide { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; margin: 0; min-height: 0; }
+:host([look="one-thing"]) .wide .grow { display: none; }
+:host([look="one-thing"]) .top { width: 100%; min-height: 0 !important; }
+:host([look="one-thing"]) .wide .slot { width: 100%; max-width: 500px; margin: 0; align-self: center; }
+:host([look="one-thing"]) .wide .slot.none { display: none; }
+
+/* The words. One size for what is calm, one for what is to be read. */
+:host([look="one-thing"]) h1 { margin: 0; font-size: clamp(30px, 10.6cqi, 60px); line-height: 1.1; text-wrap: balance; }
+:host([look="one-thing"]) h1 > button { display: inline; text-align: center; }
+:host([look="one-thing"]) h1.gl-calm { font-size: clamp(54px, 19cqi, 118px); line-height: 1; letter-spacing: -.04em; }
+:host([look="one-thing"]) h1.gl-long { font-size: clamp(25px, 8.4cqi, 46px); line-height: 1.14; }
+:host([look="one-thing"]) h1.gl-cap { font-size: clamp(21px, 6.5cqi, 30px); line-height: 1.2; letter-spacing: -.012em; }
+:host([look="one-thing"]) .gl-sub { font: 500 14px/20px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--soft); margin: 14px 0 0; text-wrap: balance; }
+:host([look="one-thing"]) .gl-cap + .gl-sub { margin-top: 4px; } :host([look="one-thing"]) .aloud + .gl-sub { margin-top: 0; }
+:host([look="one-thing"][gl=see]) .top, :host([look="one-thing"][gl=do]) .top { opacity: calc(1 - 1.5 * var(--p, 0)); } /* (the words go with their picture) */
+:host([look="one-thing"]) .gl-sub b { font-weight: 600; color: var(--ink); }
+:host([look="one-thing"]) .then h1 { opacity: 1; } :host([look="one-thing"]) h1 .w { background: none; color: var(--late); padding: 0; margin: 0; }
+/* Along the line the words keep their place, with a picture over them or without: under a finger nothing jumps. */
+:host([look="one-thing"][gl=past]) .wide { container-type: size; }
+
+/* A pile of pictures: what matters most lies on top, and the edges behind it are all that is said of the rest. */
+:host([look="one-thing"][gl=see]) .wide, :host([look="one-thing"][gl=past][gl-pic]) .wide { container-type: size; }
+.gl-card.gl-many { font-size: clamp(16px, min(8.4cqw, 10.5cqh), 42px); line-height: 1.16; }
+.gl-deck { display: none; }
+:host([look="one-thing"][gl=see]) .gl-deck, :host([look="one-thing"][gl=past]) .gl-deck { display: block; position: relative; flex: 0 1 auto; margin: 22px 0 14px; height: min(calc(100cqh - 118px), calc(100cqw * 1.14)); width: min(100cqw, calc((100cqh - 118px) * 1.62)); touch-action: pan-y; }
+:host([look="one-thing"][gl=see]) .top, :host([look="one-thing"][gl=past]) .top { flex: none; height: 82px; } /* (whatever is said under it, the picture holds still) */
+.gl-card { position: absolute; inset: 0; border-radius: 26px; overflow: hidden; background: var(--rule); transform-origin: 50% 0; --d: max(0, calc(var(--i, 0) - var(--p, 0))); transform: translateY(calc(var(--d) * -7.5px)) scale(calc(1 - var(--d) * .055)); z-index: calc(9 - var(--i, 0)); transition: transform .32s cubic-bezier(.2,.8,.25,1), opacity .2s; box-shadow: 0 0 0 2.5px var(--bg); -webkit-user-select: none; user-select: none; }
+.gl-card.gl-held, .gl-card.gl-near { transition: none; }
+.gl-card::after { content: ""; position: absolute; inset: 0; background: var(--bg); opacity: calc(min(1, var(--d)) * .34 + max(0, calc(var(--d) - 1)) * .2); transition: opacity .32s; pointer-events: none; }
+.gl-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; display: block; pointer-events: none; }
+.gl-card.gl-words { background: #E7DFCF; color: #1D1B18; display: flex; align-items: center; justify-content: center; padding: 26px; font-size: clamp(17px, min(10.6cqw, 13.5cqh), 54px); line-height: 1.12; letter-spacing: -.02em; font-weight: 500; text-align: center; text-wrap: balance; }
+.gl-card.gl-key { background: var(--slab); }
+.gl-card.gl-go { opacity: 0; transition: opacity .16s; pointer-events: none; }
+
+/* The button is what there is to do, in words as large as a sentence: the sentence that said the same is gone. */
+.gl-slab { position: relative; display: flex; width: 100%; min-height: clamp(168px, 58cqi, 260px); padding: 22px 20px; border-radius: 26px; background: var(--slab); color: var(--gold); box-shadow: inset 0 0 0 1px var(--edge); flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; font: 500 clamp(34px, 12.4cqi, 54px)/1.06 ui-serif, "New York", "Iowan Old Style", Georgia, serif; letter-spacing: -.025em; text-wrap: balance; transition: transform .16s, background-color .25s; touch-action: pan-y; }
+.gl-slab:active { transform: scale(.985); } .gl-slab[disabled] { opacity: .72; cursor: default; }
+.gl-slab small { font: 500 15px/20px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; letter-spacing: 0; opacity: .82; }
+.gl-slab.gl-hollow { background: var(--bg); color: var(--ink); cursor: default; } .gl-slab.gl-hollow:active { transform: none; }
+.gl-slab.gl-armed { box-shadow: inset 0 0 0 2px var(--gold); }
+:host([look="one-thing"][gl=do]) .top { order: 2; } :host([look="one-thing"][gl=do]) .slot { position: relative; }
+/* News behind a button: they lie under it, and their edges show over it. */
+:host([look="one-thing"][gl=do]) .gl-keys { position: relative; } :host([look="one-thing"][gl=do]) .gl-slab { z-index: 10; box-shadow: inset 0 0 0 1px var(--edge), 0 0 0 2.5px var(--bg); } :host([look="one-thing"][gl=do]) .gl-slab.gl-armed { box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 2.5px var(--bg); }
+:host([look="one-thing"][gl=do]) .gl-slab.gl-hollow { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--late) 58%, var(--bg)), 0 0 0 2.5px var(--bg); }
+:host([look="one-thing"]) .gl-hollow h1 { font-size: clamp(28px, 9.6cqi, 46px); } :host([look="one-thing"]) .gl-hollow h1.gl-long { font-size: clamp(24px, 7.5cqi, 40px); }
+:host([look="one-thing"]) h1.gl-why { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 22px; font: 500 15px/20px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; letter-spacing: 0; margin: 10px 0 0; }
+:host([look="one-thing"]) h1.gl-why button { display: block; padding: 10px 2px; color: var(--ink); font-weight: 600; } h1.gl-why s { text-decoration: none; color: var(--soft); font-weight: 500; margin-left: 5px; font-variant-numeric: tabular-nums; }
+
+/* What may be done, and need not: an outline. */
+.gl-quiet { display: inline-flex; align-items: center; justify-content: center; min-height: 54px; min-width: 200px; padding: 8px 30px; border-radius: 27px; box-shadow: inset 0 0 0 1.5px var(--rule); font: 600 17px/1.2 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); text-align: center; transition: transform .12s; }
+.gl-quiet:active { transform: scale(.985); } .gl-quiet.gl-armed { box-shadow: inset 0 0 0 2px var(--late); } .gl-quiet[disabled] { opacity: .5; }
+.gl-word { font: 600 15px/20px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); padding: 14px 16px; }
+.gl-keys { display: flex; flex-direction: column; align-items: center; gap: 4px; } .gl-keys .gl-pair { display: flex; gap: 10px; justify-content: center; width: 100%; } .gl-pair .gl-quiet { flex: 1 1 0; min-width: 0; max-width: 230px; }
+:host([look="one-thing"][gl=calm]) .slot, :host([look="one-thing"][gl=say]) .slot { position: absolute; bottom: 88px; left: var(--side); right: var(--side); width: auto; margin: 0 auto; }
+:host([look="one-thing"][gl=calm]) .gl-keys { flex-direction: column-reverse; } /* (what comes with the first tap stands over the button, which is still under the thumb for the second) */
+:host([look="one-thing"][gl=one]) .slot { margin-top: 26px; } :host([look="one-thing"][gl=past]) .slot { margin-top: 22px; }
+.gl-step { display: flex; align-items: center; justify-content: center; gap: 14px; font: 500 clamp(64px, 23cqi, 120px)/1 ui-serif, "New York", Georgia, serif; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.gl-step + .gl-pair { margin-top: 24px; } .gl-step span { min-width: 2.1em; text-align: center; padding-left: .16em; } .gl-step button { width: 64px; height: 64px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--rule); font: 400 32px/62px -apple-system, system-ui, sans-serif; text-align: center; letter-spacing: 0; flex: none; }
+:host([look="one-thing"][gl=alarm]) h1 { font-size: clamp(42px, 14.6cqi, 74px); line-height: 1.02; letter-spacing: -.03em; } :host([look="one-thing"][gl=alarm]) .slot { margin-top: 28px; } :host([look="one-thing"][gl=alarm]) .gl-slab { min-height: clamp(120px, 38cqi, 180px); font-size: clamp(28px, 9.6cqi, 46px); }
+:host([look="one-thing"]) .does { margin: 12px 0 0; text-align: center; font-size: 15px; } :host([look="one-thing"]) .does .u { padding: 8px 4px; }
+:host([look="one-thing"][gl=alarm]) .line { opacity: 0; } :host([look="one-thing"][gl=alarm][touch]) .line { opacity: 1; }
+
+:host(:not([look="one-thing"])) .gl-foot, :host(:not([look="one-thing"])) .gl-hour { display: none; }
+/* The one small row. The line is in it, drawn in to the point that is now. */
+.gl-row { animation: come .25s; position: absolute; left: var(--side); bottom: 18px; height: 72px; display: flex; align-items: center; z-index: 3; pointer-events: none; transition: opacity .2s; font: 600 15px/20px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--soft); font-variant-numeric: tabular-nums; }
+.gl-row button { pointer-events: auto; position: relative; } .gl-row button::after { content: ""; position: absolute; inset: -14px 0 -14px -8px; } .gl-row .gl-caret::after { inset: -14px -16px -14px -2px; }
+:host([look="one-thing"]) .gl-row .u { background-color: transparent; color: var(--ink); background: none; }
+.gl-caret { width: 20px; height: 20px; margin-left: 3px; } .gl-caret::before { content: ""; position: absolute; left: 7px; top: 8.5px; width: 5.5px; height: 5.5px; border: solid var(--soft); border-width: 1.3px 0 0 1.3px; transform: scaleY(.82) rotate(45deg); transition: transform .25s; } .gl-caret:first-child { margin-left: -7px; } .gl-caret.gl-shut::before { transform: translateY(-2.5px) scaleY(-.82) rotate(45deg); border-color: var(--ink); }
+:host([look="one-thing"][touch]) .gl-row { opacity: 0; pointer-events: none; }
+:host([look="one-thing"]) .line .marks:not(.wide) { --a: calc(var(--gl-x, 100%) - var(--gl-r)); --b: calc(var(--gl-x, 100%) + var(--gl-r)); -webkit-mask-image: linear-gradient(90deg, transparent var(--a), #000 calc(var(--a) + 44px), #000 calc(var(--b) - 44px), transparent var(--b)); mask-image: linear-gradient(90deg, transparent var(--a), #000 calc(var(--a) + 44px), #000 calc(var(--b) - 44px), transparent var(--b)); inset: 0 -18px; border: solid transparent; border-width: 0 18px; }
+:host([look="one-thing"]) .line .marks { --gl-r: 46px; transition: --gl-r .34s cubic-bezier(.3,.7,.3,1); }
+:host([look="one-thing"][touch]) .line .marks, :host([look="one-thing"][past]) .line .marks { --gl-r: 1500px; }
+:host([look="one-thing"]) .marks > * { transition: opacity .22s; }
+:host([look="one-thing"]:not([touch]):not([past])) .marks > :not(.track) { opacity: 0; }
+:host([look="one-thing"]) .track { background: var(--soft); opacity: .75; } :host([look="one-thing"][touch]) .track, :host([look="one-thing"][past]) .track { background: var(--rule); opacity: 1; }
+:host([look="one-thing"]) .marks > .name { display: none; }
+:host([look="one-thing"]:not([touch]):not([past])) .knob.gone { display: block; opacity: 1 !important; } :host([look="one-thing"]:not([touch]):not([past])) .knob { top: 30.5px; width: 11px; height: 11px; margin-left: -5.5px; }
+:host([look="one-thing"][away]:not([touch]):not([past])) .knob { margin-left: -11px; } /* (the point ends where the page's one thing does) */
+.line .gl-hour { top: -5px; left: 0; font: 600 15px/20px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); white-space: nowrap; opacity: 0; transition: opacity .15s; font-variant-numeric: tabular-nums; z-index: 3; }
+:host([look="one-thing"][touch]) .gl-hour, :host([look="one-thing"][past]) .gl-hour { opacity: 1; }
+:host([own]) .gl-row, :host([own]) .gl-back { bottom: 10px; } .gl-back { position: absolute; right: var(--side); bottom: 18px; z-index: 4; font: 600 14px/20px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); } .gl-back::after { content: ""; position: absolute; inset: -4px -14px -14px -24px; }
+:host([look="one-thing"][touch]) .gl-back { opacity: 0; }
+
+/* Asked for: all the rest, to be read. */
+:host([look="one-thing"][gl=open]) .wide { text-align: left; } :host([look="one-thing"][gl=open]) h1 > button { text-align: left; }
+:host([look="one-thing"][gl=open]) h1 { font-size: clamp(27px, 9cqi, 46px); } :host([look="one-thing"][gl=open]) p.body { font-size: clamp(18px, 5.6cqi, 24px); line-height: 1.5; margin: 10px 0 0; }
+:host([look="one-thing"][gl=open]) .list { margin-top: 12px; } :host([look="one-thing"]) .list li { font-size: 15px; padding: 4px 0; } .gl-last { display: block; margin-top: 10px; font: 600 15px/20px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; padding: 10px 0; }
+@container (min-width: 560px) { :host([look="one-thing"][gl=open]) .top { max-width: 480px; } }
+
+/* A page that is low for its width: the button is as wide as a hand, not as the page. */
+@media (max-height: 480px) { :host([look="one-thing"]) .gl-slab { min-height: 150px; font-size: 46px; } :host([look="one-thing"]) h1.gl-calm { font-size: 104px; } :host([look="one-thing"][gl=alarm]) h1 { font-size: 54px; } :host([look="one-thing"][gl=alarm]) .gl-slab { min-height: 92px; font-size: 34px; } :host([look="one-thing"][gl=alarm]) .slot { margin-top: 18px; } .gl-step { font-size: 96px; } }
+@media (prefers-reduced-motion: reduce) { .gl-card, .gl-card::after, .gl-slab, .gl-row, :host([look="one-thing"]) .line .marks { transition: none; } }
+`;
+function lay3(P) {
+  try {
+    CSS.registerProperty({ name: "--gl-r", syntax: "<length>", inherits: true, initialValue: "46px" });
+  } catch (_) {
+  }
+  const { _gone, _now, _earlier, _later, _slot, _render, _knob, _click, _tripTitle, _toNow } = P, UNDER = 6e4;
+  const esc3 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`), bare5 = (n) => {
+    const s = String(n).replace(/^the /, "");
+    return s.slice(0, 1).toUpperCase() + s.slice(1);
+  };
+  const long = (s) => {
+    const m = Math.max(1, Math.round(s / 60)), h = Math.floor(m / 60);
+    return h >= 48 ? `${Math.round(h / 24)} days` : h ? `${h} h${m % 60 && h < 10 ? ` ${m % 60} min` : ""}` : `${m} min`;
+  };
+  const read2 = (html) => {
+    const t = document.createElement("template");
+    t.innerHTML = html;
+    return t.content;
+  }, plain2 = (n) => (n?.textContent || "").trim();
+  const size = (t, sure) => sure && t.length <= 18 ? "gl-calm" : t.length > 58 ? "gl-long" : "";
+  const HOW = { unlocked: "unlocked", open: "open", lit: "on", tv: "on", speaker: "on", running: "running" };
+  const RANK2 = { danger: 6, entry: 5, package: 4, ring: 3, seen: 2 }, rank = (e) => e.going ? 9 : RANK2[e.kind] || 1;
+  const PUT = "simple-status-put";
+  P._glPut = /* @__PURE__ */ new Map();
+  try {
+    P._glPut = new Map(JSON.parse(localStorage.getItem(PUT) || "[]"));
+  } catch (_) {
+  }
+  const pile = (c) => (c._news || []).filter((e) => !c._glPut.has(e.key)).sort((a, b) => rank(b) - rank(a) || b.t - a.t);
+  P._glRow = function(said, o, shut = null) {
+    if (this._stale) {
+      this._glFoot = `<div class="gl-row">${this._stood(false, o)}</div>`;
+      return "";
+    }
+    const w = said.loose.some((f) => f.group === "cold") ? "" : this._warm(said), t = (Array.isArray(w) ? w[0] : esc3(w)).replace(/\s*→\s*[\d.]+°/, "");
+    this._glFoot = `<div class="gl-row">${t}<button class="gl-caret${shut ? " gl-shut" : ""}" ${shut || 'data-act="proof"'} aria-label="${shut ? "Close" : "Everything else"}"></button></div>`;
+    return "";
+  };
+  P._glAll = function(said, nx, title, o) {
+    const n = pile(this).length, first = nx?.first;
+    let h = `<h1><button data-act="proof">${title}</button></h1>`;
+    if (said.tone === "note" && said.because) h += `<p class="gl-sub">${esc3(said.because)}</p>`;
+    const body = this._trip?.out ? said.busy : said.body;
+    if (body.length) h += `<p class="body">${this._parts(body, "body")}</p>`;
+    h += this._checked(said).replace('<ul class="list">', `<ul class="list">${this._glWho(said, o)}`).replace("</ul>", `${first ? `<li><em>\u2192</em><span>${esc3(`${bare5(first.say)} ${first.at}`)}</span></li>` : ""}</ul>`);
+    if (n && this._trip) h += `<button class="gl-last" data-act="seen">${n > 1 ? `Put all ${n} new things away` : "Put it away"}</button>`;
+    return h;
+  };
+  P._glWho = function(said, o) {
+    const t = this._trip?.out ? plain2(read2(_gone.call(this, said, { soon: [] }, this._clock(), o)[0]).querySelector(".tk button, .tk span")) : said.who;
+    return t ? `<li><em>\u2713</em><span>${esc3(t)}</span></li>` : "";
+  };
+  P._glOne = function(said, one, o) {
+    this._glMode = "one";
+    const k = this._view.sel, name = one.open && this._hass.states[one.open] ? `<button data-act="open" data-k="${esc3(one.open)}">${esc3(one.title)}</button>` : esc3(one.title), words4 = this._words(one) || (one.step ? esc3(one.text) : "");
+    return [`${this._glRow(said, o, `data-act="word" data-k="${esc3(k)}"`)}<h1>${name}</h1>${words4 ? `<p class="gl-sub">${words4.replace(/^[a-z]/, (c) => c.toUpperCase())}</p>` : ""}`, { say: "", keys: one.keys, step: one.step }];
+  };
+  P._glNote = function(said, o) {
+    const v = this._view;
+    this._glMode = "say";
+    return [`${this._glRow(said, o)}<h1 class="${size(v.note)}">${esc3(v.note)}</h1>`, v.more ? { say: "", keys: [], link: v.more } : null];
+  };
+  P._gone = function(said, nx, now, o) {
+    const v = this._view, one = this._stale ? null : this._one(said, now), news = this._news;
+    if (!one) v.sel = null;
+    const told2 = (l) => {
+      this._news = l;
+      const t = plain2(read2(_tripTitle.call(this, said, now, o, false)));
+      this._news = news;
+      return t;
+    }, quiet2 = this._trip.out ? told2([]) : said.hero.join("");
+    if (one) return this._glOne(said, one, o);
+    if (v.note) return this._glNote(said, o);
+    if (v.open) {
+      this._glMode = "open";
+      return [this._glRow(said, o, 'data-act="proof"') + this._glAll(said, nx, esc3(pile(this).length ? told2(pile(this)) : quiet2), o), null];
+    }
+    return this._glSee(said, now, o) || (this._glMode = "calm", [`${this._glRow(said, o)}<h1 class="${size(quiet2, true)}"><button data-act="proof">${esc3(quiet2)}</button></h1>`, null]);
+  };
+  P._glSee = function(said, now, o, last2 = null) {
+    const l = pile(this), e = l[0];
+    if (!e) return null;
+    const pick = this._with;
+    this._with = null;
+    const it = l.slice(0, 4).map((x) => {
+      const f2 = this._there(x, now, o, false);
+      return { e: x, f: f2, pic: this._picOf(x) };
+    });
+    this._with = pick;
+    this._glMode = "see";
+    this._glPile = [...it.map(({ e: x, f: f2, pic: pic2 }) => ({ key: x.key, pic: pic2, words: pic2 ? "" : f2.t.replace(/(\d) (h|min|AM|PM)\b/g, "$1\xA0$2").replace(/(h) (\d)/g, "$1\xA0$2"), path: x.path })), ...last2 ? [last2] : []];
+    const { f, pic } = it[0], rest = pic ? f.s?.shot?.line : (f.s?.say || "").replace(/<\/?button[^>]*>/g, "");
+    return [`${this._glRow(said, o)}<h1 class="${pic ? "gl-cap" : "aloud"}">${esc3(f.t)}</h1><p class="gl-sub">${rest ? `${rest} \xB7 ` : ""}${esc3(rest ? f.when : bare5(f.when))}</p>`, null];
+  };
+  P._now = function(said, nx, now, o) {
+    const v = this._view, alarm = said.tone === "alarm";
+    if (alarm) {
+      v.open = null;
+      v.sel = null;
+    }
+    if (v.open === "list" && !said.loose.length) v.open = null;
+    const one = this._stale ? null : this._one(said, now);
+    if (!one) v.sel = null;
+    const hero = said.hero.map((p) => typeof p === "string" ? p : p.t).join(""), s = this._stale || this._hass.connected === false ? null : this._offerNow(said, nx, one, now, o);
+    if (alarm) {
+      this._glMode = "alarm";
+      return [`<h1>${this._parts(said.hero, "hero")}</h1>${said.body.length ? `<p class="gl-sub">${this._parts(said.body, "body")}</p>` : ""}`, s];
+    }
+    if (one) return this._glOne(said, one, o);
+    if (v.note) return this._glNote(said, o);
+    if (v.open) {
+      this._glMode = "open";
+      return [this._glRow(said, o, 'data-act="proof"') + (v.open === "list" ? `<h1>${this._parts(said.hero, "hero")}</h1>${this._list(said)}` : this._glAll(said, nx, this._parts(said.hero, "then"), o)), null];
+    }
+    if (said.tone === "calm") {
+      this._glMode = "calm";
+      return [`${this._glRow(said, o)}<h1 class="${size(hero, true)}"><button data-act="proof">${esc3(hero)}</button></h1>`, s?.keys?.length ? { say: "", keys: s.keys, link: s.link } : null];
+    }
+    const key2 = said.go && s?.keys?.length, more = pile(this).length;
+    if (more && this._glUnder > performance.now()) {
+      const p = this._glSee(said, now, o, { key: "slab", slab: true });
+      if (p) return p;
+    }
+    this._glMode = "do";
+    this._glMore = more;
+    if (!key2) return [`${this._glRow(said, o)}${said.why ? `<p class="gl-sub">${esc3(said.why)}</p>` : ""}`, { say: "", keys: [], hollow: `<h1 class="${size(hero)}">${this._parts(said.hero, "hero")}</h1>` }];
+    const l = said.loose, some = l.length > 3 ? l.slice(0, 2) : l;
+    return [`${this._glRow(said, o)}<h1 class="gl-why">${some.map((x) => `<button data-act="word" data-k="${esc3(x.key)}">${esc3(bare5(x.name))}<s>${[HOW[x.group] || "", x.lasted ? `${x.atLeast ? "over " : ""}${long(x.lasted)}` : ""].filter(Boolean).join(" ")}</s></button>`).join("")}${l.length > 3 ? `<button data-act="proof">${l.length - 2} more</button>` : ""}</h1>`, s];
+  };
+  P._glThen = function([html, s], quiet2) {
+    const d = read2(html), bits = [...d.querySelectorAll(".tk")].map((t) => plain2(t).replace(/^·\s*/, "")), h = d.querySelector("h1"), why = plain2(d.querySelector(".why")), body = plain2(d.querySelector("p.body")), shot = s?.shot;
+    this._glMode = "past";
+    this._glFoot = `<button class="gl-back" data-act="now" aria-label="Back to now">Back</button>`;
+    this._glWhen = bits[0] || "";
+    this._glPile = shot ? [{ key: shot.of || shot.id, pic: { url: shot.url, id: shot.id }, path: shot.open }] : [];
+    const words4 = quiet2 && !shot ? "All quiet." : plain2(h), under = shot ? shot.line : s?.say ? s.say.replace(/<\/?button[^>]*>/g, "") : esc3(bare5([why, body, bits.slice(1).join(" \xB7 ")].filter(Boolean)[0] || ""));
+    return [`<h1 class="${shot ? "gl-cap" : size(words4, h.classList.contains("big") || quiet2)}">${quiet2 && !shot ? words4 : h.innerHTML}</h1>${under ? `<p class="gl-sub">${under}</p>` : ""}`, s?.keys?.length ? { say: "", keys: s.keys } : null];
+  };
+  P._earlier = function(said, T, now, o, held, at2 = null) {
+    const r = _earlier.call(this, said, T, now, o, held, at2);
+    return this._glThen(r, !!this._trip && !held && !at2 && said.tone === "calm");
+  };
+  P._later = function(nx, T, o) {
+    const r = _later.call(this, nx, T, o);
+    return this._glThen(r, false);
+  };
+  P._slot = function(s, off) {
+    if (!s) return "";
+    const v = this._view, mode = this._glMode, id = (k) => v.armed === this._id(k), low = (t) => t.slice(0, 1).toLowerCase() + t.slice(1);
+    const at2 = (k) => ({ i: s.keys.indexOf(k), armed: id(k), doing: this._doing(k) }), dis = (d) => d || off ? " disabled" : "";
+    const slab = (k) => {
+      const { i, armed: armed2, doing: doing2 } = at2(k);
+      return `<button class="gl-slab${armed2 ? " gl-armed" : ""}" data-act="do" data-k="${i}"${dis(doing2)}><span>${esc3(doing2 || (armed2 ? "Tap again" : k.label))}</span>${armed2 ? `<small>to ${esc3(low(k.label))}</small>` : ""}</button>`;
+    };
+    const quiet2 = (k) => {
+      const { i, armed: armed2, doing: doing2 } = at2(k);
+      return `<button class="gl-quiet${armed2 ? " gl-armed" : ""}" data-act="do" data-k="${i}"${dis(doing2)}>${esc3(doing2 || (armed2 ? k.move ? "Tap again to start" : `Tap again to ${low(k.label)}` : k.label))}</button>`;
+    };
+    let h = "";
+    if (s.step) {
+      const t = this._temp(s.step), air = s.step.air;
+      h += `<div class="gl-step"><button data-act="less" aria-label="${air ? "Less air" : "Cooler"}">\u2212</button><span aria-live="polite">${t}${air ? "%" : "\xB0"}</span><button data-act="more" aria-label="${air ? "More air" : "Warmer"}">+</button></div>`;
+    }
+    const big = s.keys.filter((k) => !k.quiet && (mode === "do" || mode === "alarm" || k.act !== "package") && mode !== "past" && (mode !== "one" || (this._said?.loose || []).some((l) => l.key === v.sel))), small = s.keys.filter((k) => !big.includes(k));
+    if (mode === "do" && this._glMore) h += pile(this).slice(0, 2).map((e, n) => {
+      const p = this._picOf(e);
+      return `<div class="gl-card${p ? "" : " gl-words"}" style="--i:${n + 1}">${p ? `<img src="${esc3(p.url)}" data-pic="${esc3(p.id)}" alt="">` : ""}</div>`;
+    }).join("");
+    if (s.hollow) h += `<div class="gl-slab gl-hollow">${s.hollow}</div>`;
+    h += big.map(slab).join("");
+    if (small.length) h += mode === "one" && big.length ? small.map((k) => `<button class="gl-word" data-act="do" data-k="${s.keys.indexOf(k)}"${dis(this._doing(k))}>${esc3(this._doing(k) || k.label)}</button>`).join("") : `<div class="gl-pair">${small.map(quiet2).join("")}</div>`;
+    const armed = s.keys.some(id);
+    if (s.link && (mode === "say" || armed)) h += `<button class="gl-word" data-act="${esc3(s.link[0])}" data-k="${esc3(s.link[2] || "")}">${esc3(s.link[1])}</button>`;
+    if (s.after) h += `<div class="does">${v.note ? `${esc3(v.note)} ` : ""}${s.after}</div>`;
+    return h ? `<div class="gl-keys">${h}</div>` : "";
+  };
+  P._knob = function(x, width, how, who, zoom) {
+    const r = _knob.call(this, x, width, how, who, zoom);
+    const line = this.shadowRoot.querySelector(".line"), marks2 = line.querySelector(".marks");
+    let el = line.querySelector(".gl-hour");
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "gl-hour";
+      line.append(el);
+    }
+    if (this._drag === null && this._scrub === null && this._pick === null) marks2.style.setProperty("--gl-x", `${(x + 18).toFixed(1)}px`);
+    const t = this._glMode === "past" ? this._glWhen : "Now";
+    if (el.textContent !== t) {
+      el.textContent = t;
+      this._glWide = el.offsetWidth;
+    }
+    const w = this._glWide || el.offsetWidth;
+    el.style.transform = `translateX(${Math.min(width - w, Math.max(0, x - w / 2)).toFixed(1)}px)`;
+    return r;
+  };
+  P._render = function(...a) {
+    this._glMode = "calm";
+    this._glPile = null;
+    this._glMore = 0;
+    this._glFoot = "";
+    const r = _render.apply(this, a), set = (k, v) => v ? this.getAttribute(k) !== v && this.setAttribute(k, v) : this.hasAttribute(k) && this.removeAttribute(k);
+    if (!this._world) return r;
+    set("gl", this._glMode);
+    set("gl-pic", this._glPile?.length ? "1" : "");
+    set("gl-more", this._glMode === "do" && this._glMore ? String(Math.min(2, this._glMore)) : "");
+    let foot = this.shadowRoot.querySelector(".gl-foot");
+    if (!foot) {
+      foot = document.createElement("div");
+      foot.className = "gl-foot";
+      this.shadowRoot.querySelector(".screen").append(foot);
+    }
+    this._set(foot, this._glFoot);
+    this._glDeck();
+    return r;
+  };
+  P._glDeck = function() {
+    const wide = this.shadowRoot.querySelector(".wide");
+    let deck = wide.querySelector(".gl-deck");
+    if (!deck) {
+      deck = document.createElement("div");
+      deck.className = "gl-deck";
+      wide.prepend(deck);
+      this._glTouch(wide);
+    }
+    const list2 = this._glPile || [], keep = new Map([...deck.children].filter((c) => !c.classList.contains("gl-go") && !c._glOff).map((c) => [c._glKey, c]));
+    if (!list2.length && !this._glPile) {
+      if (!deck.querySelector(".gl-go")) deck.replaceChildren();
+      return;
+    }
+    list2.forEach((it, i) => {
+      let c = keep.get(it.key);
+      keep.delete(it.key);
+      if (!c) {
+        c = document.createElement("div");
+        c._glKey = it.key;
+        c.className = `gl-card${it.slab ? " gl-key" : it.pic ? "" : it.words.length > 38 ? " gl-words gl-many" : " gl-words"}`;
+        if (it.pic) {
+          const m = new Image();
+          m.alt = "";
+          m.dataset.pic = it.pic.id || "";
+          m.src = it.pic.url;
+          c.append(m);
+        } else if (it.words) c.append(it.words);
+        deck.append(c);
+        if (deck.children.length > 1 && !i && c.animate) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 130 });
+      } else if (it.pic && !c.querySelector("img")) {
+        const m = new Image();
+        m.alt = "";
+        m.src = it.pic.url;
+        c.className = "gl-card";
+        c.replaceChildren(m);
+      }
+      c.style.setProperty("--i", i);
+      c._glPath = it.path;
+      const opens = !i && !it.slab && !!it.path;
+      c.toggleAttribute("inert", i > 0);
+      for (const [k, v] of [["role", "button"], ["tabindex", "0"], ["aria-label", `${this.shadowRoot.querySelector("h1")?.textContent || "What is new"} Open it`]]) if (opens) c.setAttribute(k, v);
+      else c.removeAttribute(k);
+    });
+    for (const c of keep.values()) {
+      c.classList.add("gl-go");
+      setTimeout(() => c.remove(), 170);
+    }
+  };
+  P._glTouch = function(wide) {
+    let f = null;
+    const deck = wide.querySelector(".gl-deck"), far = () => Math.max(1, wide.clientWidth);
+    const top = () => this._glMode === "see" ? [...deck.children].filter((c) => !c._glOff && !c.classList.contains("gl-go")).sort((a, b) => a.style.getPropertyValue("--i") - b.style.getPropertyValue("--i"))[0] : this._glMode === "do" && this._glMore ? wide.querySelector(".gl-slab") : null;
+    const move = (dx) => {
+      f.el.style.transform = `translateX(${dx}px) rotate(${(dx * 0.012).toFixed(2)}deg)`;
+      wide.style.setProperty("--p", Math.min(1, Math.abs(dx) / (far() * 0.55)).toFixed(3));
+    };
+    wide.addEventListener("pointerdown", (e) => {
+      const el = top();
+      if (!el || f || !e.composedPath().includes(el)) return;
+      f = { el, id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, on: false, dx: 0 };
+    });
+    wide.addEventListener("pointermove", (e) => {
+      if (!f || f.id !== e.pointerId) return;
+      const dx = e.clientX - f.x, dy = e.clientY - f.y;
+      if (!f.on) {
+        if (Math.abs(dx) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx)) {
+          f = null;
+          return;
+        }
+        f.on = true;
+        f.from = dx;
+        try {
+          wide.setPointerCapture(e.pointerId);
+        } catch (_) {
+        }
+        for (const c of wide.querySelectorAll(".gl-card")) c.classList.add(c === f.el ? "gl-held" : "gl-near");
+        f.el.style.transition = "none";
+      }
+      f.dx = dx - f.from;
+      f.v = (e.clientX - (f.lx ?? e.clientX)) / Math.max(1, e.timeStamp - (f.lt ?? e.timeStamp - 16));
+      f.lx = e.clientX;
+      f.lt = e.timeStamp;
+      move(f.dx);
+    });
+    const end = (e) => {
+      if (!f || f.id !== e.pointerId) return;
+      const { el, dx, v = 0, on: was } = f;
+      f = null;
+      if (!was) return;
+      this._glNo = performance.now();
+      for (const c of wide.querySelectorAll(".gl-card")) c.classList.remove("gl-near", "gl-held");
+      el.style.transition = "";
+      const away2 = e.type === "pointerup" && (Math.abs(dx) > far() * 0.28 || Math.abs(v) > 0.45 && Math.sign(v) === Math.sign(dx));
+      if (!away2) {
+        el.style.transform = "";
+        wide.style.removeProperty("--p");
+        return;
+      }
+      const to = Math.sign(dx) * far() * 1.25, slab = el.classList.contains("gl-slab"), run2 = el.animate([{ transform: el.style.transform }, { transform: `translateX(${to}px) rotate(${Math.sign(dx) * 5}deg)` }], { duration: 230, easing: "cubic-bezier(.3,.6,.5,1)", fill: "forwards" });
+      wide.style.setProperty("--p", "1");
+      run2.finished.catch(() => {
+      }).then(() => {
+        if (slab) {
+          this._glUnder = performance.now() + UNDER;
+          setTimeout(() => this._refresh(), UNDER + 50);
+          el.style.transform = "";
+          run2.cancel();
+        } else if (el._glKey === "slab") {
+          this._glUnder = 0;
+          el._glOff = true;
+          el.remove();
+        } else {
+          el._glOff = true;
+          el.remove();
+          this._glAway(el._glKey);
+        }
+        for (const c of deck.children) {
+          c.style.transition = "none";
+        }
+        wide.style.removeProperty("--p");
+        this._refresh();
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          for (const c of deck.children) c.style.transition = "";
+        }));
+      });
+    };
+    wide.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("gl-card")) {
+        e.preventDefault();
+        e.target.click();
+      }
+    });
+    wide.addEventListener("pointerup", end);
+    wide.addEventListener("pointercancel", end);
+  };
+  P._glAway = function(key2) {
+    const now = Date.now();
+    this._glPut.set(key2, now);
+    for (const [k, t] of this._glPut) if (now - t > 12 * 864e5) this._glPut.delete(k);
+    try {
+      localStorage.setItem(PUT, JSON.stringify([...this._glPut]));
+    } catch (_) {
+    }
+    if (pile(this).length) return;
+    this._goAt = 0;
+    _click.call(this, { composedPath: () => [{ dataset: { act: "seen" } }] });
+  };
+  P._click = function(e) {
+    {
+      if (performance.now() - (this._glNo || -1e4) < 350) return;
+      const act = e.composedPath().find((n) => n.dataset && n.dataset.act)?.dataset.act;
+      if (act === "seen") {
+        this._view.open = null;
+        this._goAt = 0;
+      }
+      if (!act && (this._glMode === "see" || this._glMode === "past")) {
+        const c = e.composedPath().find((n) => n._glKey);
+        if (c?._glKey === "slab") {
+          this._glUnder = 0;
+          this._refresh();
+        } else if (c) {
+          const x = [...this._events, ...this._marks].find((y) => y.key === c._glKey);
+          if (x) this._go(x.path);
+        }
+        return;
+      }
+    }
+    return _click.call(this, e);
+  };
+}
+
+// src/looks/margin.js
+var GAP = 17;
+var HALF = 8;
+var REACH = 12;
+var WEEK = 6;
+var WEEKPX = 17;
+var STEPS = [60, 300, 600, 900, 1800, 3600, 7200, 10800, 21600];
+var CSS2 = `
+:host([look=margin]) .wide, :host([look=margin]) .line { --tm: 46px; }
+:host([look=margin]) .wide { padding-right: var(--tm); }
+/* The one way on from here heads the margin, at every size. */
+:host([look=margin]) .when .corner { position: absolute; top: 28px; right: var(--side); z-index: 2; } @media (max-height: 720px) { :host([look=margin]) .when .corner { top: 20px; } }
+:host([look=margin][tone=alarm]) .wide { padding-right: 0; } :host([look=margin][tone=alarm]) .line { display: none; }
+
+:host([look=margin]) .line { position: absolute; top: 56px; bottom: 16px; right: var(--side); width: var(--tm); height: auto; cursor: ns-resize; border-radius: 4px; }
+:host([look=margin]) .line:before { inset: -4px -14px -16px -4px; }
+:host([look=margin]) .line .knob, :host([look=margin]) .line .hours { display: none; }
+:host([look=margin]) .marks { inset: 0; }
+:host([look=margin][touch]) .screen { user-select: none; -webkit-user-select: none; } /* (a thumb drawn in over the words picks none of them up) */
+
+/* A thing: its hour where it is news, a small dot where it is not; under a thumb all are hours. */
+.tmh { right: 0; height: 16px; margin-top: -8px; white-space: nowrap; font-weight: 500; font-size: 12.5px; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--soft); transition: color .15s; }
+.tmh u { text-decoration: none; transition: opacity .15s; } .tmh s { text-decoration: none; }
+.tmh::after { content: ""; position: absolute; right: -11px; top: 5.5px; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); opacity: 0; transition: opacity .15s; }
+.tmh.dash u { opacity: 0; } .tmh.dash::after { opacity: 1; }
+.line.on .tmh.dash u, .tmh.dash.sel u { opacity: 1; } .line.on .tmh.dash::after, .tmh.dash.sel::after { opacity: 0; }
+.tmh.bad { color: var(--late); } .tmh.sel { color: var(--ink); font-weight: 600; } .tmh.next u { color: var(--ink); } .tmh.next s { color: var(--soft); } .tmh i { position: absolute; right: 0; top: 15px; font-style: normal; font-weight: 500; }
+/* What is shown: a dot in the margin, beside the hour it comes to. At rest it stands at now. */
+.tmdot { right: -13px; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--ink); transition: top .3s cubic-bezier(.2,.7,.3,1), background-color .15s; } .line.on .tmdot { transition-duration: .07s, .15s; }
+.tmdot.late { background: var(--late); } .tmdot.away { background: var(--soft); }
+/* Where the sentence was amber. */
+.tmlate { right: -10px; width: 3px; border-radius: 2px; background: var(--late); }
+/* The hours of the day: only under a thumb. */
+.tms { right: 0; height: 16px; margin-top: -8px; white-space: nowrap; font-weight: 500; font-size: 12.5px; line-height: 16px; color: var(--faint); opacity: 0; transition: opacity .2s; }
+.line.on .tms, .tms.here { opacity: 1; }
+/* At home, at rest, only small dots stand there: the words have the width. */
+:host([look=margin]:not([away]):not([past]):not([touch]):not([tone=alarm])) .top { margin-right: calc(12px - var(--tm)); }
+:host([look=margin]) .slot.fill { max-height: 62vh; } :host([look=margin]) .slot.fill.kept { max-height: min(62vh, var(--shot, 62vh)); }
+@container (min-width: 560px) {
+  :host([look=margin]) .wide, :host([look=margin]) .line { --tm: 64px; } :host([look=margin]) .slot.fill { max-height: 640px; } :host([look=margin]) .slot.fill.kept { max-height: var(--shot, 640px); }
+  .tmh, .tms { font-size: 14px; }
+}
+@media (min-aspect-ratio: 1/1) { @container (min-width: 560px) { :host([look=margin]) .wide:has(.slot.fill), :host([look=margin]) .wide:has(.corner[data-act=now]) { grid-template-columns: minmax(0, 1fr) minmax(0, 50%); column-gap: 24px; } :host([look=margin]) .wide:has(.slot.fill) h1:not(.big), :host([look=margin]) .wide:has(.corner[data-act=now]) h1:not(.big) { font-size: clamp(26px, 4.9cqi, 46px); } } }
+@media (prefers-reduced-motion: reduce) { .tmdot { transition: none; } }
+`;
+var STYLE4 = CSS2.replace(/(^ *|[},{] *)(\.(?:tm|line\.on)[^{}]*)(?=\{)/gm, (_, a, sel) => a + sel.split(",").map((x) => `:host([look=margin]) ${x.trim()}`).join(", ") + " ");
+var parts = /* @__PURE__ */ new Map();
+var walls = /* @__PURE__ */ new Map();
+function wall2(T, tz) {
+  T = Math.floor(T);
+  let w = walls.get(T);
+  if (!w || w.tz !== tz) {
+    if (walls.size > 2e3) walls.clear();
+    walls.set(T, w = { ...read(T, tz), tz });
+  }
+  return w;
+}
+function read(T, tz) {
+  let f = parts.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", { timeZone: tz || void 0, hourCycle: "h23", weekday: "short", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
+    parts.set(tz, f);
+  }
+  const p = Object.fromEntries(f.formatToParts(new Date(T * 1e3)).map((x) => [x.type, x.value])), M = "JanFebMarAprMayJunJulAugSepOctNovDec".indexOf(p.month) / 3;
+  return { day: p.weekday, date: `${p.month} ${p.day}`, h: +p.hour % 24, m: +p.minute, off: Date.UTC(+p.year, M, +p.day, +p.hour % 24, +p.minute, +p.second) / 1e3 - Math.floor(T) };
+}
+var esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+function apart2(xs, gap, lo, hi) {
+  const n = xs.length;
+  if (!n) return [];
+  const g2 = Math.min(gap, n > 1 ? (hi - lo) / (n - 1) : gap), pools = [];
+  xs.forEach((x, i) => {
+    pools.push([x - i * g2, 1]);
+    while (pools.length > 1 && pools[pools.length - 2][0] > pools[pools.length - 1][0]) {
+      const [b, m] = pools.pop(), [a, k] = pools.pop();
+      pools.push([(a * k + b * m) / (k + m), k + m]);
+    }
+  });
+  return pools.flatMap(([v, k]) => Array(k).fill(v)).map((v, i) => Math.min(hi - (n - 1) * g2, Math.max(lo, v)) + i * g2);
+}
+function lay4(P) {
+  const { _build, _scrubTo, _mapOf, _expand, _line, _tripLine, _head, _toNow } = P;
+  P._build = function(...a) {
+    const r = _build.apply(this, a), root = this.shadowRoot, line = root.querySelector(".line");
+    if (line && !line._tm) {
+      line._tm = true;
+      const real = line.getBoundingClientRect.bind(line);
+      line.getBoundingClientRect = () => {
+        const b = real();
+        return { left: b.top, right: b.bottom, width: b.height, top: b.left, bottom: b.right, height: b.width, x: b.top, y: b.left };
+      };
+      const at2 = (e) => {
+        this._tmPt = { x: e.clientX, y: e.clientY, down: e.type === "pointerdown", edge: real().left };
+      };
+      root.addEventListener("pointerdown", at2, true);
+      root.addEventListener("pointermove", at2, true);
+      root.addEventListener("selectstart", (e) => {
+        if (this._drag !== null) e.preventDefault();
+      });
+      line.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          line.dispatchEvent(new KeyboardEvent("keydown", { key: e.key === "ArrowUp" ? "ArrowLeft" : "ArrowRight" }));
+        }
+      }, true);
+    }
+    return r;
+  };
+  P._expand = () => {
+  };
+  P._mapOf = function(...a) {
+    return this._tmMap ? this._tmMap : _mapOf.apply(this, a);
+  };
+  P._tmPlan = function(things, soon, now, len) {
+    const tr = this._trip, { start, end } = this._range(now), top = HALF, bottom = len - 5, ts = [], xs = [], put = (t, x) => {
+      ts.push(t);
+      xs.push(Math.max(x, xs[xs.length - 1] ?? x));
+    };
+    const week = tr ? 0 : Math.min(WEEK * (len > 560 ? 20 : WEEKPX), len * 0.24), a = top + week, b = bottom - (soon.length ? GAP * soon.length + 6 : 0), stop = tr ? end : now;
+    const lin = (t) => a + (Math.min(stop, Math.max(start, t)) - start) / Math.max(1, stop - start) * (b - a), gap = len > 560 ? 20 : GAP, ps = apart2(things.map((e) => lin(e.t)), gap, a, b - (tr && !tr.out ? 0 : GAP));
+    if (week) put(start - WEEK * 86400, top);
+    put(start, a);
+    things.forEach((e, i) => put(Math.max(start, e.t), ps[i]));
+    put(stop, b);
+    const later = soon.map((s, i) => b + 6 + GAP * (i + 1));
+    soon.forEach((s, i) => put(s.t, later[i]));
+    this._tmMap = { ts, xs };
+    return { len, now: b, a, start, stop, ps, later, week, at: (t) => {
+      const i = ts.findIndex((v) => v > t);
+      if (i < 0) return xs[xs.length - 1];
+      if (!i) return xs[0];
+      return xs[i - 1] + (t - ts[i - 1]) / Math.max(1, ts[i] - ts[i - 1]) * (xs[i] - xs[i - 1]);
+    } };
+  };
+  P._tmRound = function(p, rate) {
+    const { ts, xs } = this._tmMap;
+    let i = xs.findIndex((v) => v > p);
+    if (i < 0) i = xs.length - 1;
+    if (!i) i = 1;
+    const per = (ts[i] - ts[i - 1]) / Math.max(1, xs[i] - xs[i - 1]), T = ts[i - 1] + (p - xs[i - 1]) * per, least = per * Math.max(rate, 0.12), step = STEPS.find((s) => s >= least) || 43200, step_ = Math.max(rate > 0.6 ? 300 : 60, step), { off } = wall2(T, this._world.tz);
+    return Math.round((T + off) / step_) * step_ - off;
+  };
+  P._scrubTo = function(x, t) {
+    const line = this.shadowRoot.querySelector(".line"), r = line.getBoundingClientRect(), pl = this._tmAt, pt = this._tmPt;
+    this._tmPt = null;
+    if (!r.width || !pl) return;
+    if (typeof t !== "number") t = performance.now();
+    clearTimeout(this._back);
+    let p = x - r.left, rate = 1;
+    if (pt) {
+      const y = pt.y - r.left, off = Math.max(0, pt.edge - 24 - pt.x), was = this._tmWas;
+      rate = 1 / (1 + off / 36);
+      if (pt.down || !was) p = y;
+      else {
+        p = was.p + (y - was.y) * rate;
+        if (off < was.off || !off) p += (y - p) * (off ? Math.min(1, (was.off - off) / (was.off + 1)) : 1);
+      }
+      p = Math.min(pl.len - 5, Math.max(HALF, p));
+      this._tmWas = { p, y, off };
+    }
+    this._x = r.left + p;
+    const now = this._clock(), tr = this._trip, live = !tr || tr.out, from = this._at;
+    const slow = rate < 0.6, all = (pl.stops || []).map((s) => ({ ...s, r: slow ? Math.max(2, s.r * rate) : s.r, a: s.x, b: s.x })), near = all.map((s) => ({ s, d: Math.abs(s.x - p) })).filter((c) => c.d <= c.s.r).sort((m, n) => m.d - n.d)[0]?.s;
+    const home = live && !near && Math.abs(p - pl.now) <= (tr ? REACH : 7) * (slow ? rate : 1), v = this._view;
+    const held = this._stop?.id, got = slow ? near || null : this._catch(p, t, near, all, home);
+    if (slow) {
+      if (got && got.id !== held) this._feel();
+      this._stop = got ? { id: got.id, since: t, rest: null, off: false } : null;
+      this._at = p;
+    }
+    clearTimeout(this._tmRest);
+    if (got && !near && this._drag !== null && Math.abs(got.x - p) > got.r + 5) this._tmRest = setTimeout(() => {
+      if (this._drag === null) return;
+      this._stop = null;
+      this._at = null;
+      this._scrubTo(this._x, performance.now());
+    }, 800);
+    v.sel = null;
+    v.open = null;
+    v.note = "";
+    v.more = null;
+    this._with = null;
+    const late = this._late(now), at2 = got ? null : this._tmRound(p, rate), amber = at2 === null ? null : (pl.late || []).find((l) => p >= l.a - 2 && p <= l.b + 2);
+    if (amber && this._tmIn !== amber.id && from !== null && !got) this._feel();
+    this._tmIn = amber ? amber.id : got ? this._tmIn : null;
+    if (got && got.kind === "thing" && tr) return this._choose(got.key);
+    this._pick = null;
+    this._held = got && got.kind === "thing" ? got.key : null;
+    if (home) this._scrub = null;
+    else if (got) this._scrub = got.t;
+    else {
+      const l = amber && late.find((q) => q[2] === amber.first), T = l ? Math.min(l[3], Math.max(l[2], at2)) : at2;
+      this._scrub = live && Math.abs(T - now) < 60 ? null : tr ? Math.min(tr.out ? now - 60 : tr.to, Math.max(tr.from, T)) : T > now ? T : Math.min(now - 60, T);
+    }
+    this._refresh(true);
+  };
+  const row = (y, text2, cls, key2 = "") => `<div class="tmh${cls}" data-k="${esc(key2)}" style="top:${y.toFixed(1)}px"><u>${text2}</u></div>`;
+  P._tmHour = function(t, o) {
+    const w = wall2(t, this._world.tz);
+    return o.h12 ? `${w.h % 12 || 12}:${String(w.m).padStart(2, "0")}` : `${String(w.h).padStart(2, "0")}:${String(w.m).padStart(2, "0")}`;
+  };
+  P._tmDay = function(t, now) {
+    const a = wall2(t, this._world.tz), b = wall2(now, this._world.tz), n = Math.floor((now + b.off) / 86400) - Math.floor((t + a.off) / 86400);
+    return !n ? "" : n < 7 ? a.day : a.date;
+  };
+  P._tmScale = function(pl, now, taken, named2, o) {
+    const tz = this._world.tz, out = [], say2 = (T) => {
+      const { h } = wall2(T, tz);
+      return !o.h12 ? `${String(h).padStart(2, "0")}:00` : h === 12 ? "noon" : `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
+    };
+    const things = taken.slice(), add = (y, text2, cls = "") => {
+      if (y < 0 || y > pl.len || things.some((x) => Math.abs(x - y) < 20) || taken.some((x) => Math.abs(x - y) < 15)) return;
+      taken.push(y);
+      out.push(`<div class="tms${cls}" style="top:${y.toFixed(1)}px">${esc(text2)}</div>`);
+    };
+    if (this._scrub !== null || this._pick !== null) {
+      if (!this._trip || this._trip.out) add(pl.now, "now", " here");
+    }
+    const dawn = (T) => {
+      const { off: off2 } = wall2(T, tz);
+      return Math.floor((T + off2) / 86400) * 86400 - off2;
+    }, s0 = pl.start;
+    if (pl.week) for (let d = 1; d <= WEEK; d++) {
+      const T = s0 - (d - 0.5) * 86400;
+      add(pl.at(T), wall2(T, tz).day);
+    }
+    const len = pl.stop - s0, px = (pl.now - pl.a) / Math.max(1, len);
+    if (this._trip && this._tmDay(s0, now)) {
+      for (let T = dawn(s0) + 43200; T < pl.stop; T += 86400) if (T > s0 && !named2.has(this._tmDay(T, now))) add(pl.at(T), this._tmDay(T, now) || "today");
+      return out.join("");
+    }
+    if (this._trip) add(pl.a, this._tmHour(s0, o));
+    const step = [3600, 7200, 10800, 21600].find((s) => s * px >= 84) || 21600, { off } = wall2(s0, tz);
+    for (let T = Math.ceil((s0 + off) / step) * step - off; T < pl.stop; T += step) add(pl.at(T), say2(T));
+    return out.join("");
+  };
+  P._tmDraw = function(things, soon, now, T, live, o, said) {
+    const root = this.shadowRoot, line = root.querySelector(".line"), len = this._box.width || 400, tr = this._trip, pl = this._tmAt = this._tmPlan(things, soon, now, len);
+    const open = live && [...said.loose, ...said.alarm].some((l) => l.since !== null), days = !!tr && !!this._tmDay(tr.from, now), f = this._finger(len);
+    const amber = this._amber(now, open, pl.stop).filter(([a, b]) => b > pl.start).map(([a, b, first]) => ({ id: first, first, a: pl.at(a), b: pl.at(b) }));
+    const xs = [...pl.ps, pl.now, ...pl.later], reach = (i) => Math.min(REACH, ...[xs[i - 1], xs[i + 1]].filter((x) => x !== void 0).map((x) => Math.abs(x - xs[i]) / 2 + 0.5));
+    pl.stops = [...things.map((e, i) => ({ id: e.key, key: e.key, t: e.t, x: pl.ps[i], r: reach(i), kind: "thing" })), ...soon.map((s, i) => ({ id: `soon ${s.t}`, t: s.t, x: pl.later[i], r: reach(things.length + 1 + i), kind: "soon" }))];
+    pl.late = amber;
+    this._spots = this._dots = pl.stops.filter((s) => s.kind === "thing");
+    const shown = tr ? this._pick !== null || live && said.tone === "calm" ? this._events[this._chosen()]?.key : null : live ? null : this._held, taken = [], named2 = /* @__PURE__ */ new Set();
+    let m = "", before = "";
+    things.forEach((e, i) => {
+      const day = days ? this._tmDay(e.t, now) : "", first = day !== before;
+      before = day;
+      const news = e.news && (!day || first), sel = e.key === shown;
+      const byDay = news && day && !(sel && this._pick !== null), room2 = (things[i + 1] ? pl.ps[i + 1] : pl.now + 8) - pl.ps[i] >= 32;
+      if (byDay) named2.add(day);
+      taken.push(pl.ps[i]);
+      m += row(pl.ps[i], byDay ? `${esc(day)}${sel && room2 ? `<i>${esc(this._tmHour(e.t, o))}</i>` : ""}` : esc(this._tmHour(e.t, o)), `${news ? "" : " dash"}${e.bad ? " bad" : ""}${sel ? " sel" : ""}`, e.key);
+    });
+    const free = live && this._drag === null && said.tone === "calm" && root.querySelector(".slot").classList.contains("none") && !this._view.open, next2 = this._next?.first && soon.find((s) => s.say === this._next.first.say);
+    soon.forEach((s, i) => {
+      const y2 = pl.later[i], h = this._tmHour(s.t, o), is = free && s === (next2 || soon[0]);
+      taken.push(y2);
+      m += row(y2, is ? `<s>${esc(s.say.replace(/^the /, ""))}</s> ${h === "12:00" && wall2(s.t, this._world.tz).h === 0 ? "midnight" : h}` : h, `${is ? " next" : " dash"}${!live && T === s.t ? " sel" : ""}`, `soon ${i}`);
+    });
+    const on_ = pl.stops.some((s) => s.kind === "soon" ? !live && T === s.t : s.key === shown && (this._pick !== null || !tr)), y = f !== null && !on_ && !(live && this._pick === null) ? f : live && this._pick === null ? pl.now : on_ ? pl.stops.find((s) => s.kind === "soon" ? T === s.t : s.key === shown).x : pl.at(T);
+    m += amber.map((l) => `<div class="tmlate" style="top:${(l.a - 3).toFixed(1)}px;height:${Math.max(6, l.b - l.a + 6).toFixed(1)}px"></div>`).join("");
+    m += this._tmScale(pl, now, taken, named2, o);
+    if (!tr || tr.out || !live || this._pick !== null) m += `<div class="tmdot${on_ ? "" : live ? this._stale ? " away" : open ? " late" : "" : ""}" style="top:${y.toFixed(1)}px"></div>`;
+    this._set(root.querySelector(".marks"), m);
+    this._knobWas = null;
+    line.setAttribute("aria-orientation", "vertical");
+    line.setAttribute("aria-valuetext", live && this._pick === null ? `Now, ${this._tmHour(now, o)}` : root.querySelector(".when b")?.textContent || "");
+  };
+  P._line = function(said, nx, now, T, live, o) {
+    const { start, end } = this._range(now), box = said.package?.since;
+    const things = this._marks.map((e) => ({ key: e.key, t: e.on, bad: e.kind === "danger" }));
+    if (box >= start && box <= now && !things.some((e) => Math.abs(e.t - box) <= 900)) {
+      things.push({ key: "box", t: box });
+      things.sort((a, b) => a.t - b.t);
+    }
+    this._tmDraw(things, nx.soon.filter((s) => s.t > now + 240 && s.t <= end).slice(0, 4), now, T, live, o, said);
+  };
+  P._tripLine = function(said, now, T, live, o) {
+    this._tmDraw(this._events.map((e) => ({ key: e.key, t: e.t, news: !e.cleared, bad: e.kind === "danger" })), [], now, T, live, o, said);
+  };
+  P._head = function(when2, words4, corner, opens) {
+    if (when2 && !this._trip && this._scrub !== null && this._scrub < this._range(this._clock()).start) when2 = `${this._tmDay(this._scrub, this._clock())} ${when2}`;
+    return _head.call(this, when2, words4, corner, opens);
+  };
+  P._toNow = function(...a) {
+    this._tmWas = null;
+    this._tmIn = null;
+    return _toNow.apply(this, a);
+  };
+}
+
+// src/looks.js
+var LOOKS2 = { "one-line": [STYLE, lay], pages: [STYLE2, lay2], "one-thing": [STYLE3, lay3], margin: [STYLE4, lay4] };
+function tell(card) {
+  const set = (k, on, val = "") => on ? card.getAttribute(k) !== val && card.setAttribute(k, val) : card.hasAttribute(k) && card.removeAttribute(k);
+  set("tone", !!card._said, card._said?.tone);
+  set("past", card._scrub !== null || card._pick !== null);
+  set("touch", card._drag !== null);
+  set("open", !!(card._view.open || card._view.sel));
+  set("away", !!card._trip);
+  set("news", !!card._news?.length);
+}
+function wear(card, name) {
+  for (const k of card._worn || []) delete card[k];
+  for (const k of ["tone", "past", "touch", "open", "away", "news"]) card.removeAttribute?.(k);
+  const look2 = LOOKS2[name], had = new Set(Object.keys(card));
+  if (!look2) {
+    card._worn = [];
+    card.removeAttribute?.("look");
+    return "";
+  }
+  const { _render } = card;
+  card._render = function(...a) {
+    const r = _render.apply(this, a);
+    tell(this);
+    return r;
+  };
+  look2[1](card);
+  card._worn = Object.keys(card).filter((k) => !had.has(k) && k !== "_worn");
+  card.setAttribute("look", name);
+  return look2[0];
 }
 
 // src/report.js
@@ -2619,8 +4289,8 @@ function parse(hushText, normalText) {
 }
 function format2(t, now, max = 255) {
   const room2 = (k) => (typeof max === "object" && max ? max[k] : max) ?? 255;
-  const fit2 = (parts, n) => {
-    const l = parts.slice();
+  const fit2 = (parts2, n) => {
+    const l = parts2.slice();
     while (l.length && l.map((p) => p.s).join(",").length > n) {
       const i = l.findIndex((p) => !p.keep);
       l.splice(i < 0 ? 0 : i, 1);
@@ -2766,9 +4436,9 @@ ha-card.night { --bg: #121315; --ink: #F1ECE2; --soft: #A39D90; --faint: #77726A
 ha-card.alarm { --bg: #9E1B12; --ink: #FFF6EE; --soft: #F6CFC4; --faint: #D98C7E; --rule: #B8443A; --mark: #FFF6EE; --late: #FFF6EE; --btn: #FFF6EE; --btnink: #9E1B12; }
 /* On a page of its own the page is the paper: no frame, and the words begin where the page's own do. */
 :host([own]) ha-card { background: none; border-radius: 0; overflow: visible; transition: none; }
-:host([own]) .screen { padding-left: 6px; padding-right: 6px; }
+:host([own]) .screen { --side: 6px !important; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-.screen { container-type: inline-size; min-height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); padding: 28px 26px 18px; position: relative; display: flex; flex-direction: column; }
+.screen { container-type: inline-size; min-height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); --side: 26px; padding: 28px var(--side) 18px; position: relative; display: flex; flex-direction: column; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; border-radius: 4px; }
 button:focus-visible, .line:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .when, .why, .slot, .line, .list { font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
@@ -2870,7 +4540,7 @@ button.go:active { transform: scale(.985); }
 /* A low screen (a folded phone, a phone on its side): the same, closer together. */
 @media (max-height: 720px) {
   .slot.fill { margin-top: 10px; }
-  .screen { padding: 20px 22px 12px; }
+  .screen { --side: 22px; padding: 20px var(--side) 12px; }
   h1 { margin-top: 10px; } h1.big { font-size: clamp(42px, 15cqi, 64px); }
   p.body { margin-top: 6px; line-height: 1.52; font-size: clamp(16px, 5.6cqi, 20px); }
   .grow { min-height: 8px; } .go { min-height: 50px; border-radius: 17px; }
@@ -2910,7 +4580,7 @@ var isNight = (T, tz) => {
   const h = hourOf(T, tz);
   return h >= 17 || h < 6;
 };
-var bare2 = (n) => {
+var bare3 = (n) => {
   const s = String(n).replace(/^the /, "");
   return s.slice(0, 1).toUpperCase() + s.slice(1);
 };
@@ -2947,7 +4617,7 @@ function touch(w, said, k, T, hass, keep) {
   const a = said.aside.find((x) => x.key === k);
   if (a) {
     const text2 = a.alarm ? a.until ? `silenced until ${clock(a.until, w.tz, o)}` : "marked as handled" : a.how === "hush" ? a.until ? `left as it is until ${clock(a.until, w.tz, o)}` : "left as it is until it ends" : "normal here at this hour";
-    return { title: bare2(a.name), text: text2, open: k, keys: [{ label: a.alarm ? "Show the alarm again" : "Flag it again", act: "flag", quiet: true }] };
+    return { title: bare3(a.name), text: text2, open: k, keys: [{ label: a.alarm ? "Show the alarm again" : "Flag it again", act: "flag", quiet: true }] };
   }
   if (k === "lit") {
     const l = said.lit || [], free = l.filter((u2) => !(u2.area && said.guarded?.has(u2.area))), name = (u2) => (u2.place || u2.label || u2.name).replace(/^the /, ""), some = l.slice(0, 4), more = l.length > 4 ? ` and ${l.length - 4} more` : "";
@@ -2962,18 +4632,18 @@ function touch(w, said, k, T, hass, keep) {
     const g2 = k.slice(6), fs = said.facts.filter((f2) => f2.group === g2 && f2.tier === "going"), fix = fs.filter((f2) => f2.fix);
     if (!fs.length) return null;
     const how = fix[0]?.fix[0], same2 = fix.filter((f2) => f2.fix[0] === how);
-    return { title: g2 === "speaker" ? "Music" : g2 === "tv" ? "TVs" : bare2(g2), text: fs.map((f2) => f2.u.place.replace(/^the /, "") || f2.u.name).join(", "), keys: same2.length ? [{ label: `${DO[how]}${how === "dock" ? "" : " all"}`, calls: same2.map((f2) => call(how, f2, f2.fix[1])), ask: how === "lock" || how === "close" }] : [] };
+    return { title: g2 === "speaker" ? "Music" : g2 === "tv" ? "TVs" : bare3(g2), text: fs.map((f2) => f2.u.place.replace(/^the /, "") || f2.u.name).join(", "), keys: same2.length ? [{ label: `${DO[how]}${how === "dock" ? "" : " all"}`, calls: same2.map((f2) => call(how, f2, f2.fix[1])), ask: how === "lock" || how === "close" }] : [] };
   }
   let f = said.facts.find((x) => x.u.key === k && x.tier !== "small");
   const u = w.byKey.get(k);
   if (u?.kind === "bed") {
     if (!f) return null;
     const name = w.mine(u) ? "your bed" : u.label || u.name;
-    return { title: bare2(name), text: `${BED2[f.mode] || "on"}${from(f)}`, open: own(k), step: bedStep(hass, k, keep), keys: f.fix ? [{ label: DO.off, calls: [{ how: "off", key: k, entity: f.fix[1], ask: false, name }], ask: false, quiet: true, link: true }] : [] };
+    return { title: bare3(name), text: `${BED2[f.mode] || "on"}${from(f)}`, open: own(k), step: bedStep(hass, k, keep), keys: f.fix ? [{ label: DO.off, calls: [{ how: "off", key: k, entity: f.fix[1], ask: false, name }], ask: false, quiet: true, link: true }] : [] };
   }
   if (u?.kind === "climate") {
     const r = w.climateAt(u, T), guarded = u.area && said.guarded?.has(u.area), step = guarded ? null : stepper(hass, k, keep);
-    return { title: bare2(u.name), text: known(r?.current) && Number.isFinite(+r.current) ? `${w.deg(r.current)}\xB0 now` : "", open: k, step, keys: f?.group === "cold" && f.tier === "loose" ? [{ label: night ? "Fine tonight" : "Fine today", act: "fine", quiet: true, link: true, always: "" }] : [] };
+    return { title: bare3(u.name), text: known(r?.current) && Number.isFinite(+r.current) ? `${w.deg(r.current)}\xB0 now` : "", open: k, step, keys: f?.group === "cold" && f.tier === "loose" ? [{ label: night ? "Fine tonight" : "Fine today", act: "fine", quiet: true, link: true, always: "" }] : [] };
   }
   const lit = !f && (said.lit || []).find((x) => x.key === k), on = lit ? w.active(lit, T) : null;
   if (on?.on) {
@@ -2982,12 +4652,12 @@ function touch(w, said, k, T, hass, keep) {
   }
   if (!f) {
     const b = (said.look?.blind || []).find((i2) => i2.u.key === k);
-    if (b) return { title: `${bare2(b.u.label || b.u.name)}${b.u.kind === "bad" ? " sensor" : ""}`, text: `not answering ${silentFor(b.a.since, T, w.tz, o)}`, open: own(k), keys: [] };
+    if (b) return { title: `${bare3(b.u.label || b.u.name)}${b.u.kind === "bad" ? " sensor" : ""}`, text: `not answering ${silentFor(b.a.since, T, w.tz, o)}`, open: own(k), keys: [] };
     const i = (said.upkeep || []).find((x) => x.entity === k);
     return i ? { title: i.name, text: `${i.what}${i.since ? ` since ${since(i.since, T, w.tz, o)}` : ""}`, open: own(k), keys: [] } : null;
   }
   const is = f.held !== void 0 ? `not answering ${silentFor(f.held, T, w.tz, o)}; ${f.how || IS[f.group]} then` : `${f.how || IS[f.group] || "on"}${from(f)}`;
-  const out = { title: f.group === "tv" && f.u.place ? "TV" : bare2(f.u.label || f.u.name), text: `${f.u.place && f.group === "tv" ? `${f.u.place.replace(/^the /, "")}, ` : ""}${is}`, open: own(k), keys: [] };
+  const out = { title: f.group === "tv" && f.u.place ? "TV" : bare3(f.u.label || f.u.name), text: `${f.u.place && f.group === "tv" ? `${f.u.place.replace(/^the /, "")}, ` : ""}${is}`, open: own(k), keys: [] };
   const s = hass.states?.[k], feat = +s?.attributes?.supported_features || 0;
   if (f.guarded) out.text += "; not switched from here just now";
   else if (f.group === "tv") {
@@ -3028,11 +4698,11 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.12.0" : "dev";
+var VERSION = true ? "0.13.0" : "dev";
 var TAG = "simple-status-card";
-var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
+var esc2 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
-var bare3 = (name) => cap(String(name).replace(/^the /, ""));
+var bare4 = (name) => cap(String(name).replace(/^the /, ""));
 var tied = (html) => html.replace(/(\d) h (\d+) min/g, "$1&nbsp;h&nbsp;$2&nbsp;min").replace(/(\d) (h|min|sec|%|AM|PM)(?![a-z])/g, "$1&nbsp;$2");
 var isEntity = (k) => typeof k === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(k);
 var SETTLE2 = 400;
@@ -3049,6 +4719,7 @@ var PIC = 34;
 var DOT = 9;
 var CLEAR = 11.5;
 var NEAR3 = 10;
+var TURN = 550;
 var HOVER = 500;
 var SOONER = 300;
 var STILL2 = 5;
@@ -3083,9 +4754,14 @@ var SEEN3 = "simple-status-seen";
 var CLEARED = "simple-status-cleared";
 var CAP = "--ha-view-sections-column-max-width";
 var PAPER = "--lovelace-background";
-var LABEL = { theme: "Look", height: "Height", wide: "This card has a page of its own", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for \u201CFine tonight\u201D", normal: "Helper for \u201CAlways fine\u201D" };
+var LOOK = { "one-line": "One line: a sentence, one line under it, and nothing else", pages: "Pages: swipe from one thing that happened to the next", "one-thing": "One thing: large words, a picture or a button, in the middle", margin: "Margin: the day runs down the right edge" };
+var LABEL = { look: "Look", theme: "Light or dark", height: "Height", wide: "This card has a page of its own", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for \u201CFine tonight\u201D", normal: "Helper for \u201CAlways fine\u201D" };
 var HELP = { height: "A CSS length, such as 600px", wide: "It then has the whole width, where Home Assistant keeps a section to 500 pixels, and no frame: the page is its paper", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as \u201CShut off the water\u201D when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
 var cut = (words4, tone) => tone !== "note" && words4.length <= 24 ? "big" : words4.length > 96 ? "long" : "";
+var roundTo = (T, per, start, end, tz) => {
+  const step = [60, 300, 600, 900, 1800, 3600].find((v) => v >= per * 0.8) || 7200, day = midnight(T, tz);
+  return Math.min(end, Math.max(start, day + Math.round((T - day) / step) * step));
+};
 var until = (events, T) => events.filter((e) => e.t <= T + 1).map((e) => e.end > T && e.kind !== "offline" ? { ...e, end: null, over: false } : e);
 var same = (a, b) => a.nodeName === b.nodeName && (a.nodeType !== 1 || a.dataset.act === b.dataset.act && a.dataset.k === b.dataset.k && (a.dataset.act !== "do" || a.textContent === b.textContent) && (a.localName !== "img" || a.getAttribute("src") === b.getAttribute("src") || !!a.dataset.pic && a.dataset.pic === b.dataset.pic && a.naturalWidth > 0));
 function patch(at2, to) {
@@ -3137,6 +4813,8 @@ var SimpleStatusCard = class extends HTMLElement {
     this._stop = null;
     this._at = null;
     this._met = /* @__PURE__ */ new Set();
+    this._ago = 0;
+    this._turning = 0;
     this._due = 0;
     this._drawn = null;
     this._listedAt = 0;
@@ -3157,6 +4835,7 @@ var SimpleStatusCard = class extends HTMLElement {
     const names = { text: { multiple: true } }, helper = { entity: { filter: { domain: "input_text" } } };
     return {
       schema: [
+        { name: "look", default: LOOKS[0], selector: { select: { mode: "list", options: LOOKS.map((value) => ({ value, label: LOOK[value] })) } } },
         { name: "theme", selector: { select: { mode: "dropdown", options: [{ value: "auto", label: "Follow Home Assistant" }, { value: "paper", label: "Light" }, { value: "night", label: "Dark" }] } } },
         { name: "height", selector: { text: {} } },
         { name: "wide", selector: { boolean: {} } },
@@ -3204,6 +4883,15 @@ var SimpleStatusCard = class extends HTMLElement {
     clearTimeout(this._retry);
     clearTimeout(this._slowT);
     clearTimeout(this._staleT);
+    if (this._opts.look !== this._wearing) {
+      const first = this._wearing === void 0;
+      this._wearing = this._opts.look;
+      this._rules = wear(this, this._opts.look);
+      if (!first) {
+        this.shadowRoot.innerHTML = "";
+        this._tint = void 0;
+      }
+    }
     this._build();
     if (this.isConnected) this._widen();
     if (this._hass) this._start();
@@ -3357,6 +5045,9 @@ var SimpleStatusCard = class extends HTMLElement {
     this._stop = null;
     this._zoom = toScale();
     this._rest = null;
+    this._ago = 0;
+    this._turning = 0;
+    clearTimeout(this._turnT);
     clearTimeout(this._dwell);
     this._drag = null;
     v.armed = null;
@@ -3415,7 +5106,7 @@ var SimpleStatusCard = class extends HTMLElement {
     clearTimeout(this._rl);
     clearTimeout(this._retry);
     const hass = this._hass, now = Date.now() / 1e3, epoch = this._epoch, mine3 = this._opts;
-    let opts = null, read = false;
+    let opts = null, read2 = false;
     this._tried = now;
     if (!this._world) this._refresh();
     const slow = setTimeout(() => {
@@ -3434,8 +5125,8 @@ var SimpleStatusCard = class extends HTMLElement {
         this._again = true;
         return;
       }
-      read = r.past || r.none;
-      if (read || !this._world) {
+      read2 = r.past || r.none;
+      if (read2 || !this._world) {
         if (this._world?.causes) r.world.causes = new Map(this._world.causes);
         let seen2;
         const early = new Promise((ok) => {
@@ -3481,8 +5172,8 @@ var SimpleStatusCard = class extends HTMLElement {
         this._start();
       } else if (epoch !== this._epoch && on) this._start();
       else {
-        this._failed = !read;
-        if (read) {
+        this._failed = !read2;
+        if (read2) {
           this._fails = 0;
           this._owed = false;
         } else if (on && this.isConnected) this._retry = setTimeout(() => this._read(), RETRY[Math.min(this._fails++, RETRY.length - 1)] * 1e3);
@@ -3533,12 +5224,14 @@ var SimpleStatusCard = class extends HTMLElement {
    * A home with Best Nest Camera: what its cameras recorded today, for the line (see data.recordings). With each
    * reading of the house, and again every ten minutes while the card is on a screen: a visit shows without a reload.
    */
-  _record() {
+  /** day: when an earlier day of the line begins (see _turnDay), whose recordings are asked for when it is first turned to. */
+  _record(day = null) {
     const w = this._world;
-    if (!w?.nest || this._hass?.connected === false) return;
-    this._listedAt = Date.now() / 1e3;
-    recordings(this._hass, w, this._listedAt).then((read) => {
-      if (read && this._world === w) {
+    if (!w?.nest || this._hass?.connected === false || day && w.listed?.has(day)) return;
+    if (day) (w.listed ||= /* @__PURE__ */ new Set()).add(day);
+    else this._listedAt = Date.now() / 1e3;
+    recordings(this._hass, w, day ? day + 86400 : this._listedAt, day).then((read2) => {
+      if (read2 && this._world === w) {
         this._drawn = null;
         this._refresh();
       }
@@ -3674,16 +5367,17 @@ var SimpleStatusCard = class extends HTMLElement {
   _build() {
     const root = this.shadowRoot;
     if (!root.querySelector("ha-card")) {
-      root.innerHTML = `<style>${STYLES}</style><ha-card><div class="screen"><div class="wide"><div class="top"></div><div class="grow"></div><div class="slot"></div></div>
+      root.innerHTML = `<style>${STYLES}${this._rules || ""}</style><ha-card><div class="screen"><div class="wide"><div class="top"></div><div class="grow"></div><div class="slot"></div></div>
         <div class="line" role="slider" tabindex="0" aria-label="The day. Drag back to see what happened, forward to see what comes next."><div class="marks"></div><div class="knob"></div><div class="hours"></div></div><div class="aloud" aria-live="polite"></div></div></ha-card>`;
-      root.addEventListener("click", (e) => this._click(e));
-      root.addEventListener("error", (e) => {
+      if (!this._wired) root.addEventListener("click", (e) => this._click(e));
+      if (!this._wired) root.addEventListener("error", (e) => {
         const p = e.target?.dataset?.pic;
         if (p) {
           this._pics.set(p, { url: "", at: Date.now() });
           this._refresh();
         }
       }, true);
+      this._wired = true;
       const line = root.querySelector(".line");
       line.addEventListener("pointerdown", (e) => {
         if (!this._world || e.button !== void 0 && e.button > 0 || this._drag !== null && e.isPrimary === false) return;
@@ -3704,13 +5398,7 @@ var SimpleStatusCard = class extends HTMLElement {
         if (this._drag === e.pointerId) this._scrubTo(e.clientX, e.timeStamp);
       });
       const end = (e) => {
-        if (this._drag !== e.pointerId) return;
-        this._drag = null;
-        clearTimeout(this._dwell);
-        this._land();
-        this._shrink();
-        this._letGo();
-        this._refresh();
+        if (this._drag === e.pointerId) this._lift();
       };
       line.addEventListener("pointerup", end);
       line.addEventListener("pointercancel", end);
@@ -3744,6 +5432,27 @@ var SimpleStatusCard = class extends HTMLElement {
         }
         if (to === null) return;
         e.preventDefault();
+        if (to < start - 1 && this._canTurn(1)) {
+          this._ago++;
+          this._drawn = null;
+          this._record(this._dayStart(now));
+          this._scrub = to;
+          this._held = null;
+          this._with = null;
+          this._letGo();
+          this._refresh();
+          return;
+        }
+        if (this._ago && to > end2) {
+          this._ago--;
+          this._drawn = null;
+          this._scrub = to;
+          this._held = null;
+          this._with = null;
+          this._letGo();
+          this._refresh();
+          return;
+        }
         const T = Math.min(end2, Math.max(start, to)), stop = e.key.startsWith("Arrow") ? this._marks.filter((m) => (m.on - at2) * (T - at2) > 0 && Math.abs(m.on - at2) <= Math.abs(T - at2)).sort((a, b) => Math.abs(a.on - at2) - Math.abs(b.on - at2))[0] : null;
         if (!stop && Math.abs(T - now) < 300) {
           this._toNow();
@@ -3760,18 +5469,49 @@ var SimpleStatusCard = class extends HTMLElement {
     if (this._opts.height) card.style.setProperty("--simple-status-height", this._opts.height);
     else card.style.removeProperty("--simple-status-height");
   }
-  _dayStart(now) {
-    return dayStart(now, this._world.tz);
+  /** Where the line of the day begins (6 AM, for 24 hours). `_ago`: how many days back it was turned (see _turnDay). */
+  _dayStart(now, ago2 = this._ago) {
+    let t = dayStart(now, this._world.tz);
+    for (let i = 0; i < ago2; i++) t = dayStart(t - 43200, this._world.tz);
+    return t;
   }
-  // the line runs from 6 AM, for 24 hours
   /** What the line covers: the day, or the trip while nobody is home (and for a while after). */
   _range(now) {
     const tr = this._trip;
     if (tr) return { start: tr.from, end: tr.out ? Math.max(now, tr.to) : tr.to };
     const start = this._dayStart(now);
-    return { start, end: Math.max(start + 86400, now) };
+    return { start, end: this._ago ? this._dayStart(now, this._ago - 1) : Math.max(start + 86400, now) };
   }
   // (max: the day the clocks go back has an hour more)
+  /**
+   * At home the line is a day. A finger that stays at its left end turns it back to the day before, and to the one
+   * before that for as long as it stays; at the right end it comes forward again. As far as the home's history goes.
+   */
+  _canTurn(by) {
+    return !this._trip && (by < 0 ? this._ago > 0 : this._dayStart(this._clock()) - 3600 > (this._world?.start ?? Infinity));
+  }
+  _turnAt(px, width) {
+    const z = this._zoom, by = this._trip || this._drag === null || z.on ? 0 : px <= ENDS ? 1 : px >= width - ENDS && this._ago ? -1 : 0;
+    if (by === (this._turning || 0)) return;
+    this._turning = by;
+    clearTimeout(this._turnT);
+    if (by) this._turnT = setTimeout(() => this._turnDay(by), TURN);
+  }
+  _turnDay(by) {
+    if (this._drag === null || !this._turning || !this._canTurn(by)) return;
+    this._ago += by;
+    this._stop = null;
+    this._at = null;
+    this._met = /* @__PURE__ */ new Set();
+    this._rest = null;
+    this._held = null;
+    this._drawn = null;
+    clearTimeout(this._dwell);
+    this._record(this._dayStart(this._clock()));
+    if (!calm()) for (const el of [".marks", ".hours"].map((q) => this.shadowRoot.querySelector(q))) el?.animate?.([{ translate: `${-by * 60}px`, opacity: 0 }, { translate: "0px", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2,.7,.3,1)" });
+    this._turnT = setTimeout(() => this._turnDay(by), TURN + 250);
+    this._scrubTo(this._x, performance.now());
+  }
   /** The event the picture shows: the one touched, else someone who is inside now (what the sentence is about), else the newest that has a picture, else the newest. */
   _chosen() {
     const l = this._events, i = this._pick === null ? -1 : l.findIndex((e) => e.key === this._pick), g2 = l.findIndex((e) => e.going);
@@ -3801,6 +5541,7 @@ var SimpleStatusCard = class extends HTMLElement {
     clearTimeout(this._back);
     const z = this._zoom, px = x - r.left;
     this._x = x;
+    this._turnAt(px, r.width);
     if (z.on && (z.a > start && px <= ENDS && px < z.x - SLIP || !z.last && px >= r.width - ENDS && px > z.x + SLIP)) this._shrink(true);
     const moved = this._drag !== null && !z.on && (this._rest === null || Math.abs(x - this._rest) > STILL2), wait = (ms) => {
       clearTimeout(this._dwell);
@@ -3813,12 +5554,13 @@ var SimpleStatusCard = class extends HTMLElement {
     if ((z.on ? z.k < 1 : z.k > 0) && this._at !== null && Math.abs(px - this._at) < STILL2) return;
     const M = this._mapOf(start, end, r.width), X = (T2) => place(M.ts, M.xs, T2), there = moment(M.ts, M.xs, Math.min(r.width, Math.max(0, px))), shown = z.on ? z.b - z.a : end - start;
     if (this._trip) {
+      const reach2 = this._reaches();
       const last2 = (!z.on || z.last) && r.width - px < r.width * 0.03, edge = last2 || end - there < Math.max(60, shown * 0.03);
       const late2 = this._late(now), on = late2.find(([a, b]) => there >= a && there <= b), when2 = (k) => this._events.find((e) => e.key === k)?.t;
       const spots = (this._spots || []).filter((s) => !(on && !(when2(s.key) >= on[0] && when2(s.key) <= on[1])));
-      const at3 = this._trip.out && last2 ? void 0 : spots.filter((s) => Math.abs(s.x - px) <= PIC * 0.75).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+      const at3 = this._trip.out && last2 ? void 0 : spots.filter((s) => Math.abs(s.x - px) <= reach2.get(s.key)).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
       const hit = at3 || this._trip.out && last2 && !on ? null : on || late2.filter(([a, b]) => px >= X(a) - NEAR3 && px <= X(b) + NEAR3).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px) - Math.abs(X((q[2] + q[3]) / 2) - px))[0];
-      const all2 = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, r: PIC * 0.75, key: s.key, dot: s.dot })), ...late2.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), r: NEAR3, late: l }))];
+      const all2 = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, r: reach2.get(s.key), key: s.key, dot: s.dot })), ...late2.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), r: NEAR3, late: l }))];
       const under2 = at3 ? all2.find((s) => s.key === at3.key) : hit ? all2.find((s) => s.late === hit) : null;
       const home = !under2 && this._trip.out && edge, stop = this._catch(px, t, under2, all2, home);
       if (stop && stop.key !== void 0) {
@@ -3826,7 +5568,7 @@ var SimpleStatusCard = class extends HTMLElement {
         return this._choose(stop.key, stop.dot);
       }
       this._pick = null;
-      const T2 = stop ? Math.min(stop.late[3], Math.max(stop.late[2], there)) : there;
+      const T2 = stop ? Math.min(stop.late[3], Math.max(stop.late[2], there)) : roundTo(there, shown / r.width, start, end, this._world.tz);
       this._scrub = this._trip.out && (stop ? end - T2 < Math.max(60, shown * 0.03) : edge) ? null : T2;
       this._view.sel = null;
       this._view.open = null;
@@ -3851,6 +5593,20 @@ var SimpleStatusCard = class extends HTMLElement {
     this._view.note = "";
     this._view.more = null;
     this._refresh(true);
+  }
+  /**
+   * From how far a finger finds each thing of a trip, px: as far as a picture and a half, but where the next one is near no
+   * further than leaves some of the line between them to itself. (On a trip of days the hours between two visits could not be
+   * read at all.) (Several behind one dot reach each other: a finger on the dot is on one of them.) key -> px
+   */
+  _reaches() {
+    const l = this._spots || [], out = /* @__PURE__ */ new Map();
+    for (const s of l) {
+      let gap = Infinity;
+      for (const n of l) if (n !== s && !s.dot?.includes(n.key)) gap = Math.min(gap, Math.abs(n.x - s.x));
+      out.set(s.key, Math.min(PIC * 0.75, Math.max(s.dot ? PIC / 2 / (s.dot.length - 1) + 2 : 9, (gap - 14) / 2)));
+    }
+    return out;
   }
   /** The picture of a time out keeps the height it has at rest while a finger is on the line, whatever is said over it. */
   _hold() {
@@ -3886,7 +5642,13 @@ var SimpleStatusCard = class extends HTMLElement {
     if (this._drag === null || z.on || z.k > 0 || !this._world || !r?.width) return;
     const now = this._clock(), { start, end } = this._range(now), span2 = end - start, some = Math.min(MAX, Math.max(MIN, span2 * SHARE));
     if (some > span2 * 0.7) return;
-    const px = Math.min(r.width, Math.max(0, this._x - r.left)), shown = this._trip ? this._events.find((e) => e.key === this._pick) : this._marks.find((m) => m.key === this._held);
+    const px = Math.min(r.width, Math.max(0, this._x - r.left)), by = this._trip && this._stop ? (this._spots || []).find((v) => v.key === this._stop.id) : null, near = by ? this._reaches().get(by.key) : 0;
+    if (by && Math.abs(by.x - px) > near && Math.abs(by.x - px) <= KEEP * near) {
+      this._stop = null;
+      this._at = null;
+      this._scrubTo(this._x, performance.now());
+    }
+    const shown = this._trip ? this._events.find((e) => e.key === this._pick) : this._marks.find((m) => m.key === this._held);
     const thing = shown && (this._trip ? this._spots : this._dots).some((s) => s.key === shown.key && Math.abs(s.x - px) <= (this._trip ? PIC : DOT) * 0.75) ? shown : null, home = this._trip?.out && !shown && this._scrub === null;
     const x = home ? r.width : px, t = home ? end : Math.min(end, Math.max(start, thing ? this._trip ? thing.t : thing.on : (shown ? null : this._scrub) ?? moment([start, end], [0, r.width], x)));
     const crowd = this._crowd(t, some * 1.1, r.width / span2, now);
@@ -3976,6 +5738,17 @@ var SimpleStatusCard = class extends HTMLElement {
     }
   }
   /** Back to now, a minute after the finger (or a key) was last on the line: time to look at what was found there. */
+  /** The finger has left the line. */
+  _lift() {
+    this._drag = null;
+    this._turning = 0;
+    clearTimeout(this._turnT);
+    clearTimeout(this._dwell);
+    this._land();
+    this._shrink();
+    this._letGo();
+    this._refresh();
+  }
   _letGo(after = HOLD) {
     clearTimeout(this._back);
     this._due = (Date.now() + after) / 1e3;
@@ -3984,6 +5757,7 @@ var SimpleStatusCard = class extends HTMLElement {
   _toNow() {
     clearTimeout(this._back);
     this._due = 0;
+    this._ago = 0;
     this._ready.clear();
     this._scrub = null;
     this._pick = null;
@@ -3993,6 +5767,7 @@ var SimpleStatusCard = class extends HTMLElement {
   /** What the day line holds behind now, each where it stands on it (on): see visits.marks. Worked out anew when the home changed, and each minute. */
   _dayMarks(now) {
     const w = this._world, start = this._dayStart(now), key2 = `${start}|${Math.floor(now / 60)}`;
+    if (this._ago) now = this._range(now).end;
     if (this._drawn?.w !== w || this._drawn.key !== key2) this._drawn = { w, key: key2, list: marks(w, start, now).map((e) => ({ ...e, on: Math.min(now, Math.max(start, e.t)) })) };
     return this._drawn.list;
   }
@@ -4028,16 +5803,16 @@ var SimpleStatusCard = class extends HTMLElement {
       return x;
     }).filter(([a, b]) => b > a);
   }
-  _parts(parts, how) {
+  _parts(parts2, how) {
     const sel = this._view.sel;
-    return tied(parts.map((p) => {
-      if (typeof p === "string") return esc(p);
+    return tied(parts2.map((p) => {
+      if (typeof p === "string") return esc2(p);
       const on = p.k === sel ? " sel" : "";
-      if (how === "hero") return p.m ? `<button class="w${on}" data-act="word" data-k="${esc(p.k)}" aria-pressed="${!!on}">${esc(p.t)}</button>` : esc(p.t);
-      if (how === "then") return p.m ? `<span class="w">${esc(p.t)}</span>` : esc(p.t);
-      if (!this._touches(p.k)) return `<b>${esc(p.t)}</b>`;
+      if (how === "hero") return p.m ? `<button class="w${on}" data-act="word" data-k="${esc2(p.k)}" aria-pressed="${!!on}">${esc2(p.t)}</button>` : esc2(p.t);
+      if (how === "then") return p.m ? `<span class="w">${esc2(p.t)}</span>` : esc2(p.t);
+      if (!this._touches(p.k)) return `<b>${esc2(p.t)}</b>`;
       const far = p.p ? ` style="--p:${Math.round(p.p * 100)}%"` : "";
-      return `<button class="o${on}${p.t.length > 22 ? " wrap" : ""}" data-act="word" data-k="${esc(p.k)}" aria-pressed="${!!on}"${far}>${esc(p.t)}</button>`;
+      return `<button class="o${on}${p.t.length > 22 ? " wrap" : ""}" data-act="word" data-k="${esc2(p.k)}" aria-pressed="${!!on}"${far}>${esc2(p.t)}</button>`;
     }).join("")).replace(/(<button class="o(?: sel)?"[^>]*>[^<]*<\/button>)([.,;])/g, '<span class="nb">$1$2</span>').replace(/ (\w{1,3}\.)$/, "&nbsp;$1");
   }
   _touches(k) {
@@ -4049,19 +5824,19 @@ var SimpleStatusCard = class extends HTMLElement {
     return v.sel ? touch(this._world, said, v.sel, now, this._hass, t && t.entity === v.sel ? t.side : void 0) : null;
   }
   /** Words outside the sentence (a row of what was checked, the line over the button): a name that can be touched is a button, the rest is read. */
-  _bits(parts, live = true) {
-    return parts.map((p) => typeof p === "string" ? tied(esc(p)) : live && this._touches(p.k) ? `<button class="u n" data-act="word" data-k="${esc(p.k)}">${esc(p.t)}</button>` : esc(p.t)).join("");
+  _bits(parts2, live = true) {
+    return parts2.map((p) => typeof p === "string" ? tied(esc2(p)) : live && this._touches(p.k) ? `<button class="u n" data-act="word" data-k="${esc2(p.k)}">${esc2(p.t)}</button>` : esc2(p.t)).join("");
   }
   /** The touched thing's name: the way to its own page in Home Assistant, when it has one. */
   _name(one) {
-    return one.open && this._hass.states[one.open] ? `<button class="u" data-act="open" data-k="${esc(one.open)}">${esc(one.title)}</button>` : `<b>${esc(one.title)}</b>`;
+    return one.open && this._hass.states[one.open] ? `<button class="u" data-act="open" data-k="${esc2(one.open)}">${esc2(one.title)}</button>` : `<b>${esc2(one.title)}</b>`;
   }
   /**
    * Its own line; for a thermostat in Auto also which of its two targets the minus and plus move: "68° now, heat to 70°".
    * The rooms behind "3 rooms" are each a word: touched, the button is that room's own.
    */
   _words(one) {
-    return one.step && !one.step.side && one.open === this._said?.look.heat?.key ? "" : one.words ? this._bits(one.words) : esc([one.text, side(one.step, one.step && this._temp(one.step))].filter(Boolean).join(", "));
+    return one.step && !one.step.side && one.open === this._said?.look.heat?.key ? "" : one.words ? this._bits(one.words) : esc2([one.text, side(one.step, one.step && this._temp(one.step))].filter(Boolean).join(", "));
   }
   /**
    * The one small line over the sentence: when it is (only where that is not now), who is home, and how the house stands.
@@ -4071,9 +5846,9 @@ var SimpleStatusCard = class extends HTMLElement {
    */
   _head(when2, words4, corner, opens = false) {
     const open = `data-act="proof" aria-expanded="${this._view.open === "checked"}"`, low = (s) => s.replace(/^(Every|No|Out )/, (x) => x.toLowerCase());
-    const bits = [...when2 ? [`<b>${esc(cap(when2))}</b>`] : [], ...words4.filter(Boolean).map((x, i) => {
+    const bits = [...when2 ? [`<b>${esc2(cap(when2))}</b>`] : [], ...words4.filter(Boolean).map((x, i) => {
       if (Array.isArray(x)) return x[0];
-      const t = esc(when2 && !i ? low(x) : x);
+      const t = esc2(when2 && !i ? low(x) : x);
       return opens ? `<button ${open}>${t}</button>` : `<span>${t}</span>`;
     })];
     const more = opens && bits.length && !this._view.open ? `<button class="more" ${open} aria-label="What was checked"></button>` : "";
@@ -4088,12 +5863,12 @@ var SimpleStatusCard = class extends HTMLElement {
       return r && Number.isFinite(+r.current) ? `${w.deg(r.current)}\xB0` : "";
     }
     const t = standing(said, w).heat, p = said.facts.find((f) => f.u.key === k && (f.group === "heating" || f.group === "cooling"))?.progress, on = this._view.sel === k;
-    return this._touches(k) && !this._stale ? [`<button class="u${on ? " sel" : ""}" data-act="word" data-k="${esc(k)}" aria-pressed="${on}"${p ? ` style="--p:${Math.round(p * 100)}%"` : ""}>${esc(t)}</button>`] : t;
+    return this._touches(k) && !this._stale ? [`<button class="u${on ? " sel" : ""}" data-act="word" data-k="${esc2(k)}" aria-pressed="${on}"${p ? ` style="--p:${Math.round(p * 100)}%"` : ""}>${esc2(t)}</button>`] : t;
   }
   /** What the trip's sentence is, now and wherever the finger is on its line: it holds still. */
   _tripTitle(said, now, o, opens = false) {
     const n = this._news, t = told(n, !said.blind, this._world.tz, { ...o, now });
-    return `<h1 class="${n.length ? cut(t, "note") : "big"}">${opens ? `<button data-act="proof">${esc(t)}</button>` : esc(t)}</h1>`;
+    return `<h1 class="${n.length ? cut(t, "note") : "big"}">${opens ? `<button data-act="proof">${esc2(t)}</button>` : esc2(t)}</h1>`;
   }
   /** The hour of the thing that was picked on the trip's line. */
   _picked(now, o) {
@@ -4109,7 +5884,7 @@ var SimpleStatusCard = class extends HTMLElement {
       card.className = dark ? "night" : "";
       this._paper();
       line.style.visibility = "hidden";
-      this._set(top, this._error ? `<div class="when">Simple Status</div><p class="why">This home could not be read: ${esc(this._error)}</p>` : `<div class="when">Reading the house</div>`);
+      this._set(top, this._error ? `<div class="when">Simple Status</div><p class="why">This home could not be read: ${esc2(this._error)}</p>` : `<div class="when">Reading the house</div>`);
       return;
     }
     line.style.visibility = "";
@@ -4138,6 +5913,7 @@ var SimpleStatusCard = class extends HTMLElement {
       }
     }
     const live = this._scrub === null, T = live ? now : this._scrub, off = hass.connected === false || !!st;
+    if (this._trip) this._ago = 0;
     this._marks = this._trip ? [] : this._dayMarks(now);
     const held = live || T > now ? null : this._marks.find((m) => m.key === this._held) || null;
     this._checkWait();
@@ -4173,8 +5949,8 @@ var SimpleStatusCard = class extends HTMLElement {
     this._set(slot, this._slot(s, off));
     slot.className = `slot${!s ? " none" : s.shot?.url ? held ? " fill held" : at2 ? " fill kept" : " fill" : ""}`;
     if (st) {
-      if (this._dead()) this._set(root.querySelector(".aloud"), esc(`Not connected.${st.T ? ` Last heard from the house ${whenAt(st.T, Date.now() / 1e3, w.tz, o)}.` : ""}`));
-    } else if (live) this._set(root.querySelector(".aloud"), esc(seen2 ? told(this._news, !said.blind, w.tz, { ...o, now }) : text(said.hero)));
+      if (this._dead()) this._set(root.querySelector(".aloud"), esc2(`Not connected.${st.T ? ` Last heard from the house ${whenAt(st.T, Date.now() / 1e3, w.tz, o)}.` : ""}`));
+    } else if (live) this._set(root.querySelector(".aloud"), esc2(seen2 ? told(this._news, !said.blind, w.tz, { ...o, now }) : text(said.hero)));
     if (live && !st) this._tell(report(said, w, { trip: away2, news: this._news, events: this._events, next: nx.first, starting: this._doubt === "starting", o, now }));
     if (away2) this._tripLine(said, now, T, live, o);
     else this._line(said, nx, now, T, live, o);
@@ -4194,7 +5970,7 @@ var SimpleStatusCard = class extends HTMLElement {
   /** The trip, if nobody is home (or somebody has just come back to something worth telling), and what happened in it. */
   _outing(now) {
     const w = this._world, seen2 = /* @__PURE__ */ new Map();
-    const of = (t) => {
+    const of2 = (t) => {
       let x = seen2.get(t.from);
       if (!x) {
         const moved2 = movement(w, t), own2 = switched(w, t);
@@ -4223,8 +5999,8 @@ var SimpleStatusCard = class extends HTMLElement {
         });
       }
     }
-    const fresh = (e) => e.going || e.t > cleared;
-    const tr = trip(w, now, (t) => t.to > shut + 60 && of(t).events.some(fresh)), { moved = null, own = null } = tr ? of(tr) : {}, events = tr ? of(tr).events.map((e) => fresh(e) ? e : { ...e, cleared: true }) : [];
+    const fresh2 = (e) => e.going || e.t > cleared;
+    const tr = trip(w, now, (t) => t.to > shut + 60 && of2(t).events.some(fresh2)), { moved = null, own = null } = tr ? of2(tr) : {}, events = tr ? of2(tr).events.map((e) => fresh2(e) ? e : { ...e, cleared: true }) : [];
     if (tr && !this._asking && this._past && !this._stale && this._hass.connected !== false && now - (this._askedAt || 0) > (this._askWait || 60) && switches(w, tr).some((c) => !w.causes?.has(c.key) && c.t <= now - 20)) {
       this._askedAt = now;
       const p = this._asking = causes(this._hass, w, now);
@@ -4311,7 +6087,7 @@ var SimpleStatusCard = class extends HTMLElement {
     if (at2) words4 = [this._warm(said, at2.e.t)];
     else if (tr.out) {
       const st = standing(said, w), sel = v.sel === "lit";
-      const blind = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen.length ? "camera offline" : "", lit = st.lit && (this._touches("lit") && !this._stale ? [`<button class="u${sel ? " sel" : ""}" data-act="word" data-k="lit" aria-pressed="${sel}">${esc(st.lit)}</button>`] : st.lit);
+      const blind = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen.length ? "camera offline" : "", lit = st.lit && (this._touches("lit") && !this._stale ? [`<button class="u${sel ? " sel" : ""}" data-act="word" data-k="lit" aria-pressed="${sel}">${esc2(st.lit)}</button>`] : st.lit);
       words4.push(blind || lit, this._warm(said));
     }
     let h = this._stale ? this._stood(false, o) : this._head(at2 ? at2.when : "", words4, corner, tr.out && !at2);
@@ -4326,20 +6102,20 @@ var SimpleStatusCard = class extends HTMLElement {
   _shot(e, alone, tz, o) {
     const [at2, what] = label(e, alone, tz, { ...o, now: this._clock() }), stay2 = at2.split(" \xB7 ")[1], say2 = `${what}${stay2 ? ` \xB7 ${stay2}` : ""}`, pic = this._picOf(e);
     const rest = alone ? here([e], !!pic, tz, { ...o, now: this._clock() })[1] : !pic || e.words || stay2 ? say2 : "";
-    return pic ? { say: "", keys: [], shot: { ...pic, what: say2, line: esc(rest), open: ours(e.path) } } : { say: esc(rest), keys: [] };
+    return pic ? { say: "", keys: [], shot: { ...pic, what: say2, line: esc2(rest), open: ours(e.path) } } : { say: esc2(rest), keys: [] };
   }
   /** What the home will do, or what the people here usually do, at about the time under the finger. */
   _later(nx, T, o) {
     const w = this._world, near = nx.soon.filter((s) => Math.abs(s.t - T) <= 1200).sort((a, b) => Math.abs(a.t - T) - Math.abs(b.t - T))[0], after = nx.soon.find((s) => s.t > T);
     const person2 = (s) => s.entity?.startsWith("person."), at2 = (s) => clock(about(s.t), w.tz, { ...o, ampm: false });
-    const tell = (s) => s.kind === "set" ? `At ${clockWord(s.t, w.tz, { ...o, ampm: false })}, ${s.say}.` : person2(s) ? `${s.say} around ${at2(s)}.` : `Around ${at2(s)}, usually ${s.say}.`;
+    const tell2 = (s) => s.kind === "set" ? `At ${clockWord(s.t, w.tz, { ...o, ampm: false })}, ${s.say}.` : person2(s) ? `${s.say} around ${at2(s)}.` : `Around ${at2(s)}, usually ${s.say}.`;
     const what = (s) => s.kind === "set" ? `${cap(s.say)}.` : person2(s) ? `${s.say}.` : `Usually ${s.say}.`, when2 = near ? `${near.kind === "set" ? "" : "Around "}${near.kind === "set" ? cap(clockWord(near.t, w.tz, o)) : clock(about(near.t), w.tz, o)}` : clock(T, w.tz, o);
     let h = this._head(when2, [], ["now", "Back"]);
-    h += `<h1>${esc(near ? what(near) : after ? "Nothing is set." : "Nothing more is set.")}</h1>`;
+    h += `<h1>${esc2(near ? what(near) : after ? "Nothing is set." : "Nothing more is set.")}</h1>`;
     const nights = near && isNight(near.t, w.tz) ? "nights" : "days";
-    const why = !near ? after ? `Next: ${lower(tell(after))}` : "" : near.kind === "set" ? "" : near.of ? `On ${near.days} of the last ${near.of} ${nights}` : near.days ? `On ${near.days} recent days` : "";
+    const why = !near ? after ? `Next: ${lower(tell2(after))}` : "" : near.kind === "set" ? "" : near.of ? `On ${near.days} of the last ${near.of} ${nights}` : near.days ? `On ${near.days} recent days` : "";
     const move = near?.kind === "usual" && !person2(near) ? (this._moves || []).find((m) => m.entity === near.entity) : null;
-    if (why) h += `<p class="why">${esc(why)}</p>`;
+    if (why) h += `<p class="why">${esc2(why)}</p>`;
     return [h, { say: "", keys: move ? [{ label: cap(move.name), move: move.entity, ask: true, quiet: true, does: move.does }] : [] }];
   }
   /**
@@ -4354,18 +6130,19 @@ var SimpleStatusCard = class extends HTMLElement {
     const soon = !pic && shown.pics.some((p) => ours(p) && !isEntity(p) && this._pics.has(p) && this._pics.get(p).url === void 0);
     const [t, rest] = here(many ? all : [e], !!pic || soon, tz, full), [hour2, own] = caption(shown, tz, o), what = many || lone ? own : rest, at2 = many ? hour2 : "";
     const when2 = (many ? all[0] : e).old ? label(many ? all[0] : e, false, tz, full)[0].split(" \xB7 ")[0] : many ? hoursOn(all[0].after || all[0].t, all[all.length - 1].t, now, tz, full) : e.after ? hoursOn(e.after, e.t, now, tz, full) : hourOn(e.t, now, tz, full);
-    if (pic) return { t, when: when2, many, act: "", s: { say: "", keys: [], shot: { ...pic, what: own, line: what ? `${at2 ? `<b>${esc(at2)}</b> ` : ""}${esc(what)}` : "", open: ours(shown.path), of: shown.key } } };
-    const act = ours(e.path) ? ' data-act="event"' : isEntity(e.open) && this._hass.states[e.open] ? ` data-act="open" data-k="${esc(e.open)}"` : "", line = `${at2 ? `<b>${esc(at2)}</b> \xB7 ` : ""}${esc(what)}`;
+    if (pic) return { t, when: when2, many, act: "", s: { say: "", keys: [], shot: { ...pic, what: own, line: what ? `${at2 ? `<b>${esc2(at2)}</b> ` : ""}${esc2(what)}` : "", open: ours(shown.path), of: shown.key } } };
+    const act = ours(e.path) ? ' data-act="event"' : isEntity(e.open) && this._hass.states[e.open] ? ` data-act="open" data-k="${esc2(e.open)}"` : "", line = `${at2 ? `<b>${esc2(at2)}</b> \xB7 ` : ""}${esc2(what)}`;
     return { t, when: when2, many, act, s: what ? { say: act && (many || lone) ? `<button class="u"${act}>${line}</button>` : line, keys: [] } : null };
   }
   /** What the screen would have said then; or what the finger found there on the line (held: a mark of the day, at: a thing of the trip). */
   _earlier(said, T, now, o, held, at2 = null) {
     const tr = this._trip, w = this._world, tz = w.tz, e = held || at2, calm2 = said.tone === "calm" || e?.kind === "danger", it = e && this._there(e, now, o, !calm2), quiet2 = !!tr && !e && calm2, st = standing(said, w);
-    const t = it && calm2 ? it.t : quiet2 ? told(until(this._news, T), !said.blind, tz, { ...o, now }) : text(said.hero);
-    let h = this._head(it ? it.when : tr ? hourOn(T, now, tz, o) : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", tr && !it?.many ? st.lit : "", said.loose.some((f) => f.group === "cold") ? "" : tr ? st.heat.split(" ")[0] : st.heat], ["now", "Back"]);
-    h += `<h1 class="${cut(t, it && calm2 || quiet2 && !/ quiet\.$/.test(t) ? "note" : said.tone)}">${it && calm2 ? it.act ? `<button${it.act}>${esc(t)}</button>` : esc(t) : quiet2 ? esc(t) : this._parts(said.hero, "then")}</h1>`;
-    if (said.why && !(tr && e)) h += `<p class="why">${tied(esc(said.why))}</p>`;
-    if (said.body.length && !e && !tr) h += `<p class="body">${esc(text(said.body))}</p>`;
+    const so = quiet2 ? until(this._news, T) : [], sum = so.length > 0, one = so.length === 1 && !so[0].old ? so[0] : null, then = quiet2 ? told(so, !said.blind, tz, { ...o, now }) : "";
+    const t = it && calm2 ? it.t : quiet2 ? one && !/\d:\d\d/.test(then) ? `${then.replace(/\.$/, "")}${midnight(one.t, tz) === midnight(T, tz) ? ` at ${clock(one.t, tz, { ...o, ampm: false })}` : `, ${hourOn(one.t, now, tz, o)}`}.` : then : text(said.hero);
+    let h = this._head(it ? it.when : tr || this._ago ? `${sum ? "By " : ""}${hourOn(T, now, tz, o)}` : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", tr && !it?.many ? st.lit : "", said.loose.some((f) => f.group === "cold") ? "" : tr ? st.heat.split(" ")[0] : st.heat], ["now", "Back"]);
+    h += `<h1 class="${cut(t, it && calm2 || quiet2 && !/ quiet\.$/.test(t) ? "note" : said.tone)}">${it && calm2 ? it.act ? `<button${it.act}>${esc2(t)}</button>` : esc2(t) : quiet2 ? esc2(t) : this._parts(said.hero, "then")}</h1>`;
+    if (said.why && !(tr && e)) h += `<p class="why">${tied(esc2(said.why))}</p>`;
+    if (said.body.length && !e && !tr) h += `<p class="body">${esc2(text(said.body))}</p>`;
     if (e || tr) return [h, it ? it.s : null];
     const box = said.package?.path && Math.abs(said.package.since - T) <= SNAP;
     return [h, box ? { say: "", keys: [{ label: "See the package", act: "package" }] } : null];
@@ -4377,7 +6154,7 @@ var SimpleStatusCard = class extends HTMLElement {
   _stood(alarm, o) {
     const st = this._stale;
     if (!this._dead()) return `<div class="when">Reading the house</div>`;
-    return `<div class="when">Not connected${st.T ? ` \xB7 last heard ${esc(since(st.T, Date.now() / 1e3, this._world.tz, o))}` : ""}</div>`;
+    return `<div class="when">Not connected${st.T ? ` \xB7 last heard ${esc2(since(st.T, Date.now() / 1e3, this._world.tz, o))}` : ""}</div>`;
   }
   /** The screen for this moment. Not live (see _stood), it is the screen as it stood, and no word of it is a control. */
   _now(said, nx, now, o) {
@@ -4392,8 +6169,8 @@ var SimpleStatusCard = class extends HTMLElement {
     const hero = text(said.hero), out = this._trip?.out && !alarm, at2 = out ? this._picked(now, o) : null, seen2 = said.tone !== "calm" ? "" : said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
     const corner = v.open ? ["proof", "Close"] : at2 ? ["now", "Back"] : null;
     let h = st ? this._stood(alarm, o) : alarm ? this._head("", [said.who], null) : this._head(at2 ? at2.when : "", at2 ? [this._warm(said, at2.e.t)] : [out ? outSince(this._trip, w.tz, o, now) : said.who, seen2, said.loose.some((f) => f.group === "cold") ? "" : this._warm(said)], corner, !at2);
-    h += `<h1 class="${cut(hero, said.tone)}">${said.tone === "calm" && !at2 ? `<button data-act="proof">${esc(hero)}</button>` : this._parts(said.hero, st ? "then" : "hero")}</h1>`;
-    if (said.tone === "note" && said.why) h += `<p class="why">${tied(esc(v.open === "checked" && said.because ? [said.why, said.because].filter((x) => x && x !== said.odd).join(" ") : said.why))}</p>`;
+    h += `<h1 class="${cut(hero, said.tone)}">${said.tone === "calm" && !at2 ? `<button data-act="proof">${esc2(hero)}</button>` : this._parts(said.hero, st ? "then" : "hero")}</h1>`;
+    if (said.tone === "note" && said.why) h += `<p class="why">${tied(esc2(v.open === "checked" && said.because ? [said.why, said.because].filter((x) => x && x !== said.odd).join(" ") : said.why))}</p>`;
     if (v.open === "list") h += this._list(said);
     else if (said.body.length) h += `<p class="body">${this._parts(said.body, st ? "then" : "body")}</p>`;
     if (v.open === "checked") h += this._checked(said);
@@ -4407,13 +6184,13 @@ var SimpleStatusCard = class extends HTMLElement {
       if (e) return this._shot(e, false, this._world.tz, o);
     }
     const v = this._view, go = said.go && said.go.calls.length ? { label: said.go.label, calls: said.go.calls, ask: said.go.calls.some((c) => c.ask) } : null;
-    if (said.tone === "alarm") return { say: "", after: `${go ? "" : `${esc(said.does || "The house has nothing it can shut off for this.")} `}<button class="u" data-act="silence">Silence for 10 minutes</button> \xB7 <button class="u" data-act="handled">It\u2019s handled</button>`, keys: go ? [go] : [] };
+    if (said.tone === "alarm") return { say: "", after: `${go ? "" : `${esc2(said.does || "The house has nothing it can shut off for this.")} `}<button class="u" data-act="silence">Silence for 10 minutes</button> \xB7 <button class="u" data-act="handled">It\u2019s handled</button>`, keys: go ? [go] : [] };
     if (one) return { say: `${this._name(one)} ${this._words(one)}`.trim(), keys: one.keys, step: one.step, picture: one.picture };
     if (v.open === "list") return v.note ? { say: "", keys: [] } : null;
-    const m = this._trip?.out ? null : nx.offer, offer = m ? { label: cap(m.name), move: m.entity, ask: true, quiet: true, does: m.does } : null, unusual = m && `Usually around ${esc(clock(about(m.t), this._world.tz, { ...o, ampm: false }))}`;
-    if (go) return { say: esc(said.does), keys: [go] };
-    if (offer) return { say: said.does ? esc(said.does) : unusual, link: ["offer-skip", isNight(now, this._world.tz) ? "Not tonight" : "Not today", m.entity], keys: [offer] };
-    if (said.does) return { say: esc(said.does), keys: [] };
+    const m = this._trip?.out ? null : nx.offer, offer = m ? { label: cap(m.name), move: m.entity, ask: true, quiet: true, does: m.does } : null, unusual = m && `Usually around ${esc2(clock(about(m.t), this._world.tz, { ...o, ampm: false }))}`;
+    if (go) return { say: esc2(said.does), keys: [go] };
+    if (offer) return { say: said.does ? esc2(said.does) : unusual, link: ["offer-skip", isNight(now, this._world.tz) ? "Not tonight" : "Not today", m.entity], keys: [offer] };
+    if (said.does) return { say: esc2(said.does), keys: [] };
     if (said.package?.path && said.tone === "calm") return { say: "", keys: [{ label: "See the package", act: "package", quiet: true }] };
     return v.note ? { say: "", keys: [] } : null;
   }
@@ -4424,16 +6201,16 @@ var SimpleStatusCard = class extends HTMLElement {
       return "";
     }
     const armed = s.keys.find((k) => v.armed === this._id(k));
-    let say2 = v.note ? s.after ? "" : esc(v.note) : armed?.does ? esc(cap(armed.does)) : s.say, link = v.note ? v.more : s.link;
+    let say2 = v.note ? s.after ? "" : esc2(v.note) : armed?.does ? esc2(cap(armed.does)) : s.say, link = v.note ? v.more : s.link;
     let h = s.picture ? this._picture(s.picture) : "";
     if (s.shot?.id !== this._shown?.id) this._shown = { id: s.shot?.id, was: this._shown?.url };
     if (s.shot) {
       const was = this._shown.was;
       this._shown.url = s.shot.url;
-      h = `<button class="shot" data-act="event" aria-label="${esc(s.shot.what)}"${s.shot.of ? ` data-k="${esc(s.shot.of)}"` : ""}${was ? ` style="background-image:url(&quot;${esc(was)}&quot;)"` : ""}${s.shot.open ? "" : " disabled"}><img src="${esc(s.shot.url)}" data-pic="${esc(s.shot.id)}" alt=""></button>`;
+      h = `<button class="shot" data-act="event" aria-label="${esc2(s.shot.what)}"${s.shot.of ? ` data-k="${esc2(s.shot.of)}"` : ""}${was ? ` style="background-image:url(&quot;${esc2(was)}&quot;)"` : ""}${s.shot.open ? "" : " disabled"}><img src="${esc2(s.shot.url)}" data-pic="${esc2(s.shot.id)}" alt=""></button>`;
     }
-    const li = link ? -1 : s.keys.findIndex((k) => k.link), lk = s.keys[li], busy = lk && this._doing(lk);
-    if (say2 || link || lk) h += `<div class="cap${/class="u n"/.test(say2 || "") ? " names" : ""}"><span>${tied(say2 || "")}</span>${link ? `<button data-act="${esc(link[0])}" data-k="${esc(link[2] || "")}">${esc(link[1])}</button>` : lk ? `<button data-act="do" data-k="${li}"${busy || off ? " disabled" : ""}>${esc(busy || lk.label)}</button>` : ""}</div>`;
+    const li2 = link ? -1 : s.keys.findIndex((k) => k.link), lk = s.keys[li2], busy = lk && this._doing(lk);
+    if (say2 || link || lk) h += `<div class="cap${/class="u n"/.test(say2 || "") ? " names" : ""}"><span>${tied(say2 || "")}</span>${link ? `<button data-act="${esc2(link[0])}" data-k="${esc2(link[2] || "")}">${esc2(link[1])}</button>` : lk ? `<button data-act="do" data-k="${li2}"${busy || off ? " disabled" : ""}>${esc2(busy || lk.label)}</button>` : ""}</div>`;
     if (s.step) {
       const t = this._temp(s.step), air = s.step.air;
       h += `<div class="row"><button class="go quiet s" data-act="less" aria-label="${air ? "Less air" : "Cooler"}">\u2212</button><span class="go quiet t" aria-live="polite">${t}${air ? " %" : "\xB0"}</span><button class="go quiet s" data-act="more" aria-label="${air ? "More air" : "Warmer"}">+</button></div>`;
@@ -4441,15 +6218,15 @@ var SimpleStatusCard = class extends HTMLElement {
     if (s.keys.some((k) => k !== lk)) h += `<div class="row">${s.keys.map((k, i) => {
       if (k === lk) return "";
       const a = k === armed, at2 = this._doing(k);
-      return `<button class="go${k.quiet ? " quiet" : ""}${a ? " armed" : ""}" data-act="do" data-k="${i}"${at2 || off ? " disabled" : ""}>${esc(at2 || (a ? k.move ? "Tap again to start" : `Tap again to ${lower(k.label)}` : k.label))}</button>`;
+      return `<button class="go${k.quiet ? " quiet" : ""}${a ? " armed" : ""}" data-act="do" data-k="${i}"${at2 || off ? " disabled" : ""}>${esc2(at2 || (a ? k.move ? "Tap again to start" : `Tap again to ${lower(k.label)}` : k.label))}</button>`;
     }).join("")}</div>`;
-    if (s.after) h += `<div class="does">${v.note ? `${esc(v.note)} ` : ""}${s.after}</div>`;
+    if (s.after) h += `<div class="does">${v.note ? `${esc2(v.note)} ` : ""}${s.after}</div>`;
     return h;
   }
   _picture(camera) {
     const pic = this._hass.states[camera]?.attributes?.entity_picture;
     if (!ours(pic)) return "";
-    return `<button class="clip" data-act="package" aria-label="The picture of the package"><img src="${esc(pic)}" alt=""></button>`;
+    return `<button class="clip" data-act="package" aria-label="The picture of the package"><img src="${esc2(pic)}" alt=""></button>`;
   }
   /** The day: thick while somebody was home, amber where something was left too long, and the names of what comes next. */
   _line(said, nx, now, T, live, o) {
@@ -4468,7 +6245,7 @@ var SimpleStatusCard = class extends HTMLElement {
       return y > -20 && x2 < width + 20 ? `<div class="seg ${cls}" style="left:${pc(x2)};width:calc(${pc(y)} - ${pc(x2)})"></div>` : "";
     };
     let m = `<div class="track"></div>`;
-    for (const s of homeBand(w, start, now)) m += seg(s.from, s.to, s.out ? "out" : "in");
+    for (const s of homeBand(w, start, Math.min(now, end))) m += seg(s.from, s.to, s.out ? "out" : "in");
     for (const [a, b] of amber) m += seg(a, b, "late");
     if (said.package && said.package.since >= start && live && !past2.some((e) => e.kind === "package" && Math.abs(e.on - said.package.since) <= SNAP)) m += `<div class="dot was" style="left:${X(said.package.since)}"></div>`;
     this._dots = [];
@@ -4491,7 +6268,7 @@ var SimpleStatusCard = class extends HTMLElement {
       for (const { i, left } of fit(list2.map((l) => ({ x: share(l.s.t) * width, width: size(`${l.say} ${l.at}`) })), 0, width)) {
         const wide = size(`${list2[i].say} ${list2[i].at}`), right = left + wide >= width - 1;
         names.push(right ? [width - wide, width] : [left, left + wide]);
-        m += `<div class="name${right || !left ? "" : " mid"}" style="${right ? "right:0" : left ? `left:${(left + wide / 2).toFixed(0)}px` : "left:0"}">${esc(list2[i].say)} <s>${esc(list2[i].at)}</s></div>`;
+        m += `<div class="name${right || !left ? "" : " mid"}" style="${right ? "right:0" : left ? `left:${(left + wide / 2).toFixed(0)}px` : "left:0"}">${esc2(list2[i].say)} <s>${esc2(list2[i].at)}</s></div>`;
       }
     }
     this._set(root.querySelector(".marks"), m);
@@ -4523,7 +6300,7 @@ var SimpleStatusCard = class extends HTMLElement {
    * line (now, clear). -> null while the line is whole, else { k: how far it has got (0 to 1), at: the px of a moment,
    * ev: the px of each thing, am: [from, to] px of each stretch of amber, off: whether the line goes on at each end }.
    */
-  _stretch(things, amber, { start, end, width, apart: apart2, lead, tail, now = null, clear = 0 }) {
+  _stretch(things, amber, { start, end, width, apart: apart3, lead, tail, now = null, clear = 0 }) {
     const z = this._zoom, u = Math.min(1, Math.max(0, (performance.now() - z.at) / GROW)), k = z.on ? ease(u) : 1 - ease(u);
     z.k = k;
     this._map = null;
@@ -4551,7 +6328,7 @@ var SimpleStatusCard = class extends HTMLElement {
     ].sort((p, q) => p.t - q.t || p.ord - q.ord);
     for (const p of pts) p.to = wide(p.t);
     const list2 = pts.filter((p) => p.t >= a && p.t <= b), is = (p) => p.ev !== void 0, within = (e, m) => e.ord === 3 * m.am + 1;
-    const gap = (p, q) => !p ? a <= start && is(q) ? lead : 0 : !q ? b >= end && is(p) ? tail : 0 : is(p) && is(q) ? apart2 : p.now || q.now ? is(p) || is(q) ? clear : 0 : !is(p) && !is(q) ? p.am === q.am ? WIDE : 4 : (is(p) ? within(p, q) : within(q, p)) ? apart2 - 4 : apart2 / 2;
+    const gap = (p, q) => !p ? a <= start && is(q) ? lead : 0 : !q ? b >= end && is(p) ? tail : 0 : is(p) && is(q) ? apart3 : p.now || q.now ? is(p) || is(q) ? clear : 0 : !is(p) && !is(q) ? p.am === q.am ? WIDE : 4 : (is(p) ? within(p, q) : within(q, p)) ? apart3 - 4 : apart3 / 2;
     if (list2.length) {
       const gaps = [];
       for (let i2 = 0; i2 <= list2.length; i2++) gaps.push(gap(list2[i2 - 1], list2[i2]));
@@ -4568,9 +6345,9 @@ var SimpleStatusCard = class extends HTMLElement {
       if (i < 0 && z.pin.t !== void 0) {
         i = list2.findIndex((p2) => p2.t > z.pin.t);
         if (i < 0) i = list2.length;
-        const g2 = gaps[i], p = list2[i - 1], q = list2[i], left = Math.max(0, x - (p ? p.to : 0)), right = Math.max(0, (q ? q.to : width) - x), of = left + right;
+        const g2 = gaps[i], p = list2[i - 1], q = list2[i], left = Math.max(0, x - (p ? p.to : 0)), right = Math.max(0, (q ? q.to : width) - x), of2 = left + right;
         list2.splice(i, 0, { t: clip(z.pin.t), x: px(clip(z.pin.t)), to: x });
-        gaps.splice(i, 1, ...!p ? [0, Math.max(0, g2 - x)] : !q ? [Math.max(0, g2 - (width - x)), 0] : of ? [g2 * left / of, g2 * right / of] : [g2 / 2, g2 / 2]);
+        gaps.splice(i, 1, ...!p ? [0, Math.max(0, g2 - x)] : !q ? [Math.max(0, g2 - (width - x)), 0] : of2 ? [g2 * left / of2, g2 * right / of2] : [g2 / 2, g2 / 2]);
       }
       spread(list2.map((p) => p.to), gaps, width, i >= 0 ? { i, x, tight: TIGHT } : null).forEach((v, j) => {
         list2[j].to = v;
@@ -4599,7 +6376,7 @@ var SimpleStatusCard = class extends HTMLElement {
     return out;
   }
   _under(list2, width, seen2) {
-    return list2.map(({ x, text: text2 }) => `<span class="${x >= width ? "last" : ""}" style="${x >= width ? "right:0" : `left:${(x / width * 100).toFixed(2)}%`};opacity:${seen2.toFixed(2)}">${esc(text2)}</span>`).join("");
+    return list2.map(({ x, text: text2 }) => `<span class="${x >= width ? "last" : ""}" style="${x >= width ? "right:0" : `left:${(x / width * 100).toFixed(2)}%`};opacity:${seen2.toFixed(2)}">${esc2(text2)}</span>`).join("");
   }
   /** Where the finger is on the line, px (null: none is). */
   _finger(width = this._box.width) {
@@ -4670,14 +6447,15 @@ var SimpleStatusCard = class extends HTMLElement {
     const seen2 = (i) => zoom.ev[i] > -PIC / 2 && zoom.ev[i] < width + PIC / 2;
     this._spots = zoom ? l.map((e2, i) => ({ key: e2.key, t: e2.t, x: zoom.ev[i] })).filter((_, i) => seen2(i)) : groups.flatMap((g2) => g2.of.map((i, k) => ({ key: l[i].key, t: l[i].t, dot: g2.of.length > 1 ? g2.of.map((j) => l[j].key) : null, x: g2.x + (g2.of.length > 1 ? (k / (g2.of.length - 1) - 0.5) * PIC : 0) })));
     const f = this._finger(width), free = f === null ? null : this._clearOf(now, f, start, end, width), held = this._pick !== null && chosen >= 0, spot = chosen < 0 ? 0 : zoom ? zoom.ev[chosen] : home[chosen];
+    const reach = f === null ? null : this._reaches();
     const x = f !== null ? this._ride(f, width, [
-      ...this._spots.filter((s) => free(s.t)).map((s) => ({ x: s.x, reach: PIC * 0.75 })),
+      ...this._spots.filter((s) => free(s.t)).map((s) => ({ x: s.x, reach: reach.get(s.key) })),
       ...amber.map(([a, b]) => [at2(a), at2(b)]).filter(([a, b]) => b - a < PIC / 2 && b > 0 && a < width).map(([a, b]) => ({ x: (a + b) / 2, reach: (b - a) / 2 + NEAR3 })),
       ...tr.out && (!zoom || this._zoom.last) ? [{ x: width, reach: PIC * 0.75 }] : []
     ]) : held ? spot : at2(T);
     const lens = f !== null || held;
     const seen_ = (e2) => e2.t <= (this._looked || 0) && !e2.going && !e2.cleared ? " seen" : "";
-    const ev = (px, pic, sel, more, key2) => `<div class="ev${pic ? "" : " bare"}${more}${sel ? lens ? " sel held" : " sel" : ""}" style="left:${px.toFixed(1)}px" data-k="${esc(key2)}">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}`;
+    const ev = (px, pic, sel, more, key2) => `<div class="ev${pic ? "" : " bare"}${more}${sel ? lens ? " sel held" : " sel" : ""}" style="left:${px.toFixed(1)}px" data-k="${esc2(key2)}">${pic ? `<img src="${esc2(pic.url)}" data-pic="${esc2(pic.id)}" alt="">` : ""}`;
     if (zoom) {
       const put = (i) => !!l[i].cleared;
       for (const i of l.map((_, j) => j).filter(seen2).sort((a, b) => put(b) - put(a) || a - b)) {
@@ -4690,14 +6468,14 @@ var SimpleStatusCard = class extends HTMLElement {
     }
     if (live && this._pick === null && chosen >= 0 && said.tone === "calm" && this._drag === null && !this._stale) {
       const t = label(l[chosen], false, w.tz, { ...o, now })[0].split(" \xB7 ")[0], half = t.length * 3.3;
-      m += `<div class="name mid at" style="left:${Math.min(width - half, Math.max(half, home[chosen])).toFixed(0)}px">${esc(t)}</div>`;
+      m += `<div class="name mid at" style="left:${Math.min(width - half, Math.max(half, home[chosen])).toFixed(0)}px">${esc2(t)}</div>`;
     }
     this._set(root.querySelector(".marks"), m);
     this._swell(lens && ring ? l[chosen].key : null);
     this._knob(x, width, lens ? "lens" : live ? tr.out ? this._stale ? "away" : open.length ? "late" : "" : "gone" : "away", f !== null ? "finger" : held ? `at ${this._pick}` : live ? "now" : "past", zoom);
     this._ends(zoom);
     const far = this._stale && tr.out ? { ...tr, out: false } : tr;
-    this._set(root.querySelector(".hours"), zoom && zoom.k > 0.5 ? this._under([...this._fine(zoom, width - (this._zoom.last && far.out ? 34 : 0), w.tz, o, (d) => d.weekday.slice(0, 3)), ...this._zoom.last && far.out ? [{ x: width, text: "now" }] : []], width, 2 * zoom.k - 1) : ends(far, w.tz, { ...o, now }).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${(t.at * 100).toFixed(1)}%`}${zoom ? `;opacity:${(1 - 2 * zoom.k).toFixed(2)}` : ""}">${esc(t.text)}</span>`).join(""));
+    this._set(root.querySelector(".hours"), zoom && zoom.k > 0.5 ? this._under([...this._fine(zoom, width - (this._zoom.last && far.out ? 34 : 0), w.tz, o, (d) => d.weekday.slice(0, 3)), ...this._zoom.last && far.out ? [{ x: width, text: "now" }] : []], width, 2 * zoom.k - 1) : ends(far, w.tz, { ...o, now }).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${(t.at * 100).toFixed(1)}%`}${zoom ? `;opacity:${(1 - 2 * zoom.k).toFixed(2)}` : ""}">${esc2(t.text)}</span>`).join(""));
     const e = l[chosen];
     line.setAttribute("aria-valuetext", !live ? clock(T, w.tz, o) : e ? label(e, false, w.tz, { ...o, now }).join(", ") : `Now, ${clock(now, w.tz, o)}`);
   }
@@ -4705,21 +6483,21 @@ var SimpleStatusCard = class extends HTMLElement {
   _checked(said) {
     const live = !this._stale;
     let h = `<ul class="list">`;
-    if (said.people && (!said.who || /^\d/.test(said.who))) h += `<li><em>\xB7</em><span>${esc(said.people)}</span></li>`;
+    if (said.people && (!said.who || /^\d/.test(said.who))) h += `<li><em>\xB7</em><span>${esc2(said.people)}</span></li>`;
     for (const r of said.checked) {
       if (r.name === "Inside" || r.name === "Seen" || r.name === "In order" && !r.ok && !r.more?.length) continue;
-      h += `<li class="${r.ok ? "" : "no"}"><em>${r.blind ? "?" : r.ok ? "\u2713" : "!"}</em><span>${r.parts ? this._bits(r.parts, live) : tied(esc(cap(r.text)))}</span></li>`;
-      for (const a of r.more || []) h += `<li><em>\xB7</em><span>${live ? `<button class="u" data-act="word" data-k="${esc(a.key)}">${esc(cap(a.text))}</button>` : esc(cap(a.text))}</span></li>`;
+      h += `<li class="${r.ok ? "" : "no"}"><em>${r.blind ? "?" : r.ok ? "\u2713" : "!"}</em><span>${r.parts ? this._bits(r.parts, live) : tied(esc2(cap(r.text)))}</span></li>`;
+      for (const a of r.more || []) h += `<li><em>\xB7</em><span>${live ? `<button class="u" data-act="word" data-k="${esc2(a.key)}">${esc2(cap(a.text))}</button>` : esc2(cap(a.text))}</span></li>`;
     }
     if (said.later) h += `<li><em>\xB7</em><span>${this._bits(said.wait, live)}</span></li>`;
-    for (const n of this._trip ? [...this._moved?.notes || [], ...this._own?.notes || []] : []) h += `<li><em>\u2248</em><span>${tied(esc(n))}</span></li>`;
+    for (const n of this._trip ? [...this._moved?.notes || [], ...this._own?.notes || []] : []) h += `<li><em>\u2248</em><span>${tied(esc2(n))}</span></li>`;
     if (this._doubt === "starting") h += `<li><em>?</em><span>Home Assistant is still starting.</span></li>`;
     if (!this._none && (!this._past || this._owed) && live) h += `<li><em>?</em><span>${this._loading || !this._failed ? "The home\u2019s history is still being read." : `The home\u2019s history could not be read. <button class="u" data-act="again">Read it again</button>`}</span></li>`;
     return `${h}</ul>`;
   }
   /** Every loose end, one row each. */
   _list(said) {
-    return `<ul class="list">${said.loose.map((l) => `<li class="pick"><button class="row${this._view.sel === l.key ? " sel" : ""}" data-act="word" data-k="${esc(l.key)}"><b>${esc(bare3(l.name))}</b><span>${tied(esc(l.reason))}</span></button></li>`).join("")}</ul>`;
+    return `<ul class="list">${said.loose.map((l) => `<li class="pick"><button class="row${this._view.sel === l.key ? " sel" : ""}" data-act="word" data-k="${esc2(l.key)}"><b>${esc2(bare4(l.name))}</b><span>${tied(esc2(l.reason))}</span></button></li>`).join("")}</ul>`;
   }
   /** Replace a part of the page only when it changed, and keep the keyboard's place. */
   _set(el, html) {
@@ -4932,7 +6710,7 @@ var SimpleStatusCard = class extends HTMLElement {
       }
       end();
       const bad = x.calls.filter((c) => c.failed || left.includes(c));
-      this._note(!bad.length ? `${outcome(x.calls, true)}, ${clock(Date.now() / 1e3, w.tz, { h12: w.opts.h24 !== true, ampm: false })}.` : bad.length === 1 && bad[0].code ? `${bare3(bad[0].name)} asks for its code.` : `${outcome(bad, false)}.`);
+      this._note(!bad.length ? `${outcome(x.calls, true)}, ${clock(Date.now() / 1e3, w.tz, { h12: w.opts.h24 !== true, ampm: false })}.` : bad.length === 1 && bad[0].code ? `${bare4(bad[0].name)} asks for its code.` : `${outcome(bad, false)}.`);
     }
     if (next2 < Infinity) this._waitT = setTimeout(() => {
       this._checkWait();
@@ -5372,7 +7150,7 @@ var ICON = { calm: "mdi:check-circle-outline", note: "mdi:alert-circle-outline",
 var NAME = "Simple Status now";
 var AGAIN3 = [5, 10, 20, 40, 60];
 var SETTLE4 = 2e3;
-var short = (s, n = 255) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
+var short2 = (s, n = 255) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
 function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "", dir = null, dry = false, log = () => {
 }, said = () => {
 }, Socket = globalThis.WebSocket, fetch = globalThis.fetch, again = AGAIN3, settle = SETTLE4 } = {}) {
@@ -5412,7 +7190,7 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
   }), refused = new Promise((ok) => {
     gaveUp = ok;
   });
-  const bodyOf = (r) => JSON.stringify({ state: short(r.state), attributes: { friendly_name: NAME, icon: ICON[r.tone] || ICON.calm, tone: r.tone, people: r.people, detail: r.detail, next: r.next } });
+  const bodyOf = (r) => JSON.stringify({ state: short2(r.state), attributes: { friendly_name: NAME, icon: ICON[r.tone] || ICON.calm, tone: r.tone, people: r.people, detail: r.detail, next: r.next } });
   const post = (body, wait = 15e3) => fetch(`${api}/states/${sensor}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(wait) }).then((r) => {
     if (!r.ok) throw new Error(`Home Assistant answered ${r.status}`);
   });
@@ -5479,7 +7257,7 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
     if (s === opts) return;
     log(found.where ? `Following the card on ${found.where}.` : dashboard ? `No Simple Status card on the dashboard \u201C${dashboard}\u201D: reading the house with the card\u2019s own defaults.` : "No Simple Status card on a dashboard yet: reading the house with the card\u2019s own defaults.");
     opts = s;
-    card.setConfig(found.options);
+    card.setConfig({ ...found.options, look: "timeline" });
   }
   async function once() {
     link = new Link(url, token, { Socket });

@@ -1,0 +1,199 @@
+"""The looks: each says the same home in its own form, on every screen, and a finger never does more than it meant to."""
+import pytest
+
+LOOKS = ["one-line", "pages", "one-thing", "margin"]
+SIZES = {"small": (320, 568), "folded": (370, 560), "zoomed": (285, 430), "open": (669, 951), "sideways": (951, 669)}
+ALL = pytest.mark.parametrize("look", LOOKS)
+OWN = pytest.mark.parametrize("own", [True, False], ids=["page", "card"])
+
+# Every word and every control that is on the screen: inside the card, not cut off by it, and nothing lying on a button.
+OUT = """() => { const r = card.shadowRoot, box = r.querySelector('ha-card').getBoundingClientRect(), out = [], seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const w = document.createTreeWalker(r.querySelector('.screen'), NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) { const p = w.currentNode.parentElement; if (!w.currentNode.data.trim() || p.closest('.aloud, [inert], .list, .toks') || !seen(p)) continue;
+    if (p.closest('.corner') && p.closest('.corner').getBoundingClientRect().width < 3) continue;
+    const g = document.createRange(); g.selectNodeContents(w.currentNode); const b = g.getBoundingClientRect(); if (b.width < 2) continue;
+    if (b.left < box.left - 1 || b.right > box.right + 1 || b.top < box.top - 1 || b.bottom > box.bottom + 1) out.push(w.currentNode.data.trim()); }
+  for (const b of r.querySelectorAll('.go, .gl-slab, .gl-quiet, .shot')) { if (!seen(b)) continue; b.scrollIntoView({ block: 'nearest' }); const q = b.getBoundingClientRect(), at = r.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); if (q.height < 40 || !(at === b || b.contains(at))) out.push('button ' + (b.innerText || b.className)); }
+  if (document.documentElement.scrollWidth > innerWidth) out.push('wider than the screen'); return out; }"""
+SAID = "() => { const r = card.shadowRoot; return [r.querySelector('h1').textContent.trim(), (r.querySelector('.und, .when, .gl-hour')?.textContent || '').trim()]; }"
+CALLS = "() => hassNow().calls.map((c) => c[1])"
+
+
+def said(pg):
+    return pg.evaluate(SAID)
+
+
+def move(pg, *path, hold=0, lift=True):
+    """A finger, from one place to the next, in shares of the page."""
+    size = pg.viewport_size
+    xy = [(x * size["width"], y * size["height"]) for x, y in path]
+    pg.mouse.move(*xy[0])
+    pg.mouse.down()
+    for x, y in xy[1:]:
+        pg.mouse.move(x, y, steps=12)
+    pg.wait_for_timeout(hold)
+    if lift:
+        pg.mouse.up()
+        pg.wait_for_timeout(700)
+
+
+@ALL
+@OWN
+@pytest.mark.parametrize("size", SIZES)
+def test_all_that_is_said_is_in_sight(page, look, own, size):
+    w, h = SIZES[size]
+    for moment in "ABDEFHIMOS":
+        pg = page(moment, engine="webkit", width=w, height=h, own=own, look=look)
+        pg.wait_for_timeout(500)
+        assert pg.evaluate(OUT) == [], moment
+        assert said(pg)[0]
+        pg.context.close()
+
+
+@ALL
+def test_a_finger_that_only_rests_changes_nothing(page, look):
+    pg = page("B", engine="webkit", width=370, height=560, own=True, look=look)
+    before = said(pg)
+    move(pg, (0.12, 0.2) if look == "one-thing" else (0.4, 0.45), hold=1200)
+    assert said(pg) == before and pg.evaluate("() => card._scrub === null && card._pick === null")
+    assert pg.evaluate(CALLS) == []
+
+
+@pytest.mark.parametrize("look", ["one-line", "pages"])
+def test_a_flick_puts_away_what_is_new_and_only_on_a_page_of_its_own(page, look):
+    pg = page("E", engine="webkit", width=370, height=560, own=True, look=look)
+    pg.wait_for_timeout(600)
+    move(pg, (0.5, 0.5), (0.5, 0.47))
+    assert said(pg)[0].startswith("2 visits"), "a little way is no flick"
+    move(pg, (0.5, 0.5), (0.5, 0.05))
+    pg.wait_for_timeout(400)
+    assert said(pg)[0].startswith("All quiet") and pg.evaluate(CALLS) == ["set_value"]
+    pg = page("E", engine="webkit", width=370, height=560, look=look)
+    move(pg, (0.5, 0.5), (0.5, 0.05))
+    assert said(pg)[0].startswith("2 visits") and pg.evaluate(CALLS) == [], "among other cards a finger going up scrolls"
+    pg.get_by_role("button", name="Clear", exact=True).click()
+    pg.wait_for_timeout(500)
+    assert said(pg)[0].startswith("All quiet")
+
+
+@pytest.mark.parametrize("look", ["one-line", "pages"])
+def test_news_without_a_picture_is_flicked_by_its_words(page, look):
+    pg = page("E", engine="webkit", width=370, height=560, own=True, look=look)
+    pg.evaluate("() => { card._picOf = () => null; card._refresh(); }")
+    pg.wait_for_timeout(300)
+    assert pg.locator("simple-status-card .shot").count() == 0
+    move(pg, (0.4, 0.13), (0.4, 0.01))
+    move(pg, (0.4, 0.13), (0.4, 0.01)) if said(pg)[0].startswith("2 visits") else None
+    pg.wait_for_timeout(400)
+    assert said(pg)[0].startswith("All quiet")
+
+
+def test_one_line_slides_anywhere_from_now(page):
+    pg = page("E", engine="webkit", width=370, height=560, own=True, look="one-line")
+    assert pg.evaluate("() => +getComputedStyle(card.shadowRoot.querySelector('.marks')).opacity") == 0 or pg.wait_for_timeout(700) is None
+    move(pg, (0.3, 0.6), (0.25, 0.6), lift=False)
+    x = pg.evaluate("() => { const r = card.shadowRoot, k = r.querySelector('.knob').getBoundingClientRect(), l = r.querySelector('.line').getBoundingClientRect(); return (k.x + k.width / 2 - l.x) / l.width; }")
+    assert x > 0.6, "wherever the finger came down, the day begins at now"
+    pg.mouse.up()
+    pg.wait_for_timeout(300)
+    move(pg, (0.8, 0.6), (0.42, 0.6))
+    head, line = said(pg)
+    assert not head.endswith(".") and line.removeprefix("By ")[0].isdigit(), "the full stop has gone down to the line, and the grey line begins with the hour"
+    pg.mouse.click(60, 40)
+    pg.wait_for_timeout(500)
+    assert said(pg)[0].startswith("2 visits"), "a tap on the words is now again"
+
+
+def test_one_line_opens_and_closes_at_the_caret(page):
+    pg = page("A", engine="webkit", width=370, height=560, own=True, look="one-line")
+    more = pg.locator("simple-status-card .more")
+    more.click()
+    pg.wait_for_timeout(500)
+    text = pg.evaluate("() => card.shadowRoot.querySelector('.list').innerText")
+    assert "doors locked" in text and "The lights dim at 9:30" in text
+    more.click()
+    pg.wait_for_timeout(500)
+    assert pg.locator("simple-status-card .list").count() == 0
+
+
+def test_one_line_turns_the_tv_off_in_two_taps(page):
+    pg = page("A", engine="webkit", width=370, height=560, own=True, look="one-line")
+    pg.locator("simple-status-card .und button", has_text="TV").click()
+    pg.wait_for_timeout(700)
+    pg.get_by_role("button", name="Turn off", exact=True).click()
+    pg.wait_for_timeout(700)
+    assert "turn_off" in pg.evaluate(CALLS)
+
+
+def test_pages_turn_in_order_and_come_back(page):
+    pg = page("I", engine="webkit", width=370, height=560, own=True, look="pages")
+    pg.wait_for_timeout(600)
+    times = []
+    for _ in range(4):
+        move(pg, (0.3, 0.5), (0.95, 0.5))
+        times.append(pg.evaluate("() => card._events.find((e) => e.key === card._pick)?.t ?? card._scrub"))
+    assert times == sorted(times, reverse=True) and len(set(times)) == 4
+    for _ in range(4):
+        move(pg, (0.9, 0.5), (0.2, 0.5))
+    assert pg.evaluate("() => card._pick === null && card._scrub === null")
+    move(pg, (0.9, 0.5), (0.2, 0.5))
+    assert pg.evaluate(CALLS) == [], "pushed too far, nothing is put away"
+
+
+def test_one_thing_remembers_what_was_put_away(page):
+    pg = page("E", engine="webkit", width=370, height=560, own=True, look="one-thing")
+    pg.wait_for_timeout(600)
+    first = said(pg)[0]
+    assert "box" in first, "the parcel first, not the newest"
+    b = pg.locator("simple-status-card .gl-card").first.bounding_box()
+    y = (b["y"] + b["height"] / 2) / 560
+    move(pg, (0.5, y), (0.97, y))
+    second = said(pg)[0]
+    assert second != first and pg.evaluate(CALLS) == []
+    pg.reload()
+    pg.wait_for_selector("simple-status-card h1")
+    pg.wait_for_timeout(900)
+    assert said(pg)[0] == second
+    top = pg.locator("simple-status-card .gl-card[role=button]")
+    assert top.count() == 1, "one picture is a button"
+
+
+def test_one_thing_says_what_is_wrong(page):
+    pg = page("H", engine="webkit", width=370, height=560, own=True, look="one-thing")
+    assert "unlocked" in pg.evaluate("() => card.shadowRoot.querySelector('h1').innerText")
+
+
+def test_margin_reaches_last_friday(page):
+    pg = page("A", engine="webkit", width=370, height=560, own=True, look="margin")
+    b = pg.locator("simple-status-card .line").bounding_box()
+    x, top = (b["x"] + b["width"] - 6) / 370, b["y"] / 560
+    move(pg, (x, top + b["height"] * 0.8 / 560), (x, top + 36 / 560))
+    assert said(pg)[1].lstrip("·").startswith("Fri")
+
+
+@ALL
+def test_another_look_in_the_editor_is_a_new_page_on_the_same_card(page, look):
+    pg = page("E", engine="webkit", width=370, height=560, own=True, look=look)
+    first = said(pg)
+    other = LOOKS[(LOOKS.index(look) + 1) % 4]
+    for name in (other, "timeline", look):
+        pg.evaluate("(look) => { card.setConfig({ ...card._opts, look, wide: true, height: '530px' }); card.hass = hassNow(); }", name)
+        pg.wait_for_timeout(1200)
+        assert pg.evaluate("() => card.getAttribute('look')") == (None if name == "timeline" else name)
+        assert pg.evaluate(OUT) == [], name
+    assert said(pg)[0] == first[0]
+    pg.locator("simple-status-card h1 button, simple-status-card .more, simple-status-card .gl-caret").first.click()
+    pg.wait_for_timeout(500)
+    assert pg.evaluate("() => card._view.open") == "checked", "one tap is one tap: nothing is listened to twice"
+
+
+def test_one_line_says_the_day_of_the_one_thing_it_shows(page):
+    pg = page("X", engine="webkit", width=370, height=560, own=True, look="one-line")
+    pg.wait_for_timeout(600)
+    for key, all_ in pg.evaluate("() => card._spots.filter((s) => s.dot).map((s) => [s.key, s.dot])"):
+        pg.evaluate("([k, all]) => card._choose(k, all)", [key, all_])
+        pg.wait_for_timeout(150)
+        line = said(pg)[1]
+        assert line[:4] in ("Sun ", "Mon ", "Tue ", "Wed ", "Thu ", "Fri ", "Sat ") or line[0].isdigit(), line
+        old = pg.evaluate("(k) => { const e = card._events.find((x) => x.key === k); return Date.now() / 1000 - e.t > 86400; }", key)
+        assert not old or not line[0].isdigit(), line

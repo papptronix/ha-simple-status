@@ -9,7 +9,8 @@ import { causes, daysBefore, homeOf, keepUp, learnMoves, load, look, lookBack, n
 import { band, upkeep } from "./facts.js";
 import { about, next, today } from "./next.js";
 import { cap, say, text, whenAt } from "./say.js";
-import { clean, inRooms } from "./options.js";
+import { clean, inRooms, LOOKS } from "./options.js";
+import { wear } from "./looks.js";
 import { report, standing } from "./report.js";
 import { code, Store } from "./store.js";
 import { STYLES } from "./styles.js";
@@ -40,6 +41,7 @@ const PIC = 34, DOT = 9, CLEAR = 11.5, NEAR = 10; // px: a picture on the line, 
 // stretch is left again within ENDS px of an end that is not the line's own. It is stretched only where there is
 // something to tell apart, at most a THUMB from the finger (px; see _crowd): things nearer than APART (the pictures of a
 // time out) or CLOSE (the dots of a day), or several. On a dot that holds several things SOONER is enough.
+const TURN = 550; // ms: a finger at the end of the day's line for this long turns to the day beside it
 const HOVER = 500, SOONER = 300, STILL = 5, GROW = 300, SHARE = 1 / 6, MIN = 1200, MAX = 24 * 3600, ENDS = 8, CLOSE = 16, THUMB = 24;
 // How things stand on a stretched line, px: a picture and a hair apart, a stretch of amber at least this wide; all of it
 // on this share of the line at most; and what the finger rests on stays under it as long as the things on one side of it
@@ -55,12 +57,15 @@ const LOOKED = "simple-status-looked", AWHILE = 120, GLANCE = 2000; // when this
 const SEEN = "simple-status-seen"; // the last "while you were out" that was closed, on this device
 const CLEARED = "simple-status-cleared"; // until when what happened while out was seen and put away ("Clear"), on this device
 const CAP = "--ha-view-sections-column-max-width", PAPER = "--lovelace-background"; // what Home Assistant's pages go by: how wide a section may be, and the page's own colour
-const LABEL = { theme: "Look", height: "Height", wide: "This card has a page of its own", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for “Fine tonight”", normal: "Helper for “Always fine”" };
+const LOOK = { "one-line": "One line: a sentence, one line under it, and nothing else", pages: "Pages: swipe from one thing that happened to the next", "one-thing": "One thing: large words, a picture or a button, in the middle", margin: "Margin: the day runs down the right edge" };
+const LABEL = { look: "Look", theme: "Light or dark", height: "Height", wide: "This card has a page of its own", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for “Fine tonight”", normal: "Helper for “Always fine”" };
 const HELP = { height: "A CSS length, such as 600px", wide: "It then has the whole width, where Home Assistant keeps a section to 500 pixels, and no frame: the page is its paper", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as “Shut off the water” when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
 
 /** How large a sentence is set: by its words, not by when it was so (one that changes its size under the finger looks like news). */
 const cut = (words, tone) => (tone !== "note" && words.length <= 24 ? "big" : words.length > 96 ? "long" : "");
 
+/** A moment of a line as a round time, no finer than a pixel of it is (per: seconds): "Fri 3:00 PM", not "Fri 2:47 PM". */
+const roundTo = (T, per, start, end, tz) => { const step = [60, 300, 600, 900, 1800, 3600].find((v) => v >= per * 0.8) || 7200, day = midnight(T, tz); return Math.min(end, Math.max(start, day + Math.round((T - day) / step) * step)); };
 /** What had happened on a time out by then, as far as it had got: the line of then tells no more than that. */
 const until = (events, T) => events.filter((e) => e.t <= T + 1).map((e) => (e.end > T && e.kind !== "offline" ? { ...e, end: null, over: false } : e));
 
@@ -99,7 +104,7 @@ class SimpleStatusCard extends HTMLElement {
     this._keys = []; this._scrub = null; this._pick = null; this._pics = new Map(); this._ready = new Map(); this._trip = null; this._events = []; this._sig = null; this._goAt = 0; this._armedAt = 0;
     // marks: what the day line holds behind now (who came by, what each time out told); held: the one under the finger.
     this._drag = null; this._x = 0; this._zoom = toScale(); this._map = null; this._rest = null; this._knobWas = null; this._swelled = null; // drag: the finger on the line, x: where it is; zoom: the line stretched under it, map: the line as it is drawn, rest: where the finger came to rest (see _expand); knobWas: where the knob was drawn last (see _knob); swelled: what is drawn larger (see _swell)
-    this._marks = []; this._dots = []; this._held = null; this._with = null; this._stop = null; this._at = null; this._met = new Set(); this._due = 0; this._drawn = null; this._listedAt = 0; // (dots: where each mark is drawn, in px)
+    this._marks = []; this._dots = []; this._held = null; this._with = null; this._stop = null; this._at = null; this._met = new Set(); this._ago = 0; this._turning = 0; this._due = 0; this._drawn = null; this._listedAt = 0; // (dots: where each mark is drawn, in px)
     // stale: { T, since }: the screen stands at T, when the house was last heard, until it has been read again (since: ms, when that began).
     // epoch: counts what makes a reading that is under way worthless (the connection went and came, the screen slept).
     this._stale = null; this._epoch = 0; this._fails = 0; this._tried = 0;
@@ -112,6 +117,7 @@ class SimpleStatusCard extends HTMLElement {
     const names = { text: { multiple: true } }, helper = { entity: { filter: { domain: "input_text" } } };
     return {
       schema: [
+        { name: "look", default: LOOKS[0], selector: { select: { mode: "list", options: LOOKS.map((value) => ({ value, label: LOOK[value] })) } } },
         { name: "theme", selector: { select: { mode: "dropdown", options: [{ value: "auto", label: "Follow Home Assistant" }, { value: "paper", label: "Light" }, { value: "night", label: "Dark" }] } } },
         { name: "height", selector: { text: {} } },
         { name: "wide", selector: { boolean: {} } },
@@ -136,6 +142,8 @@ class SimpleStatusCard extends HTMLElement {
     this._world = null; this._moves = null; this._movesAt = 0; this._learning = null; this._error = ""; this._teachStamp = null; this._trail = null;
     this._stale = null; this._owed = false; this._failed = false; this._fails = 0; this._past = false; this._none = false; this._doubt = ""; this._kept = null; this._told = null;
     clearTimeout(this._rl); clearTimeout(this._retry); clearTimeout(this._slowT); clearTimeout(this._staleT);
+    // Another look is another page: it is built anew, with its own rules and its own ways for a finger.
+    if (this._opts.look !== this._wearing) { const first = this._wearing === undefined; this._wearing = this._opts.look; this._rules = wear(this, this._opts.look); if (!first) { this.shadowRoot.innerHTML = ""; this._tint = undefined; } }
     this._build();
     if (this.isConnected) this._widen();
     if (this._hass) this._start();
@@ -223,7 +231,7 @@ class SimpleStatusCard extends HTMLElement {
     // was sent goes on in the house, but no button waits for it any more.
     const v = this._view;
     clearTimeout(v.temp?.timer);
-    this._ready.clear(); this._scrub = null; this._pick = null; this._held = null; this._stop = null; this._zoom = toScale(); this._rest = null; clearTimeout(this._dwell); this._drag = null; v.armed = null; v.sel = null; v.note = ""; v.more = null; v.waits = []; v.temp = null;
+    this._ready.clear(); this._scrub = null; this._pick = null; this._held = null; this._stop = null; this._zoom = toScale(); this._rest = null; this._ago = 0; this._turning = 0; clearTimeout(this._turnT); clearTimeout(this._dwell); this._drag = null; v.armed = null; v.sel = null; v.note = ""; v.more = null; v.waits = []; v.temp = null;
   }
 
   /**
@@ -325,11 +333,12 @@ class SimpleStatusCard extends HTMLElement {
    * A home with Best Nest Camera: what its cameras recorded today, for the line (see data.recordings). With each
    * reading of the house, and again every ten minutes while the card is on a screen: a visit shows without a reload.
    */
-  _record() {
+  /** day: when an earlier day of the line begins (see _turnDay), whose recordings are asked for when it is first turned to. */
+  _record(day = null) {
     const w = this._world;
-    if (!w?.nest || this._hass?.connected === false) return;
-    this._listedAt = Date.now() / 1000;
-    recordings(this._hass, w, this._listedAt).then((read) => { if (read && this._world === w) { this._drawn = null; this._refresh(); } }, () => { /* the line stays as it was */ });
+    if (!w?.nest || this._hass?.connected === false || (day && w.listed?.has(day))) return;
+    if (day) (w.listed ||= new Set()).add(day); else this._listedAt = Date.now() / 1000;
+    recordings(this._hass, w, day ? day + 86400 : this._listedAt, day).then((read) => { if (read && this._world === w) { this._drawn = null; this._refresh(); } }, () => { /* the line stays as it was */ });
   }
   /** Read the house again, now. Not without a connection (it is read when that is back), and never two readings at once. */
   _read() {
@@ -424,14 +433,15 @@ class SimpleStatusCard extends HTMLElement {
   _build() {
     const root = this.shadowRoot;
     if (!root.querySelector("ha-card")) {
-      root.innerHTML = `<style>${STYLES}</style><ha-card><div class="screen"><div class="wide"><div class="top"></div><div class="grow"></div><div class="slot"></div></div>
+      root.innerHTML = `<style>${STYLES}${this._rules || ""}</style><ha-card><div class="screen"><div class="wide"><div class="top"></div><div class="grow"></div><div class="slot"></div></div>
         <div class="line" role="slider" tabindex="0" aria-label="The day. Drag back to see what happened, forward to see what comes next."><div class="marks"></div><div class="knob"></div><div class="hours"></div></div><div class="aloud" aria-live="polite"></div></div></ha-card>`;
-      root.addEventListener("click", (e) => this._click(e));
-      root.addEventListener("error", (e) => { const p = e.target?.dataset?.pic; if (p) { this._pics.set(p, { url: "", at: Date.now() }); this._refresh(); } }, true); // a picture that is gone: the next one, or none
+      if (!this._wired) root.addEventListener("click", (e) => this._click(e));
+      if (!this._wired) root.addEventListener("error", (e) => { const p = e.target?.dataset?.pic; if (p) { this._pics.set(p, { url: "", at: Date.now() }); this._refresh(); } }, true); // a picture that is gone: the next one, or none
+      this._wired = true;
       const line = root.querySelector(".line");
       line.addEventListener("pointerdown", (e) => { if (!this._world || (e.button !== undefined && e.button > 0) || (this._drag !== null && e.isPrimary === false)) return; /* (a thumb that comes to lie on the edge does not take the line from the finger that has it) */ try { line.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } this._drag = e.pointerId; this._stop = null; this._at = null; this._met = new Set(); this._rest = null; this._hold(); this._scrubTo(e.clientX, e.timeStamp); this._fetch(); });
       line.addEventListener("pointermove", (e) => { if (this._drag === e.pointerId) this._scrubTo(e.clientX, e.timeStamp); });
-      const end = (e) => { if (this._drag !== e.pointerId) return; this._drag = null; clearTimeout(this._dwell); this._land(); this._shrink(); this._letGo(); this._refresh(); };
+      const end = (e) => { if (this._drag === e.pointerId) this._lift(); };
       line.addEventListener("pointerup", end); line.addEventListener("pointercancel", end); line.addEventListener("lostpointercapture", end);
       line.addEventListener("contextmenu", (e) => { if (this._drag !== null) e.preventDefault(); }); // (a finger that rests asks for no menu)
       line.addEventListener("touchmove", (e) => { if (this._drag !== null && e.cancelable) e.preventDefault(); }, { passive: false }); // (nor for the page to scroll: a finger that has the line has only the line, however far it strays up or down)
@@ -448,6 +458,8 @@ class SimpleStatusCard extends HTMLElement {
         if (e.key === "Escape") { this._letGo(0); return; }
         if (to === null) return;
         e.preventDefault();
+        if (to < start - 1 && this._canTurn(1)) { this._ago++; this._drawn = null; this._record(this._dayStart(now)); this._scrub = to; this._held = null; this._with = null; this._letGo(); this._refresh(); return; } // (over the end of the day: the one before it)
+        if (this._ago && to > end) { this._ago--; this._drawn = null; this._scrub = to; this._held = null; this._with = null; this._letGo(); this._refresh(); return; }
         // A step stops at a mark on its way: who came by is reached by the keys too.
         const T = Math.min(end, Math.max(start, to)), stop = e.key.startsWith("Arrow") ? this._marks.filter((m) => (m.on - at) * (T - at) > 0 && Math.abs(m.on - at) <= Math.abs(T - at)).sort((a, b) => Math.abs(a.on - at) - Math.abs(b.on - at))[0] : null;
         if (!stop && Math.abs(T - now) < 300) { this._toNow(); return; } // (as under a finger: that near to now it is now)
@@ -457,9 +469,29 @@ class SimpleStatusCard extends HTMLElement {
     const card = root.querySelector("ha-card");
     if (this._opts.height) card.style.setProperty("--simple-status-height", this._opts.height); else card.style.removeProperty("--simple-status-height");
   }
-  _dayStart(now) { return dayStart(now, this._world.tz); } // the line runs from 6 AM, for 24 hours
+  /** Where the line of the day begins (6 AM, for 24 hours). `_ago`: how many days back it was turned (see _turnDay). */
+  _dayStart(now, ago = this._ago) { let t = dayStart(now, this._world.tz); for (let i = 0; i < ago; i++) t = dayStart(t - 43200, this._world.tz); return t; }
   /** What the line covers: the day, or the trip while nobody is home (and for a while after). */
-  _range(now) { const tr = this._trip; if (tr) return { start: tr.from, end: tr.out ? Math.max(now, tr.to) : tr.to }; const start = this._dayStart(now); return { start, end: Math.max(start + 86400, now) }; } // (max: the day the clocks go back has an hour more)
+  _range(now) { const tr = this._trip; if (tr) return { start: tr.from, end: tr.out ? Math.max(now, tr.to) : tr.to }; const start = this._dayStart(now); return { start, end: this._ago ? this._dayStart(now, this._ago - 1) : Math.max(start + 86400, now) }; } // (max: the day the clocks go back has an hour more)
+  /**
+   * At home the line is a day. A finger that stays at its left end turns it back to the day before, and to the one
+   * before that for as long as it stays; at the right end it comes forward again. As far as the home's history goes.
+   */
+  _canTurn(by) { return !this._trip && (by < 0 ? this._ago > 0 : this._dayStart(this._clock()) - 3600 > (this._world?.start ?? Infinity)); }
+  _turnAt(px, width) {
+    const z = this._zoom, by = this._trip || this._drag === null || z.on ? 0 : px <= ENDS ? 1 : px >= width - ENDS && this._ago ? -1 : 0;
+    if (by === (this._turning || 0)) return; // (it stays there, or it is elsewhere on the line as before)
+    this._turning = by; clearTimeout(this._turnT);
+    if (by) this._turnT = setTimeout(() => this._turnDay(by), TURN);
+  }
+  _turnDay(by) {
+    if (this._drag === null || !this._turning || !this._canTurn(by)) return;
+    this._ago += by; this._stop = null; this._at = null; this._met = new Set(); this._rest = null; this._held = null; this._drawn = null; clearTimeout(this._dwell);
+    this._record(this._dayStart(this._clock()));
+    if (!calm()) for (const el of [".marks", ".hours"].map((q) => this.shadowRoot.querySelector(q))) el?.animate?.([{ translate: `${-by * 60}px`, opacity: 0 }, { translate: "0px", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2,.7,.3,1)" });
+    this._turnT = setTimeout(() => this._turnDay(by), TURN + 250);
+    this._scrubTo(this._x, performance.now());
+  }
   /** The event the picture shows: the one touched, else someone who is inside now (what the sentence is about), else the newest that has a picture, else the newest. */
   _chosen() { const l = this._events, i = this._pick === null ? -1 : l.findIndex((e) => e.key === this._pick), g = l.findIndex((e) => e.going); if (i >= 0 || g >= 0) return i >= 0 ? i : g; for (let j = l.length - 1; j >= 0; j--) if (!l[j].cleared && this._picOf(l[j])) return j; for (let j = l.length - 1; j >= 0; j--) if (!l[j].cleared) return j; return -1; } // (what was put away is chosen only by hand)
   /** dot: the keys of all that stands behind the dot it was found in, when that is more than this one thing (see here). */
@@ -476,6 +508,7 @@ class SimpleStatusCard extends HTMLElement {
     clearTimeout(this._back);
     // Where the finger is on the line as it is drawn: stretched under a finger that rested (see _expand), else to scale.
     const z = this._zoom, px = x - r.left; this._x = x;
+    this._turnAt(px, r.width);
     if (z.on && ((z.a > start && px <= ENDS && px < z.x - SLIP) || (!z.last && px >= r.width - ENDS && px > z.x + SLIP))) this._shrink(true);
     const moved = this._drag !== null && !z.on && (this._rest === null || Math.abs(x - this._rest) > STILL), wait = (ms) => { clearTimeout(this._dwell); this._dwell = setTimeout(() => this._expand(), ms); };
     if (moved) { this._rest = x; wait(HOVER); }
@@ -483,22 +516,23 @@ class SimpleStatusCard extends HTMLElement {
     if ((z.on ? z.k < 1 : z.k > 0) && this._at !== null && Math.abs(px - this._at) < STILL) return;
     const M = this._mapOf(start, end, r.width), X = (T) => place(M.ts, M.xs, T), there = moment(M.ts, M.xs, Math.min(r.width, Math.max(0, px))), shown = z.on ? z.b - z.a : end - start; // (shown: how much of it the line holds, s)
     if (this._trip) {
+      const reach = this._reaches();
       // Something that happened, near the finger: its picture. Not from a stretch of amber it did not happen in: what
       // was left too long is read where the line shows it (on a long time out that is a few pixels, beside a picture
       // of 34). Between them: what the home was like then.
       const last = (!z.on || z.last) && r.width - px < r.width * 0.03, edge = last || end - there < Math.max(60, shown * 0.03);
       const late = this._late(now), on = late.find(([a, b]) => there >= a && there <= b), when = (k) => this._events.find((e) => e.key === k)?.t;
       const spots = (this._spots || []).filter((s) => !(on && !(when(s.key) >= on[0] && when(s.key) <= on[1])));
-      const at = this._trip.out && last ? undefined : spots.filter((s) => Math.abs(s.x - px) <= PIC * 0.75).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+      const at = this._trip.out && last ? undefined : spots.filter((s) => Math.abs(s.x - px) <= reach.get(s.key)).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
       // Amber a little beside the finger draws it in, and it is read where it was said (first to last: see _late).
       const hit = at || (this._trip.out && last && !on) ? null : on || late.filter(([a, b]) => px >= X(a) - NEAR && px <= X(b) + NEAR).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px) - Math.abs(X((q[2] + q[3]) / 2) - px))[0];
       // All of it is held a moment, so nothing is gone the instant the finger is past it (see _catch).
-      const all = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, r: PIC * 0.75, key: s.key, dot: s.dot })), ...late.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), r: NEAR, late: l }))];
+      const all = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, r: reach.get(s.key), key: s.key, dot: s.dot })), ...late.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), r: NEAR, late: l }))];
       const under = at ? all.find((s) => s.key === at.key) : hit ? all.find((s) => s.late === hit) : null;
       const home = !under && this._trip.out && edge, stop = this._catch(px, t, under, all, home);
       if (stop && stop.key !== undefined) { if (moved && stop.dot) wait(SOONER); return this._choose(stop.key, stop.dot); }
       this._pick = null;
-      const T = stop ? Math.min(stop.late[3], Math.max(stop.late[2], there)) : there;
+      const T = stop ? Math.min(stop.late[3], Math.max(stop.late[2], there)) : roundTo(there, shown / r.width, start, end, this._world.tz);
       this._scrub = this._trip.out && (stop ? end - T < Math.max(60, shown * 0.03) : edge) ? null : T;
       this._view.sel = null; this._view.open = null; this._view.note = ""; this._view.more = null;
       return this._refresh(true);
@@ -521,6 +555,16 @@ class SimpleStatusCard extends HTMLElement {
     this._meet(from, px, !!dot && dot.key !== stood, [...set.map((v) => ({ id: `mark ${v}`, a: X(v) - w, b: X(v) + w })), ...late.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]) }))]);
     this._view.sel = null; this._view.open = null; this._view.note = ""; this._view.more = null;
     this._refresh(true);
+  }
+  /**
+   * From how far a finger finds each thing of a trip, px: as far as a picture and a half, but where the next one is near no
+   * further than leaves some of the line between them to itself. (On a trip of days the hours between two visits could not be
+   * read at all.) (Several behind one dot reach each other: a finger on the dot is on one of them.) key -> px
+   */
+  _reaches() {
+    const l = this._spots || [], out = new Map();
+    for (const s of l) { let gap = Infinity; for (const n of l) if (n !== s && !s.dot?.includes(n.key)) gap = Math.min(gap, Math.abs(n.x - s.x)); out.set(s.key, Math.min(PIC * 0.75, Math.max(s.dot ? PIC / 2 / (s.dot.length - 1) + 2 : 9, (gap - 14) / 2))); }
+    return out;
   }
   /** The picture of a time out keeps the height it has at rest while a finger is on the line, whatever is said over it. */
   _hold() {
@@ -552,8 +596,12 @@ class SimpleStatusCard extends HTMLElement {
     if (this._drag === null || z.on || z.k > 0 || !this._world || !r?.width) return;
     const now = this._clock(), { start, end } = this._range(now), span = end - start, some = Math.min(MAX, Math.max(MIN, span * SHARE));
     if (some > span * 0.7) return; // (a time out of a few minutes shows all there is)
+    const px = Math.min(r.width, Math.max(0, this._x - r.left)), by = this._trip && this._stop ? (this._spots || []).find((v) => v.key === this._stop.id) : null, near = by ? this._reaches().get(by.key) : 0;
+    // A finger that rests beside what it passed means the place it rests on: that hour is read. (What it flew past and left
+    // well behind stays as long as it rests: that is how a quick thing is caught.)
+    if (by && Math.abs(by.x - px) > near && Math.abs(by.x - px) <= KEEP * near) { this._stop = null; this._at = null; this._scrubTo(this._x, performance.now()); }
     // (Something the finger passed a moment ago may still be shown, further back: that is not where the finger is.)
-    const px = Math.min(r.width, Math.max(0, this._x - r.left)), shown = this._trip ? this._events.find((e) => e.key === this._pick) : this._marks.find((m) => m.key === this._held);
+    const shown = this._trip ? this._events.find((e) => e.key === this._pick) : this._marks.find((m) => m.key === this._held);
     const thing = shown && (this._trip ? this._spots : this._dots).some((s) => s.key === shown.key && Math.abs(s.x - px) <= (this._trip ? PIC : DOT) * 0.75) ? shown : null, home = this._trip?.out && !shown && this._scrub === null;
     const x = home ? r.width : px, t = home ? end : Math.min(end, Math.max(start, thing ? (this._trip ? thing.t : thing.on) : (shown ? null : this._scrub) ?? moment([start, end], [0, r.width], x)));
     const crowd = this._crowd(t, some * 1.1, r.width / span, now);
@@ -621,11 +669,13 @@ class SimpleStatusCard extends HTMLElement {
   }
   _feel() { try { this.dispatchEvent(new CustomEvent("haptic", { detail: "medium", bubbles: true, composed: true })); } catch (_) { /* a page that cannot */ } }
   /** Back to now, a minute after the finger (or a key) was last on the line: time to look at what was found there. */
+  /** The finger has left the line. */
+  _lift() { this._drag = null; this._turning = 0; clearTimeout(this._turnT); clearTimeout(this._dwell); this._land(); this._shrink(); this._letGo(); this._refresh(); }
   _letGo(after = HOLD) { clearTimeout(this._back); this._due = (Date.now() + after) / 1000; this._back = setTimeout(() => this._toNow(), after); }
-  _toNow() { clearTimeout(this._back); this._due = 0; this._ready.clear(); this._scrub = null; this._pick = null; this._held = null; this._refresh(); }
+  _toNow() { clearTimeout(this._back); this._due = 0; this._ago = 0; this._ready.clear(); this._scrub = null; this._pick = null; this._held = null; this._refresh(); }
   /** What the day line holds behind now, each where it stands on it (on): see visits.marks. Worked out anew when the home changed, and each minute. */
   _dayMarks(now) {
-    const w = this._world, start = this._dayStart(now), key = `${start}|${Math.floor(now / 60)}`;
+    const w = this._world, start = this._dayStart(now), key = `${start}|${Math.floor(now / 60)}`; if (this._ago) now = this._range(now).end;
     if (this._drawn?.w !== w || this._drawn.key !== key) this._drawn = { w, key, list: marks(w, start, now).map((e) => ({ ...e, on: Math.min(now, Math.max(start, e.t)) })) };
     return this._drawn.list;
   }
@@ -728,6 +778,7 @@ class SimpleStatusCard extends HTMLElement {
     // A danger that comes up while an earlier moment is still on the screen does not wait for it (nor for a finger that has left the line).
     if (this._scrub !== null && this._drag === null) { const d = say(w, now, { live: true, alone: !!this._trip?.out, teach: this._teach }); if (d.tone === "alarm" && d.key !== this._said?.key) { clearTimeout(this._back); this._scrub = null; this._held = null; } }
     const live = this._scrub === null, T = live ? now : this._scrub, off = hass.connected === false || !!st;
+    if (this._trip) this._ago = 0;
     this._marks = this._trip ? [] : this._dayMarks(now);
     const held = live || T > now ? null : this._marks.find((m) => m.key === this._held) || null; // a mark of the day line, under the finger
     this._checkWait();
@@ -904,8 +955,10 @@ class SimpleStatusCard extends HTMLElement {
   /** What the screen would have said then; or what the finger found there on the line (held: a mark of the day, at: a thing of the trip). */
   _earlier(said, T, now, o, held, at = null) {
     const tr = this._trip, w = this._world, tz = w.tz, e = held || at, calm = said.tone === "calm" || e?.kind === "danger", it = e && this._there(e, now, o, !calm), quiet = !!tr && !e && calm, st = standing(said, w);
-    const t = it && calm ? it.t : quiet ? told(until(this._news, T), !said.blind, tz, { ...o, now }) : text(said.hero);
-    let h = this._head(it ? it.when : tr ? hourOn(T, now, tz, o) : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", tr && !it?.many ? st.lit : "", said.loose.some((f) => f.group === "cold") ? "" : tr ? st.heat.split(" ")[0] : st.heat], ["now", "Back"]); // (the rooms that were lit before the temperature, as now: on a narrow screen what comes last is cut off. Not over the hours of several things: that is no one moment)
+    // Between two things of a time out: what had happened by then, and of one thing alone when that was. (The hour over it is the finger's.)
+    const so = quiet ? until(this._news, T) : [], sum = so.length > 0, one = so.length === 1 && !so[0].old ? so[0] : null, then = quiet ? told(so, !said.blind, tz, { ...o, now }) : "";
+    const t = it && calm ? it.t : quiet ? (one && !/\d:\d\d/.test(then) ? `${then.replace(/\.$/, "")}${midnight(one.t, tz) === midnight(T, tz) ? ` at ${clock(one.t, tz, { ...o, ampm: false })}` : `, ${hourOn(one.t, now, tz, o)}`}.` : then) : text(said.hero);
+    let h = this._head(it ? it.when : tr || this._ago ? `${sum ? "By " : ""}${hourOn(T, now, tz, o)}` : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", tr && !it?.many ? st.lit : "", said.loose.some((f) => f.group === "cold") ? "" : tr ? st.heat.split(" ")[0] : st.heat], ["now", "Back"]); // (the rooms that were lit before the temperature, as now: on a narrow screen what comes last is cut off. Not over the hours of several things: that is no one moment)
     h += `<h1 class="${cut(t, (it && calm) || (quiet && !/ quiet\.$/.test(t)) ? "note" : said.tone)}">${it && calm ? (it.act ? `<button${it.act}>${esc(t)}</button>` : esc(t)) : quiet ? esc(t) : this._parts(said.hero, "then")}</h1>`;
     if (said.why && !(tr && e)) h += `<p class="why">${tied(esc(said.why))}</p>`;
     if (said.body.length && !e && !tr) h += `<p class="body">${esc(text(said.body))}</p>`;
@@ -992,7 +1045,7 @@ class SimpleStatusCard extends HTMLElement {
     const pc = (x) => `${((Math.min(width + 60, Math.max(-60, x)) / width) * 100).toFixed(2)}%`, X = (t) => pc(at(t)), on = (x) => x > -DOT && x < width + DOT;
     const seg = (from, to, cls) => { if (!(to > from)) return ""; if (!zoom) return `<div class="seg ${cls}" style="left:${X(from)};width:${((share(to) - share(from)) * 100).toFixed(2)}%"></div>`; const x = at(from), y = at(to); return y > -20 && x < width + 20 ? `<div class="seg ${cls}" style="left:${pc(x)};width:calc(${pc(y)} - ${pc(x)})"></div>` : ""; };
     let m = `<div class="track"></div>`;
-    for (const s of homeBand(w, start, now)) m += seg(s.from, s.to, s.out ? "out" : "in");
+    for (const s of homeBand(w, start, Math.min(now, end))) m += seg(s.from, s.to, s.out ? "out" : "in");
     for (const [a, b] of amber) m += seg(a, b, "late");
     if (said.package && said.package.since >= start && live && !past.some((e) => e.kind === "package" && Math.abs(e.on - said.package.since) <= SNAP)) m += `<div class="dot was" style="left:${X(said.package.since)}"></div>`;
     this._dots = [];
@@ -1151,8 +1204,9 @@ class SimpleStatusCard extends HTMLElement {
       : groups.flatMap((g) => g.of.map((i, k) => ({ key: l[i].key, t: l[i].t, dot: g.of.length > 1 ? g.of.map((j) => l[j].key) : null, x: g.x + (g.of.length > 1 ? (k / (g.of.length - 1) - 0.5) * PIC : 0) })));
     // The knob (see _knob): under the finger, else at what was touched, else at the moment shown.
     const f = this._finger(width), free = f === null ? null : this._clearOf(now, f, start, end, width), held = this._pick !== null && chosen >= 0, spot = chosen < 0 ? 0 : zoom ? zoom.ev[chosen] : home[chosen];
+    const reach = f === null ? null : this._reaches();
     const x = f !== null ? this._ride(f, width, [
-      ...this._spots.filter((s) => free(s.t)).map((s) => ({ x: s.x, reach: PIC * 0.75 })),
+      ...this._spots.filter((s) => free(s.t)).map((s) => ({ x: s.x, reach: reach.get(s.key) })),
       ...amber.map(([a, b]) => [at(a), at(b)]).filter(([a, b]) => b - a < PIC / 2 && b > 0 && a < width).map(([a, b]) => ({ x: (a + b) / 2, reach: (b - a) / 2 + NEAR })),
       ...(tr.out && (!zoom || this._zoom.last) ? [{ x: width, reach: PIC * 0.75 }] : []),
     ]) : held ? spot : at(T);

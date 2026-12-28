@@ -748,7 +748,7 @@ def test_what_was_checked_fits_an_unfolded_phone_on_its_side(page, moment):
 def test_the_card_knows_its_version_and_has_an_editor(page):
     pg = page("A")
     names = pg.evaluate("customElements.get('simple-status-card').getConfigForm().schema.map((s) => s.name)")
-    assert names == ["theme", "height", "wide", "exclude", "may_be_offline", "water_valve", "low_battery", "learn_moves", "store"]
+    assert names == ["look", "theme", "height", "wide", "exclude", "may_be_offline", "water_valve", "low_battery", "learn_moves", "store"]
     assert pg.evaluate("window.customCards.find((c) => c.type === 'simple-status-card').name") == "Simple Status"
     version = json.load(open("package.json"))["version"]
     assert open("dist/ha-simple-status.js").read(80).startswith(f"/*! Simple Status {version} ")
@@ -1327,7 +1327,7 @@ def test_how_many_rooms_were_lit_is_seen_at_every_moment_of_a_trip(page, engine,
             assert seen or (width == 320 and "°" in text), words  # (on the smallest phone the temperature is what gives way)
         lit += [words[0][0]] if any(text == "10 rooms lit" for text, _ in words) else []
     pg.evaluate("card._toNow()")
-    assert len(lit) > 60 and len({t.split(" ")[0] for t in lit if t[0].isalpha()}) >= 4, "the afternoons and evenings of each day"
+    assert len(lit) > 60 and len({t.removeprefix("By ").split(" ")[0] for t in lit if t.removeprefix("By ")[0].isalpha()}) >= 4, "the afternoons and evenings of each day"
 
 
 PAGE = """() => { const r = card.shadowRoot, c = getComputedStyle(r.querySelector('ha-card')); return { page: getComputedStyle(document.querySelector('hui-view-background')).backgroundColor, card: c.backgroundColor, round: c.borderTopLeftRadius, ink: c.color, own: card.hasAttribute('own') }; }"""

@@ -8,9 +8,9 @@ ha-card.night { --bg: #121315; --ink: #F1ECE2; --soft: #A39D90; --faint: #77726A
 ha-card.alarm { --bg: #9E1B12; --ink: #FFF6EE; --soft: #F6CFC4; --faint: #D98C7E; --rule: #B8443A; --mark: #FFF6EE; --late: #FFF6EE; --btn: #FFF6EE; --btnink: #9E1B12; }
 /* On a page of its own the page is the paper: no frame, and the words begin where the page's own do. */
 :host([own]) ha-card { background: none; border-radius: 0; overflow: visible; transition: none; }
-:host([own]) .screen { padding-left: 6px; padding-right: 6px; }
+:host([own]) .screen { --side: 6px !important; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-.screen { container-type: inline-size; min-height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); padding: 28px 26px 18px; position: relative; display: flex; flex-direction: column; }
+.screen { container-type: inline-size; min-height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); --side: 26px; padding: 28px var(--side) 18px; position: relative; display: flex; flex-direction: column; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; border-radius: 4px; }
 button:focus-visible, .line:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .when, .why, .slot, .line, .list { font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
@@ -112,7 +112,7 @@ button.go:active { transform: scale(.985); }
 /* A low screen (a folded phone, a phone on its side): the same, closer together. */
 @media (max-height: 720px) {
   .slot.fill { margin-top: 10px; }
-  .screen { padding: 20px 22px 12px; }
+  .screen { --side: 22px; padding: 20px var(--side) 12px; }
   h1 { margin-top: 10px; } h1.big { font-size: clamp(42px, 15cqi, 64px); }
   p.body { margin-top: 6px; line-height: 1.52; font-size: clamp(16px, 5.6cqi, 20px); }
   .grow { min-height: 8px; } .go { min-height: 50px; border-radius: 17px; }

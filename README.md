@@ -21,11 +21,11 @@
 - ✍️ **Every word is a control.** Touch "TV", "5 rooms" or "70°" and the button becomes Pause, Turn all off, or − and +.
 - 📊 **It knows what's normal.** It learns from your home's last ten days, so your usual evening is never news.
 - 🕰️ **It knows what you do about now.** The coffee maker at 6:45, the radio, "good night": offered when it is time, one quiet button.
-- 📏 **See how far along things are.** The line under a word fills up: the robot's round, the way to 70°.
-- 🕘 **Your day as a line.** Who was home, what was left too long, what comes next. Slide a finger along it: whatever happened there becomes the sentence.
+- 🎨 **Four looks.** One line, Pages, One thing, Margin: the same home, said in the form you like. Pick one in the card's settings.
+- 🕘 **Your day under a finger.** Slide sideways: who came by, when the package came, which lights were on last Friday at three. Whatever happened there becomes the sentence.
 - 🚪 **Nobody home? It becomes your trip.** "All quiet", or "2 visits, a package" with their pictures, from when you left until now.
 - 🚨 **Danger first.** Smoke, gas, carbon monoxide and water take over the whole screen.
-- 🔎 **It shows its work.** One tap on the small ⌄ over the sentence, and you see everything that was checked, and what can't be seen.
+- 🔎 **It shows its work.** One tap on the small ⌄, and you see everything that was checked, and what can't be seen.
 - 📱 **Fits every screen.** Phones, foldables (closed, open or sideways) and wall tablets. On a page of its own the page is the card: no frame, just the words.
 - ⚡ **Nothing to set up.** It reads the doors, locks, lights, sensors, TVs and people you already have.
 - 📲 **On your Lock Screen too.** The same sentence as a sensor, for a widget, a notification or a voice.
@@ -33,9 +33,25 @@
 
 <p align="center"><img src="docs/screens.png" alt="Simple Status on three phones: a calm evening with “68° → 70°” touched and the thermostat's minus and plus in the button's place; bedtime, “The back door is still unlocked, and the garage lights are still on”, with one button, “Lock up, lights off”; and water at the kitchen sink on red, with “Shut off the water”" width="800"></p>
 
-<p align="center"><img src="docs/away.png" alt="Simple Status while nobody is home, on three phones: “All quiet.” on a quiet morning; “2 visits, a package.” with a picture of the gardener and three small pictures on the line; and back home in the evening, “Out 9:06 – 5:26” with the same pictures and Close in the corner" width="800"></p>
+<p align="center"><img src="docs/away.png" alt="Simple Status while nobody is home, on three phones: “All quiet.” on a quiet morning; “2 visits, a package.”, “2:12 Gardener raking by the fence” and the picture; and back home in the evening, the same by night" width="800"></p>
 
 <p align="center"><img src="docs/foldable.png" alt="Simple Status on a foldable phone. Open on its side: the sentence on the left, and on the right “Back door unlocked since 9:30” with the buttons Lock and Fine tonight. Closed: nobody home, “2 visits, a package.”, and the picture of a driver leaving a box" width="800"></p>
+
+## Four looks
+
+<p align="center"><img src="docs/looks.png" alt="The same moment in the four looks, on four phones: One line, with the sentence “2 visits, a package.”, one grey line under it and the picture; Pages, with the same and three small dots at the foot; One thing, with a large picture of a driver and the words “Driver leaving a box.” under it; and Margin, with the hours of the visits down the right edge" width="900"></p>
+
+What the card knows and says is the same in all of them. Choose under **Look** in the card's settings, or with `look:`.
+
+| Look | What you see | What a finger does |
+|---|---|---|
+| **One line** (the default) | A sentence, one grey line with the most useful facts, and one thing under it: a button, a picture, or nothing | Slide sideways anywhere for the day; the gold full stop becomes its dot. Flick the picture up to put it away |
+| **Pages** | The sentence, and a small dot for each thing that happened | Swipe right for the thing before, left to come back. Slide along the dots for the day. Flick the picture up to put it away |
+| **One thing** | Large words, a picture or a button, in the middle | Flick a picture to the side: the next one is behind it. Drag the dot at the foot for the day |
+| **Margin** | The hours of the day down the right edge | Slide a thumb along the edge; draw it inwards to go slower. The six days before today are at its top |
+
+The flick upwards works where the card has a page of its own. Among other cards a finger going up scrolls, so there **Clear**
+stands under the picture instead. It is always behind the ⌄ too.
 
 ## How it works
 
@@ -64,14 +80,14 @@ that is always up to date. Neither is an alarm system: keep your smoke and leak 
 
 ### The sentence and its words
 
-The small line over the sentence says who is home and how warm it is; while nobody is, since when you are out and how many
-rooms are lit. The small ⌄ at its end opens what was checked: tap it, anywhere in the rest of that line, or a calm sentence.
-The corner has the one way on, when there is one: **Clear**, **Close** or **Back**.
+The grey line under the sentence says what is on, who came by today and how warm it is; while nobody is home, since when you
+are out, how many rooms are lit, or what the camera saw last. (In Pages and Margin a small line over the sentence does.) The
+small ⌄ at its end opens what was checked: tap it, or a calm sentence. The same ⌄ closes it.
 
 The sentence says what needs you, and the few words under it for how long. That it is unusual for your home, and how sure
 that is, is under what was checked: "Locked and off at this hour on 10 of the last 10 nights."
 
-Amber words need you. Dark words are what is going on; a line under one shows how far along it is. Touch either and the button becomes that thing's own:
+Golden words need you. Dark words are what is going on. Touch either and the button becomes that thing's own:
 
 | Touch | The button becomes |
 |---|---|
@@ -92,31 +108,38 @@ air. "Your" on the screen of the person whose name it carries, "Sam’s" on ever
 Eight Sleep, a sleepme, or any climate entity called a bed, a mattress pad or a blanket. It is never taken for the
 house's thermostat, and never called a loose end.
 
-<p align="center"><img src="docs/timely.png" alt="Simple Status on three phones: late evening, “All is well. Your bed is at 88°”; the bed touched, “Your bed, warming since 10:45” with Turn off at the end of the line and minus, 88°, plus in the button's place; and a weekday morning, “Usually around 6:45” with one button, “Coffee maker”" width="800"></p>
+<p align="center"><img src="docs/timely.png" alt="Simple Status on three phones: late evening, “All is well.” and “Bed at 88°, bedroom lit”; the bed touched, “Your bed, warming since 10:45” with Turn off at the end of the line and minus, 88°, plus under it; and a weekday morning with one button, “Coffee maker”" width="800"></p>
 
 A room with its lights on is a word of its own: "the bedroom and the garage" are two, and behind "3 rooms" each name in
 the line over **Turn all off** is one. So is a door, lock or sensor that does not answer, a low battery and a camera
 that is offline: touched, each says what is known of it, and its name then opens its own page in Home Assistant.
 
-### The day line
+### The day
 
-It is **thick** while someone was home, **thin** while nobody was, and **amber** where something was left too long: exactly
+In One line, slide a finger sideways anywhere on the page: the day comes up at its foot, and its dot goes from now as your
+finger goes. In Pages, slide along the dots. A finger that only rests on the page changes nothing. (In Margin the day is the
+right edge, and what follows about its form is different there.)
+
+The line is **thick** while someone was home, **thin** while nobody was, and **amber** where something was left too long: exactly
 where the card said so. The small circles ahead are what comes next, and the dots behind now are who came by or rang, and
 what happened while you were out. It runs from 6 AM to 6 AM; in the morning it begins at 6 PM the evening before, so the
 night is on it.
 
-**Slide a finger along it.** The small line at the top follows with the hour, and what your finger comes to becomes the sentence:
+**Hold at its left end and it turns back a day**, and another for as long as you hold: last Friday at three is a second and a
+half away. It goes as far back as your history (ten days, or what your recorder keeps). The right end brings you forward again.
+
+The hour follows your finger, and what your finger comes to becomes the sentence:
 
 - **Something that happened** is told in full, with its picture if there is one: "Driver leaving a box.", "Someone rang.",
   "The TV was on in the den for 25 min, until 3:40." What your camera app wrote about the picture is the sentence, or the
   line under it; the picture itself stays clear. Touch it to open the recording.
 - **One dot can hold several things.** All of them are in the sentence, the small ones too: "A visit, music in the kitchen, TV
   in the den 2 times." Each has its own line and picture as your finger goes over the dot.
-- **Between dots** it is what the card would have said then.
+- **Between dots** it is what the card would have said then, or on a trip what had happened by then: "By 11:25 AM", "Someone walking a dog past at 10:24."
 - **Ahead of now** it is what is set to happen, or something you usually do later, which you can start early.
 
 The ring under your finger goes where you go and eases onto each thing. What it finds stays until you are well past it or reach
-the next one, and for a minute after you let go. **Back** in the corner takes you to now at once. In the Home Assistant app on a
+the next one, and for a minute after you let go. A tap on the words takes you to now at once (in Margin: **Back**). In the Home Assistant app on a
 phone you feel one firm tick for each thing you pass and nothing else, so a tick always means that something is there. A
 finger on the line moves only the line: the page behind it holds still.
 
@@ -126,15 +149,15 @@ let go, and the line is whole again. Where there is nothing to tell apart, it st
 
 What you do by hand at about the same time on most days is learned: a script or scene you start, and a switch, a light, a
 fan, a speaker or a blind you switch on yourself (in the app or on a dashboard; what an automation does is not yours).
-Around its time it is offered in the button's place, "Usually around 6:45", and starts on a second tap; **Not tonight** (by
-day: **Not today**) puts it away. Each screen offers its own person's habits: what somebody else switches on every night is
+Around its time it is offered as the button, and starts on a second tap; with the first tap **Not tonight** (by
+day: **Not today**) stands beside it and puts it away. Each screen offers its own person's habits: what somebody else switches on every night is
 not offered on yours.
 
 With Best Nest Camera the dots are its recordings of the day, without the
 street, the cameras indoors and your own coming and going: for visits while you are home, turn on **Record also while
 someone is home** for the outside cameras in its options.
 
-<p align="center"><img src="docs/visits.png" alt="Simple Status at home in the evening, on three phones: “All is well.” with four small dots on the day line behind now; the line dragged to 6:34 PM, “Someone rang. Neighbour with a watering can” over the picture; and dragged to 2:12 PM, when nobody was home, “Gardener raking by the fence.”" width="800"></p>
+<p align="center"><img src="docs/visits.png" alt="Simple Status at home in the evening, on three phones: “All is well.” and under it “TV on, 3 rooms lit, 4 visits today, 70°”; a finger slid to 6:34 PM, “Someone rang”, “Neighbour with a watering can” and the picture; and to 2:12 PM, when nobody was home, “Gardener raking by the fence”" width="800"></p>
 
 ### While nobody is home
 
@@ -152,11 +175,11 @@ package, and any door that opened, and a dot for the small things. What is new s
   a scene did is left out, and so is what you did from the Home Assistant app.
 - **A leak or an alarm** that came and went, and the hours Home Assistant itself was not running, when that began within the days that are read.
 
-A door left unlocked, a house that gets cold or a danger still comes first. **Clear** in the corner puts away what you have
+A door left unlocked, a house that gets cold or a danger still comes first. A flick (or **Clear**) puts away what you have
 seen: the sentence then tells only what is new ("All quiet."), and the line keeps the rest as small dots that are still told
 when touched. With the two helpers under `store`, what is cleared or closed on one device is so on all of them, and for the
 sensor; without them, on that device alone. Back home, what happened stays for an hour, longer after a longer trip (about
-seven hours after a week away), or until you **Close** it. A trip longer than the history (ten days, or what your recorder
+seven hours after a week away), or until you put it away. A trip longer than the history (ten days, or what your recorder
 keeps) is told from where the history begins: "Out 10+ days".
 
 It takes this from your cameras and doorbells that can tell a person: event entities (Nest, Ring and others) or person sensors
@@ -259,10 +282,11 @@ When the app stops, the sensor becomes `unavailable`: a sentence that nobody kee
 
 ## Options
 
-None are needed. The first nine are in the card's editor.
+None are needed. The first ten are in the card's editor.
 
 | Option | What it does |
 |---|---|
+| `look` | `one-line`, `pages`, `one-thing` or `margin`. Without it: `one-line` (see [Four looks](#four-looks)) |
 | `theme` | `auto` follows Home Assistant, `paper` is light, `night` is dark |
 | `height` | The card's height, such as `600px` |
 | `wide` | `true` for a page where this card is alone. It has the whole width, where Home Assistant keeps a section to 500 pixels, and no frame: the page takes the card's colour, light by day, dark by night, red in danger. A page with a background of its own keeps it, and the card its frame |

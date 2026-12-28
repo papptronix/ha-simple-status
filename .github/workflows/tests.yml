@@ -34,7 +34,23 @@ jobs:
           echo "app $app, card $card"
           test -n "$app" && test "$app" = "$card"
       - run: pip install pytest playwright && playwright install --with-deps chromium webkit
-      - run: pytest test_browser -q
+      - run: pytest test_browser/test_card.py -q
+
+  looks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: npm ci && npm run build
+      - run: pip install pytest playwright && playwright install --with-deps chromium webkit
+      - run: pytest test_browser/test_looks.py -q
 
   app:
     name: The app builds and starts

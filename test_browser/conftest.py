@@ -26,7 +26,7 @@ def page(browsers):
         open_.pop(engine).close()
         made[engine] = 0
 
-    def make(moment="A", engine="chromium", width=390, height=780, own=False, **more):
+    def make(moment="A", engine="chromium", width=390, height=780, own=False, look="timeline", **more):
         if engine not in open_:
             open_[engine] = getattr(p, engine).launch()
         made[engine] = made.get(engine, 0) + 1
@@ -35,7 +35,7 @@ def page(browsers):
         pg.set_default_timeout(5000)
         pg.problems = []
         pg.on("pageerror", lambda e: pg.problems.append(str(e)))
-        pg.goto(f"http://127.0.0.1:8097/demo/?s={moment}&bare=1{'&own' if own else ''}")
+        pg.goto(f"http://127.0.0.1:8097/demo/?s={moment}&bare=1{'&own' if own else ''}&look={look}")
         pg.wait_for_selector("simple-status-card h1")
         pg.wait_for_timeout(600)  # a tap counts once the screen has held still
         pages.append((pg, ctx))

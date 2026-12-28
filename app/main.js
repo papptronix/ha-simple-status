@@ -76,7 +76,7 @@ export function run({ url, api, token, sensor = "sensor.simple_status", dashboar
     const s = JSON.stringify(found.options);
     if (s === opts) return;
     log(found.where ? `Following the card on ${found.where}.` : dashboard ? `No Simple Status card on the dashboard “${dashboard}”: reading the house with the card’s own defaults.` : "No Simple Status card on a dashboard yet: reading the house with the card’s own defaults.");
-    opts = s; card.setConfig(found.options);
+    opts = s; card.setConfig({ ...found.options, look: "timeline" }); // (nobody sees it: what it says is the same in every look)
   }
 
   async function once() {

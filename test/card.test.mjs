@@ -471,7 +471,7 @@ test("on a trip, a thing the finger passes is caught, and stays until the finger
   // It moves on: the quiet place under it.
   drag(c.el, [[140, 9016]], true);
   assert.equal(key(), null); assert.match(when(c.el), / \| Back$/); const [, size] = top(c.el).match(/<h1 class="(\w*)"/);
-  assert.equal(heading(c.el), "Someone walking a dog past.", "the sentence holds until the next thing"); assert.doesNotMatch(slot(c.el), /<img /);
+  assert.equal(heading(c.el), "Someone walking a dog past at 10:24.", "the sentence holds until the next thing, and says when that was: the hour over it is another"); assert.match(when(c.el), /^By \d/); assert.doesNotMatch(slot(c.el), /<img /);
   // The next thing reached is there at once, and so is the one after it.
   drag(c.el, [[165, 9032]], true);
   assert.equal(key(), box.key, "the box, from as far as a picture is found");
@@ -572,7 +572,7 @@ test("a finger that rests on the line of a time out stretches it: what it rests 
   // Between two of them, 10 px are about an hour (they were more than five).
   advance(1000);
   drag(c.el, [[x + 60, clock.perf], [x + 61, clock.perf + 900], [x + 80, clock.perf + 916]], true);
-  const one = c.el._scrub; assert.match(when(c.el), /^Sun \d+:\d\d AM/, "with its hour, on a day of last week too");
+  const one = c.el._scrub; assert.match(when(c.el), /^By Sun \d+:\d\d AM/, "with its hour, on a day of last week too");
   drag(c.el, [[x + 90, clock.perf + 932]], true);
   assert.ok(c.el._scrub - one > 0 && c.el._scrub - one < 4000, `${c.el._scrub - one} s`);
   drag(c.el, [[at(d), clock.perf + 948]], true);
@@ -611,7 +611,7 @@ test("the line is stretched only where there is something to tell apart; moving 
   advance(100);
   assert.ok(c.el._zoom.k > 0 && c.el._zoom.k < 1, "not at once");
   advance(200); advance(1);
-  assert.equal(c.el._zoom.k, 0); assert.match(when(c.el), /^Thu 12:1\d PM/, "the first hours of the week, not the last end of the stretch");
+  assert.equal(c.el._zoom.k, 0); assert.match(when(c.el), /^Thu 12:(00|30) PM/, "the first hours of the week, not the last end of the stretch");
   rest();
   assert.equal(c.el._zoom.on, false, "nothing to tell apart there");
   // On to now: now. Resting there: the last day, up to now, for the two of last night and this morning.
@@ -620,7 +620,7 @@ test("the line is stretched only where there is something to tell apart; moving 
   rest();
   assert.ok(c.el._zoom.on && c.el._zoom.last); assert.equal(hoursOf(c).at(-1), "now");
   drag(c.el, [[274, clock.perf]], true);
-  assert.match(when(c.el), /^\d+:\d\d [AP]M/, "ten pixels back is this afternoon, not half a day ago");
+  assert.match(when(c.el), /^By \d+:\d\d [AP]M/, "ten pixels back is this afternoon, not half a day ago");
   drag(c.el, [[286, clock.perf]], true);
   assert.ok(c.el._zoom.on, "and now is no end to leave by"); assert.equal(c.el._scrub, null);
   // The card taken off the page meanwhile: whole, and no timer left that would stretch it.
