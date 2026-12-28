@@ -1,4 +1,4 @@
-// Simple Status 0.11.0 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.12.0 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -1624,11 +1624,13 @@ function trips(w, from, now) {
 var NOBODY = /^(?:no ?(?:one|body)|nothing|no person|empty)\b/i;
 var list = (v) => Array.isArray(v) ? v : typeof v === "string" ? [v] : [];
 var str = (v) => typeof v === "string" ? v.trim() : "";
+var DELIVERED = /^(?!.*\b(?:with|pick\w*|tak\w*|carry\w*|hold\w*)\b).*(?:\b(?:leaving|leaves|left|drop\w*|plac\w*|put\w*|sets|setting|deliver\w*)\b.*\b(?:packages?|parcels?|box(?:es)?|envelopes?)\b|\b(?:package|parcel|box|envelope) (?:left|delivered|dropped)\b)/i;
+var brought = (kind, words4) => (kind === "seen" || kind === "ring") && DELIVERED.test(words4 || "") ? "package" : kind;
 function noted(entries, wrong = false) {
   const out = [];
   for (const e of list(entries)) {
     if (!e || typeof e !== "object" || !Number.isFinite(e.t)) continue;
-    const k = list(e.k), kind = k.includes("ring") ? "ring" : k.includes("person") ? "seen" : k.includes("open") || k.includes("unlock") ? "door" : null;
+    const k = list(e.k), kind = k.includes("package") ? "package" : k.includes("ring") ? "ring" : k.includes("person") ? "seen" : k.includes("open") || k.includes("unlock") ? "door" : null;
     if (!kind) continue;
     const c = str(e.c), no = NOBODY.test(c), file = (n) => /^[\w.,-]+$/.test(str(n)), pics = [], which = { cam: str(e.s), file: file(e.d) && file(e.b) ? `${e.d}/${e.b}` : "" };
     if (no && kind === "seen") {
@@ -1638,8 +1640,9 @@ function noted(entries, wrong = false) {
     if (str(e.picture)) pics.push(str(e.picture));
     if (file(e.look)) pics.push(`/media/local/bestnest/.looks/${e.look}.webp`);
     if (file(e.d) && file(e.b)) pics.push(...e.m ? [`/media/local/bestnest/${e.d}/${e.b}.webp`] : [], `/media/local/bestnest/${e.d}/${e.b}.jpg`);
+    const say2 = no ? "" : c || str(e.package);
     const path2 = str(e.path) || (str(e.s) && "look" in e ? `/best-nest?camera=${encodeURIComponent(e.s)}${file(e.d) && file(e.b) ? `&day=${e.d}&event=${encodeURIComponent(e.b)}` : ""}` : "");
-    out.push({ t: e.t, kind, place: str(e.n), words: no ? "" : c, pics, path: path2, entity: str(e.entity_id), ...which });
+    out.push({ t: e.t, kind: brought(kind, say2), place: str(e.n), words: say2, pics, path: path2, entity: str(e.entity_id), ...Number.isFinite(e.after) && e.after < e.t ? { after: e.after } : {}, ...which });
   }
   return out;
 }
@@ -1796,11 +1799,11 @@ function happened(w, tr, moved = movement(w, tr), own = switched(w, tr), cut2 = 
   const all = noted(w.states[w.timeline]?.attributes?.entries), seen2 = w.timeline ? all : w.sightings || [], out = [];
   for (const e of seen2.filter((x) => x.kind !== "door" && within(x.t, x.kind === "ring" ? tr.to : to)).sort((a, b) => a.t - b.t)) {
     const last2 = out[out.length - 1];
-    if (last2 && e.t - last2.end < SAME && !(last2.end <= cut2 && e.t > cut2)) {
+    if (last2 && !e.after && e.t - last2.end < SAME && !(last2.end <= cut2 && e.t > cut2)) {
       last2.end = e.t;
       last2.pics.push(...e.pics || []);
       last2.of.push(e);
-      if (e.kind === "ring") last2.kind = "ring";
+      if (e.kind === "package" || e.kind === "ring" && last2.kind !== "package") last2.kind = e.kind;
       if (!last2.words && e.words) {
         last2.words = e.words;
         last2.place = e.place;
@@ -1809,16 +1812,18 @@ function happened(w, tr, moved = movement(w, tr), own = switched(w, tr), cut2 = 
       }
     } else out.push({ ...e, pics: [...e.pics || []], end: e.t, of: [e] });
   }
-  const p = w.opts.package, came = p?.entity ? w.series(p.entity).filter(([t, s], i, l) => s === "on" && i > 0 && l[i - 1][1] === "off" && t >= from && t <= tr.to).pop() : null;
-  if (came) {
-    const by = out.filter((e) => came[0] - e.t <= PARCEL && e.t - came[0] <= 120 && !(e.end <= cut2 && came[0] > cut2)).pop();
+  const p = w.opts.package, came = p?.entity ? w.series(p.entity).filter(([t, s], i, l) => s === "on" && i > 0 && l[i - 1][1] === "off" && t >= from && t <= tr.to).map(([t]) => t) : [];
+  for (const t of came) {
+    const near = out.filter((e) => t - e.t <= PARCEL && e.t - t <= 120 && !(e.end <= cut2 && t > cut2)), by = near.filter((e) => e.kind === "package").pop() || near.pop();
     if (by) {
       by.kind = "package";
-      by.end = Math.max(by.end, came[0]);
+      by.end = Math.max(by.end, t);
       by.path ||= p.path;
       if (!by.pics.length && p.camera) by.pics.push(p.camera);
-    } else out.push({ t: came[0], kind: "package", place: p.where || "", words: "", pics: p.camera ? [p.camera] : [], path: p.path });
-  } else if (tr.open && p?.entity) {
+    } else out.push({ t, kind: "package", place: p.where || "", words: "", pics: p.camera ? [p.camera] : [], path: p.path });
+  }
+  if (came.length) out.sort((a, b) => a.t - b.t);
+  else if (tr.open && p?.entity) {
     const [state, since2] = w.stateAt(p.entity, tr.from + 1);
     if (state === "on" && w.stateAt(p.entity, tr.to)[1] === since2) out.push({ t: tr.from, kind: "package", old: true, place: p.where || "", words: "", pics: p.camera ? [p.camera] : [], path: p.path });
   }
@@ -1892,7 +1897,7 @@ function told(events, sure = true, tz, o) {
   bit(of("entry"), 1, (l) => `someone came in${times(l)}`);
   bit(of("motion"), 2, (l) => `motion inside${times(l)}`);
   bit(of("seen", "ring"), 4, (l) => l.length === 1 ? "a visit" : `${l.length} visits`);
-  bit(of("package"), 5, () => "a package");
+  bit(of("package"), 5, (l) => l.length > 1 ? `${l.length} packages` : "a package");
   bit(of("door"), 3, (l) => {
     const how = l.some((d) => d.how === "opened") ? "opened" : "unlocked", names = new Set(l.map((d) => d.place));
     return names.size > 1 ? `${names.size} doors ${how}` : `${bare(l[0].place).toLowerCase()} ${how}${times(l)}`;
@@ -1914,7 +1919,7 @@ function told(events, sure = true, tz, o) {
   return `${say2(first)}, ${events.length - first[0].n - first[1].n} more.`;
 }
 function label(e, alone, tz, o) {
-  const other = o?.now && dayOf(e.t, tz, o.now), at2 = e.old ? `before ${other || hour(e.t, tz, o)}` : hour(e.t, tz, o), place2 = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
+  const other = o?.now && dayOf(e.t, tz, o.now), at2 = e.old ? `before ${other || hour(e.t, tz, o)}` : `${e.after ? "by " : ""}${hour(e.t, tz, o)}`, place2 = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
   if (e.kind === "entry") return [at2 + (!alone && stay(e) ? ` \xB7 ${stay(e)}` : ""), e.words && cap(e.words) || place2];
   return [at2, alone && !(e.kind === "package" && e.words) ? place2 : e.words && cap(e.words) || e.kind === "seen" && place2 || words3(e)];
 }
@@ -2062,12 +2067,17 @@ function marks(w, from, now) {
     if (m) {
       m.pics = [.../* @__PURE__ */ new Set([...v.pics, ...m.pics])];
       m.path = v.path || m.path;
-      if (!m.words && m.kind !== "door") m.words = v.words;
+      if (!m.words && m.kind !== "door") {
+        m.words = v.words;
+        m.kind = brought(m.kind, v.words);
+      }
       continue;
     }
     if (e?.no && v.kind !== "ring") continue;
-    rest.push({ ...v, ...e && !e.no && !v.words ? { words: e.words, place: e.place || v.place } : {}, key: `${v.kind}:${Math.round(v.t)}:${v.of[0].cam}` });
+    const say2 = e && !e.no && !v.words ? { words: e.words, place: e.place || v.place } : {}, kind = e?.kind === "package" ? "package" : brought(v.kind, say2.words || v.words);
+    rest.push({ ...v, ...say2, kind, key: `${v.kind}:${Math.round(v.t)}:${v.of[0].cam}` });
   }
+  for (const e of entries) if (e.kind === "package" && e.after && e.t >= from && e.t <= now && !told2.some((m) => m.kind === "package" && Math.abs(m.t - e.t) < TWIN)) rest.push({ ...e, end: e.t, of: [e], key: `package:${Math.round(e.t)}:${e.cam}` });
   return [...told2, ...rest].sort((a, b) => a.t - b.t);
 }
 function caption(e, tz, o) {
@@ -3018,7 +3028,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.11.0" : "dev";
+var VERSION = true ? "0.12.0" : "dev";
 var TAG = "simple-status-card";
 var esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -4088,7 +4098,7 @@ var SimpleStatusCard = class extends HTMLElement {
   /** The hour of the thing that was picked on the trip's line. */
   _picked(now, o) {
     const e = this._pick === null ? null : this._events.find((x) => x.key === this._pick);
-    return e ? { e, when: e.old ? label(e, false, this._world.tz, { ...o, now })[0] : hourOn(e.t, now, this._world.tz, o) } : null;
+    return e ? { e, when: e.old ? label(e, false, this._world.tz, { ...o, now })[0] : e.after ? hoursOn(e.after, e.t, now, this._world.tz, o) : hourOn(e.t, now, this._world.tz, o) } : null;
   }
   _render(finger = false) {
     const root = this.shadowRoot, card = root.querySelector("ha-card"), hass = this._hass, w = this._world;
@@ -4343,7 +4353,7 @@ var SimpleStatusCard = class extends HTMLElement {
     const shown = many && !this._picOf(e) ? all.filter((x) => this._picOf(x)).pop() || e : e, pic = this._picOf(shown);
     const soon = !pic && shown.pics.some((p) => ours(p) && !isEntity(p) && this._pics.has(p) && this._pics.get(p).url === void 0);
     const [t, rest] = here(many ? all : [e], !!pic || soon, tz, full), [hour2, own] = caption(shown, tz, o), what = many || lone ? own : rest, at2 = many ? hour2 : "";
-    const when2 = (many ? all[0] : e).old ? label(many ? all[0] : e, false, tz, full)[0].split(" \xB7 ")[0] : many ? hoursOn(all[0].t, all[all.length - 1].t, now, tz, full) : hourOn(e.t, now, tz, full);
+    const when2 = (many ? all[0] : e).old ? label(many ? all[0] : e, false, tz, full)[0].split(" \xB7 ")[0] : many ? hoursOn(all[0].after || all[0].t, all[all.length - 1].t, now, tz, full) : e.after ? hoursOn(e.after, e.t, now, tz, full) : hourOn(e.t, now, tz, full);
     if (pic) return { t, when: when2, many, act: "", s: { say: "", keys: [], shot: { ...pic, what: own, line: what ? `${at2 ? `<b>${esc(at2)}</b> ` : ""}${esc(what)}` : "", open: ours(shown.path), of: shown.key } } };
     const act = ours(e.path) ? ' data-act="event"' : isEntity(e.open) && this._hass.states[e.open] ? ` data-act="open" data-k="${esc(e.open)}"` : "", line = `${at2 ? `<b>${esc(at2)}</b> \xB7 ` : ""}${esc(what)}`;
     return { t, when: when2, many, act, s: what ? { say: act && (many || lone) ? `<button class="u"${act}>${line}</button>` : line, keys: [] } : null };

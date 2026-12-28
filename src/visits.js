@@ -4,7 +4,7 @@
 // the zone of the picture it was in), another timeline sensor's entries, or the cameras' and doorbells' own entities.
 // The household itself is left out as far as that can be told: no name is known, only doors and phones.
 import { wall } from "./clock.js";
-import { bare, COMING, GOING, happened, headline, label, NOBODY, noted, told, trips, way, words } from "./trip.js";
+import { bare, brought, COMING, GOING, happened, headline, label, NOBODY, noted, told, trips, way, words } from "./trip.js";
 import { cap } from "./say.js";
 import { inside, norm } from "./world.js";
 
@@ -86,10 +86,13 @@ export function marks(w, from, now) {
   const twin = (v, e) => v.of.some((r) => (e.file ? e.file === `${r.day}/${r.base}` : (e.cam ? e.cam === r.cam : !!e.place && norm(e.place) === norm(r.cam)) && Math.abs(e.t - r.t) < TWIN));
   for (const v of seen) {
     const m = w.nest ? told.find((e) => (e.of || []).some((x) => twin(v, x))) : null, e = m ? null : entries.find((x) => twin(v, x));
-    if (m) { m.pics = [...new Set([...v.pics, ...m.pics])]; m.path = v.path || m.path; if (!m.words && m.kind !== "door") m.words = v.words; continue; }
+    if (m) { m.pics = [...new Set([...v.pics, ...m.pics])]; m.path = v.path || m.path; if (!m.words && m.kind !== "door") { m.words = v.words; m.kind = brought(m.kind, v.words); } continue; }
     if (e?.no && v.kind !== "ring") continue; // the camera was wrong, by the entry's own caption
-    rest.push({ ...v, ...(e && !e.no && !v.words ? { words: e.words, place: e.place || v.place } : {}), key: `${v.kind}:${Math.round(v.t)}:${v.of[0].cam}` });
+    const say = e && !e.no && !v.words ? { words: e.words, place: e.place || v.place } : {}, kind = e?.kind === "package" ? "package" : brought(v.kind, say.words || v.words);
+    rest.push({ ...v, ...say, kind, key: `${v.kind}:${Math.round(v.t)}:${v.of[0].cam}` });
   }
+  // A package nobody was seen bringing, found while people were home (at night): it has no recording to stand for it.
+  for (const e of entries) if (e.kind === "package" && e.after && e.t >= from && e.t <= now && !told.some((m) => m.kind === "package" && Math.abs(m.t - e.t) < TWIN)) rest.push({ ...e, end: e.t, of: [e], key: `package:${Math.round(e.t)}:${e.cam}` });
   return [...told, ...rest].sort((a, b) => a.t - b.t);
 }
 

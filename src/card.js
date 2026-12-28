@@ -704,7 +704,7 @@ class SimpleStatusCard extends HTMLElement {
   /** What the trip's sentence is, now and wherever the finger is on its line: it holds still. */
   _tripTitle(said, now, o, opens = false) { const n = this._news, t = told(n, !said.blind, this._world.tz, { ...o, now }); return `<h1 class="${n.length ? cut(t, "note") : "big"}">${opens ? `<button data-act="proof">${esc(t)}</button>` : esc(t)}</h1>`; }
   /** The hour of the thing that was picked on the trip's line. */
-  _picked(now, o) { const e = this._pick === null ? null : this._events.find((x) => x.key === this._pick); return e ? { e, when: e.old ? label(e, false, this._world.tz, { ...o, now })[0] : hourOn(e.t, now, this._world.tz, o) } : null; }
+  _picked(now, o) { const e = this._pick === null ? null : this._events.find((x) => x.key === this._pick); return e ? { e, when: e.old ? label(e, false, this._world.tz, { ...o, now })[0] : e.after ? hoursOn(e.after, e.t, now, this._world.tz, o) : hourOn(e.t, now, this._world.tz, o) } : null; }
 
   _render(finger = false) {
     const root = this.shadowRoot, card = root.querySelector("ha-card"), hass = this._hass, w = this._world;
@@ -896,7 +896,7 @@ class SimpleStatusCard extends HTMLElement {
     const shown = many && !this._picOf(e) ? all.filter((x) => this._picOf(x)).pop() || e : e, pic = this._picOf(shown); // (the picture of a dot stays while the finger is on it, also on what has none of its own)
     const soon = !pic && shown.pics.some((p) => ours(p) && !isEntity(p) && this._pics.has(p) && this._pics.get(p).url === undefined); // (its address is on its way: the sentence does not wait for it, nor change when it is there)
     const [t, rest] = here(many ? all : [e], !!pic || soon, tz, full), [hour, own] = caption(shown, tz, o), what = many || lone ? own : rest, at = many ? hour : "";
-    const when = (many ? all[0] : e).old ? label(many ? all[0] : e, false, tz, full)[0].split(" · ")[0] : many ? hoursOn(all[0].t, all[all.length - 1].t, now, tz, full) : hourOn(e.t, now, tz, full);
+    const when = (many ? all[0] : e).old ? label(many ? all[0] : e, false, tz, full)[0].split(" · ")[0] : many ? hoursOn(all[0].after || all[0].t, all[all.length - 1].t, now, tz, full) : e.after ? hoursOn(e.after, e.t, now, tz, full) : hourOn(e.t, now, tz, full); // (what nobody was seen bringing came between two looks)
     if (pic) return { t, when, many, act: "", s: { say: "", keys: [], shot: { ...pic, what: own, line: what ? `${at ? `<b>${esc(at)}</b> ` : ""}${esc(what)}` : "", open: ours(shown.path), of: shown.key } } };
     const act = ours(e.path) ? ' data-act="event"' : isEntity(e.open) && this._hass.states[e.open] ? ` data-act="open" data-k="${esc(e.open)}"` : "", line = `${at ? `<b>${esc(at)}</b> · ` : ""}${esc(what)}`;
     return { t, when, many, act, s: what ? { say: act && (many || lone) ? `<button class="u"${act}>${line}</button>` : line, keys: [] } : null };

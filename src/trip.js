@@ -82,9 +82,13 @@ export function trips(w, from, now) {
 export const NOBODY = /^(?:no ?(?:one|body)|nothing|no person|empty)\b/i; // a camera that was wrong, by its own caption
 const list = (v) => (Array.isArray(v) ? v : typeof v === "string" ? [v] : []);
 const str = (v) => (typeof v === "string" ? v.trim() : "");
+// A caption that tells a delivery: something was left, put down, dropped off. ("Man holding a box", "leaving with a box", "driver picking up a package" are visits.)
+const DELIVERED = /^(?!.*\b(?:with|pick\w*|tak\w*|carry\w*|hold\w*)\b).*(?:\b(?:leaving|leaves|left|drop\w*|plac\w*|put\w*|sets|setting|deliver\w*)\b.*\b(?:packages?|parcels?|box(?:es)?|envelopes?)\b|\b(?:package|parcel|box|envelope) (?:left|delivered|dropped)\b)/i;
+/** What kind of visit it was: one that left a package is that, by the camera's caption or by what the porch looked like after it. */
+export const brought = (kind, words) => ((kind === "seen" || kind === "ring") && DELIVERED.test(words || "") ? "package" : kind);
 /**
- * What a timeline sensor lists in its `entries`: [{ t (seconds), k: ["person" | "ring" | "open" | "unlock"], n: camera, c: caption,
- * picture, path, entity_id }]. Best Nest Camera names its files instead of a picture; the rest is the same.
+ * What a timeline sensor lists in its `entries`: [{ t (seconds), k: ["person" | "ring" | "package" | "open" | "unlock"], n: camera,
+ * c: caption, picture, path, entity_id }]. after: a package nobody was seen bringing came between then and t. Best Nest Camera names its files instead of a picture; the rest is the same.
  * cam, file: which camera it was and which recording, where the entry says (see visits). wrong: also what the camera
  * itself called nobody, marked `no`.
  */
@@ -92,15 +96,16 @@ export function noted(entries, wrong = false) {
   const out = [];
   for (const e of list(entries)) {
     if (!e || typeof e !== "object" || !Number.isFinite(e.t)) continue;
-    const k = list(e.k), kind = k.includes("ring") ? "ring" : k.includes("person") ? "seen" : k.includes("open") || k.includes("unlock") ? "door" : null;
+    const k = list(e.k), kind = k.includes("package") ? "package" : k.includes("ring") ? "ring" : k.includes("person") ? "seen" : k.includes("open") || k.includes("unlock") ? "door" : null;
     if (!kind) continue;
     const c = str(e.c), no = NOBODY.test(c), file = (n) => /^[\w.,-]+$/.test(str(n)), pics = [], which = { cam: str(e.s), file: file(e.d) && file(e.b) ? `${e.d}/${e.b}` : "" };
     if (no && kind === "seen") { if (wrong) out.push({ t: e.t, kind, no, ...which }); continue; }
     if (str(e.picture)) pics.push(str(e.picture));
     if (file(e.look)) pics.push(`/media/local/bestnest/.looks/${e.look}.webp`);
     if (file(e.d) && file(e.b)) pics.push(...(e.m ? [`/media/local/bestnest/${e.d}/${e.b}.webp`] : []), `/media/local/bestnest/${e.d}/${e.b}.jpg`);
+    const say = no ? "" : c || str(e.package); // (a visit whose caption did not come: what was left)
     const path = str(e.path) || (str(e.s) && "look" in e ? `/best-nest?camera=${encodeURIComponent(e.s)}${file(e.d) && file(e.b) ? `&day=${e.d}&event=${encodeURIComponent(e.b)}` : ""}` : "");
-    out.push({ t: e.t, kind, place: str(e.n), words: no ? "" : c, pics, path, entity: str(e.entity_id), ...which });
+    out.push({ t: e.t, kind: brought(kind, say), place: str(e.n), words: say, pics, path, entity: str(e.entity_id), ...(Number.isFinite(e.after) && e.after < e.t ? { after: e.after } : {}), ...which });
   }
   return out;
 }
@@ -270,18 +275,20 @@ export function happened(w, tr, moved = movement(w, tr), own = switched(w, tr), 
   const all = noted(w.states[w.timeline]?.attributes?.entries), seen = w.timeline ? all : w.sightings || [], out = [];
   for (const e of seen.filter((x) => x.kind !== "door" && within(x.t, x.kind === "ring" ? tr.to : to)).sort((a, b) => a.t - b.t)) {
     const last = out[out.length - 1];
-    if (last && e.t - last.end < SAME && !(last.end <= cut && e.t > cut)) { // the same person, seen by the next camera or a moment later
+    if (last && !e.after && e.t - last.end < SAME && !(last.end <= cut && e.t > cut)) { // the same person, seen by the next camera or a moment later
       last.end = e.t; last.pics.push(...(e.pics || [])); last.of.push(e);
-      if (e.kind === "ring") last.kind = "ring";
+      if (e.kind === "package" || (e.kind === "ring" && last.kind !== "package")) last.kind = e.kind;
       if (!last.words && e.words) { last.words = e.words; last.place = e.place; last.path = e.path; last.pics = [...(e.pics || []), ...last.pics]; }
     } else out.push({ ...e, pics: [...(e.pics || [])], end: e.t, of: [e] }); // (of: what it was put together from)
   }
-  const p = w.opts.package, came = p?.entity ? w.series(p.entity).filter(([t, s], i, l) => s === "on" && i > 0 && l[i - 1][1] === "off" && t >= from && t <= tr.to).pop() : null;
-  if (came) {
-    const by = out.filter((e) => came[0] - e.t <= PARCEL && e.t - came[0] <= 120 && !(e.end <= cut && came[0] > cut)).pop();
-    if (by) { by.kind = "package"; by.end = Math.max(by.end, came[0]); by.path ||= p.path; if (!by.pics.length && p.camera) by.pics.push(p.camera); }
-    else out.push({ t: came[0], kind: "package", place: p.where || "", words: "", pics: p.camera ? [p.camera] : [], path: p.path });
-  } else if (tr.open && p?.entity) {
+  const p = w.opts.package, came = p?.entity ? w.series(p.entity).filter(([t, s], i, l) => s === "on" && i > 0 && l[i - 1][1] === "off" && t >= from && t <= tr.to).map(([t]) => t) : [];
+  for (const t of came) {
+    const near = out.filter((e) => t - e.t <= PARCEL && e.t - t <= 120 && !(e.end <= cut && t > cut)), by = near.filter((e) => e.kind === "package").pop() || near.pop();
+    if (by) { by.kind = "package"; by.end = Math.max(by.end, t); by.path ||= p.path; if (!by.pics.length && p.camera) by.pics.push(p.camera); }
+    else out.push({ t, kind: "package", place: p.where || "", words: "", pics: p.camera ? [p.camera] : [], path: p.path });
+  }
+  if (came.length) out.sort((a, b) => a.t - b.t);
+  else if (tr.open && p?.entity) {
     // One that lay there already where the record begins, and still does: whether it came before they left is not
     // known either. It keeps its mark, at the line's left end, and is not said to have come then.
     const [state, since] = w.stateAt(p.entity, tr.from + 1);
@@ -368,7 +375,7 @@ export function told(events, sure = true, tz, o) {
   bit(of("entry"), 1, (l) => `someone came in${times(l)}`); // (how long: under its mark)
   bit(of("motion"), 2, (l) => `motion inside${times(l)}`);
   bit(of("seen", "ring"), 4, (l) => (l.length === 1 ? "a visit" : `${l.length} visits`));
-  bit(of("package"), 5, () => "a package");
+  bit(of("package"), 5, (l) => (l.length > 1 ? `${l.length} packages` : "a package"));
   bit(of("door"), 3, (l) => { const how = l.some((d) => d.how === "opened") ? "opened" : "unlocked", names = new Set(l.map((d) => d.place)); return names.size > 1 ? `${names.size} doors ${how}` : `${bare(l[0].place).toLowerCase()} ${how}${times(l)}`; });
   const own = new Map(); for (const e of of("switch")) own.set(e.unit, [...(own.get(e.unit) || []), e]);
   // (o.each: all that stands behind one dot of the line. Two things that switched are both named there: "music in the kitchen, TV in the den 2 times".)
@@ -394,7 +401,7 @@ export function told(events, sure = true, tz, o) {
  */
 export function label(e, alone, tz, o) {
   // (What lay there already where the record begins: the day it begins, never its hour, which is only when the house was last read.)
-  const other = o?.now && dayOf(e.t, tz, o.now), at = e.old ? `before ${other || hour(e.t, tz, o)}` : hour(e.t, tz, o), place = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
+  const other = o?.now && dayOf(e.t, tz, o.now), at = e.old ? `before ${other || hour(e.t, tz, o)}` : `${e.after ? "by " : ""}${hour(e.t, tz, o)}`, place = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
   if (e.kind === "entry") return [at + (!alone && stay(e) ? ` · ${stay(e)}` : ""), (e.words && cap(e.words)) || place];
   return [at, alone && !(e.kind === "package" && e.words) ? place : (e.words && cap(e.words)) || (e.kind === "seen" && place) || words(e)];
 }

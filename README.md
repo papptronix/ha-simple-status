@@ -144,6 +144,8 @@ package, and any door that opened, and a dot for the small things. What is new s
 - **Someone who came in** is one thing with a length: a door into the house that opens and movement inside in the ten minutes
   after it. "Someone came in for 2 h.", with the picture of whoever was seen at the door just before; while it lasts,
   "Someone is inside, since 10:02." A home without motion sensors is told that a door opened.
+- **Every package**, not only the first: from what the camera wrote ("Driver leaving a box"), from your package sensor, and with
+  Best Nest Camera 0.14 also one that nobody was seen bringing: "A large box by the pillar.", with the two times it came between.
 - **Movement inside**, but not a robot at work, nor in a room that moved on three or more of the days the house stood empty
   and on at least half of them: a pet's room is said once, under what was checked.
 - **What switched by itself**: a TV or music that started, lights that came on or went off. What an automation, a script or
@@ -165,7 +167,7 @@ It takes this from your cameras and doorbells that can tell a person: event enti
 ```yaml
 entries:
   - t: 1770835260          # when, in seconds
-    k: [person]            # person or ring
+    k: [person]            # person, ring or package
     n: Front door          # which camera
     c: Driver leaving a box
     picture: /local/front-door-1241.jpg
