@@ -39,6 +39,7 @@ ${R} .dots i { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { ${V} .marks, ${V} .dots i { transition: opacity .16s; } }
 `;
 
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export function lay(P) {
   const { _build, _render, _head, _shot } = P, mine = new WeakMap(), of = (c) => { let s = mine.get(c); if (!s) mine.set(c, (s = { g: null, dots: new Map() })); return s; };
   const LEARNT = "simple-status-pages";
@@ -222,7 +223,7 @@ export function lay(P) {
   }
   const { _checked, _click } = P;
   P._checked = function (said) {
-    const h = _checked.call(this, said);     const n = this._next?.first, next = n && !this._trip?.out && said.tone === "calm" ? `<li><em>→</em><span>${n.say.slice(0, 1).toUpperCase()}${n.say.slice(1)} ${/^around /.test(n.at) ? "" : "at "}${n.at}</span></li>` : "", clear = fresh(this) ? `<li><em>·</em><span><button class="u" data-act="seen">Clear what is new</button></span></li>` : "";
+    const h = _checked.call(this, said);     const n = this._next?.first, next = n && !this._trip?.out && said.tone === "calm" ? `<li><em>→</em><span>${esc(n.say.slice(0, 1).toUpperCase() + n.say.slice(1))} ${/^around /.test(n.at) ? "" : "at "}${n.at}</span></li>` : "", clear = fresh(this) ? `<li><em>·</em><span><button class="u" data-act="seen">Clear what is new</button></span></li>` : "";
     return h.replace(/<\/ul>$/, `${next}${clear}</ul>`);
   };
   P._click = function (e) { if (this._view.open && e.composedPath().find((n) => n.dataset?.act)?.dataset.act === "seen") { if (!this._settled(performance.now())) return; this._view.open = null; this._goAt -= 1000; } return _click.call(this, e); };

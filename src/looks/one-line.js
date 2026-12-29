@@ -89,7 +89,7 @@ export function lay(P) {
 
   // ---- what it writes ----------------------------------------------------------------------------------------------
   P._head = function (when, words, corner, opens) {
-    this._sub.when = when || ""; this._sub.words = words.filter(Boolean).map((w) => (Array.isArray(w) ? w[0] : w)); return "";
+    this._sub.when = esc(when); this._sub.words = words.filter(Boolean).map((w) => (Array.isArray(w) ? w[0] : esc(w))); return ""; // (names, as they are written; only what stands in a list is HTML already)
   };
   P._set = function (el, html) { return _set.call(this, el, el.classList?.contains("top") ? GOLDEN(html) : html); };
   const first = (html) => html.replace(/^(<button[^>]*>)?([a-z])/, (_, b = "", c) => b + c.toUpperCase());
@@ -102,13 +102,13 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
   };
   const join = (l) => l.filter(Boolean).map((x, i) => (i ? x.replace(/^(?:Every|No)(?=one\b|body\b)/, (w) => w.toLowerCase()) : x)).join(", ");
   /** How many came by today, while somebody is home: a touch shows the last of them. (Not the package that lies at the door: the line has said it.) */
-  const came = (card, now, h12) => { const at = card._said?.package?.since, l = card._trip ? [] : card._marks.filter((m) => !(at && Math.abs(m.box - at) < 5)), was = card._with; if (!l.length) return ""; card._with = l.map((m) => m.key); try { return `<button class="u" data-act="fresh" data-k="${esc(l[l.length - 1].key)}">${bare(card._there(l[l.length - 1], now, { h12 }, false).t).replace(/^A /, "a ").replace(/^(.*)$/, "$1 today")}</button>`; } finally { card._with = was; } };
+  const came = (card, now, h12) => { const at = card._said?.package?.since, l = card._trip ? [] : card._marks.filter((m) => !(at && Math.abs(m.box - at) < 5)), was = card._with; if (!l.length) return ""; card._with = l.map((m) => m.key); try { return `<button class="u" data-act="fresh" data-k="${esc(l[l.length - 1].key)}">${esc(bare(card._there(l[l.length - 1], now, { h12 }, false).t)).replace(/^A /, "a ").replace(/^(.*)$/, "$1 today")}</button>`; } finally { card._with = was; } };
   /** All there is to know, behind the caret: a line each, and none with a full stop of its own. What is on comes first: that is what a finger comes for. */
   const all = (card, said, now, html) => {
     const n = card._next?.first, news = card._news || [], trip = card._trip;
     const why = said.tone === "note" ? plain(of(html, "why")).split(/(?<=\.) /).slice(1) : [], body = lines(html), on_ = card._sub.words.filter((w) => !/^Out |^since /.test(plain(w)));
     const rows = card._checked(said).replace(/^<ul class="list">|<\/ul>$/g, "").replace(/ · /g, ", ").replace(/\.<\/span><\/li>/g, "</span></li>");
-    const next = n && !trip?.out && said.tone === "calm" ? `${cap(n.say)} ${/^around /.test(n.at) ? "" : "at "}${n.at}` : "", put = trip && news.length && said.tone === "calm" ? `<button class="u" data-act="seen">Clear what is new</button>` : trip && news.length ? `<button class="u" data-act="fresh">${bare(plain(card._tripTitle(said, now, { h12: true })))}</button>` : "";
+    const next = n && !trip?.out && said.tone === "calm" ? `${esc(cap(n.say))} ${/^around /.test(n.at) ? "" : "at "}${n.at}` : "", put = trip && news.length && said.tone === "calm" ? `<button class="u" data-act="seen">Clear what is new</button>` : trip && news.length ? `<button class="u" data-act="fresh">${bare(plain(card._tripTitle(said, now, { h12: true })))}</button>` : "";
     return `<ul class="list">${[...why, ...body, body.length || said.tone === "note" ? cap(join(on_)) : ""].map((x) => li(bare(x))).join("")}${rows}${li(next)}${li(put)}</ul>`;
   };
   P._gone = function (said, nx, now, o) {
@@ -121,7 +121,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
       const what = s.shot ? s.shot.line : s.say; s.shot ? (s.shot.line = "") : (s.say = "");
       if (at && news.length) grey = what ? `${lead(at.replace(/^(\d+:\d+) [AP]M$/, "$1"))}${what}` : join([`<b style="margin:0">${cap(at.replace(/^(\d+:\d+) [AP]M$/, "$1"))}</b>`, ...lines(h).map(short), x.words[x.words.length - 1]]);
     }
-    if (v.note && !v.more) grey = v.note.replace(/\.$/, "");
+    if (v.note && !v.more) grey = esc(v.note.replace(/\.$/, ""));
     const head = h1(h) + und(this, grey);
     if (v.open !== "checked") return [head, news.length && !this.hasAttribute("own") && !this._stale && !news.some((e) => e.going) && !s?.keys?.length && !s?.step ? { say: "", keys: [], ...s, link: ["seen", "Clear"] } : s]; // (where no flick is: the word)
     return [head + all(this, said, now, h), s?.keys?.length || s?.step ? s : null];
@@ -131,7 +131,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     if (said.tone === "alarm") return [h1(h) + und(this, bare(plain(of(h, "body"))), false), s];
     const temp = x.words[x.words.length - 1], busy = lines(h).map(short), who = x.words[0], some = x.words.slice(1, -1).filter((w) => /offline/.test(plain(w)));
     let grey = held ? `${lead(x.when)}${temp || ""}` : said.tone === "note" ? bare(plain(of(h, "why")).split(/(?<=\.) (?=[A-Z])/)[0] || "") || join(x.words) : join([...busy, came(this, now, o.h12), ...(busy.length ? [] : [who]), ...some, x.words.length > 1 ? temp : ""]);
-    if (v.note && !v.more) grey = v.note.replace(/\.$/, "");
+    if (v.note && !v.more) grey = esc(v.note.replace(/\.$/, ""));
     const head = h1(h) + und(this, first(grey), !this._stale && !held);
     if (v.open === "list") return [head + this._list(said), s];
     if (v.open !== "checked") return [head, s];

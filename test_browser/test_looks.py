@@ -344,3 +344,53 @@ def test_one_line_a_slide_sets_out_from_now_without_a_jump(page):
         pg.wait_for_timeout(60)
         assert pg.evaluate(HERE)[0], far
     pg.mouse.up()
+
+
+EVIL = "<img src=x class=evil>"
+# The made-up home with markup in everything that has a name or is written by somebody: people, things, rooms, captions, the options' own words.
+NAMED = """
+  const evil = " %s"; for (const s of Object.values(states)) if (s.attributes.friendly_name) s.attributes = { ...s.attributes, friendly_name: s.attributes.friendly_name + evil };
+  for (const a of Object.values(areas)) a.name += evil;
+  for (const s of Object.values(states)) if (s.attributes.entries) s.attributes.entries = s.attributes.entries.map((e) => ({ ...e, n: e.n + evil, c: e.c ? e.c + evil : e.c }));
+  for (const x of ev.seen || []) if (x.said) x.said += evil;
+  if (states["binary_sensor.package"].attributes.what) states["binary_sensor.package"].attributes.what += evil;
+  if (!OPTIONS.evil) { OPTIONS.evil = 1; OPTIONS.package.where += evil; for (const s of OPTIONS.schedule) s.say += evil; for (const m of Object.values(OPTIONS.moves)) { m.say += evil; m.does += evil; } }
+  return { hass, now, ev, log };
+""" % EVIL
+# Each screen a finger can bring up: at rest, opened, every word touched, a message, and each thing on the line. -> [where markup became an element, how often it was seen as text]
+WALK = """() => { const r = card.shadowRoot, v = card._view, bad = [], told = (w) => { card._render(); if (r.querySelector('.evil')) bad.push(w); if (r.querySelector('.screen').textContent.includes('<img')) seen++; }; let seen = 0;
+  const clear = () => { v.sel = null; v.open = null; v.note = ''; v.more = null; card._scrub = null; card._held = null; card._pick = null; card._with = null; };
+  told('at rest'); const words = [...new Set([...r.querySelectorAll('[data-act=word]')].map((b) => b.dataset.k))];
+  for (const o of ['checked', 'list']) { clear(); v.open = o; told('opened ' + o); for (const b of r.querySelectorAll('[data-act=word]')) words.push(b.dataset.k); }
+  for (const k of new Set(words)) { clear(); v.sel = k; told('touched ' + k); }
+  clear(); v.note = 'Living room TV %s off.'; told('a message'); v.open = 'checked'; told('a message, opened');
+  for (const m of card._marks) { clear(); card._scrub = m.on; card._held = m.key; told('mark ' + m.key); }
+  for (const e of card._events) { clear(); card._pick = e.key; told('event ' + e.key); }
+  for (const s of card._next?.soon || []) { clear(); card._scrub = s.t; told('ahead ' + s.say); }
+  for (let h = 1; h < 24; h += 2) { clear(); card._scrub = card._clock() - h * 3600; told('back ' + h); }
+  clear(); card._render(); return [bad, seen]; }""" % EVIL
+
+
+@ALL
+def test_a_name_is_never_markup(page, browsers, look, monkeypatch):
+    import pathlib
+    home = pathlib.Path("demo/home.js").read_text()
+    end = "  return { hass, now, ev, log };\n"
+    assert home.count(end) == 1
+    from playwright.sync_api import BrowserContext
+    fresh = BrowserContext.new_page
+
+    def new_page(ctx):
+        pg = fresh(ctx)
+        pg.route("**/demo/home.js", lambda r: r.fulfill(body=home.replace(end, NAMED), content_type="text/javascript"))
+        return pg
+    monkeypatch.setattr(BrowserContext, "new_page", new_page)
+    wrong, seen = [], 0
+    for moment in "ABDEFGHIKMNOPQWX":
+        pg = page(moment, engine="chromium", width=370, height=560, own=True, look=look)
+        bad, n = pg.evaluate(WALK)
+        wrong += [f"{moment}: {b}" for b in bad]
+        seen += n
+        pg.context.close()
+    assert wrong == []
+    assert seen > 50, "the names were on the screen, as they are written"
