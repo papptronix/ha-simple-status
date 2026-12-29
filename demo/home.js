@@ -23,6 +23,7 @@ export const MOMENTS = {
   N: { now: at("2026-02-11T05:20:00Z"), title: "In bed", dark: true },                         // Tuesday 11:20 PM
   O: { now: at("2026-02-11T12:41:00Z"), title: "A weekday morning", dark: false },             // Wednesday 6:41 AM
   P: { now: at("2026-02-11T12:41:00Z"), title: "The morning after: somebody rang at 2:40", dark: false },
+  Q: { now: at("2026-02-12T03:10:00Z"), title: "Home: a package at the door", dark: true },    // Wednesday 9:10 PM
   S: { now: at("2026-02-11T17:20:00Z"), title: "Out: the heating failed", dark: false },
   T: { now: at("2026-02-11T20:50:00Z"), title: "Out: a door open since 1 PM", dark: false },
   W: { now: at("2026-02-12T03:00:00Z"), title: "Out: lights, and a camera offline", dark: true },
@@ -171,7 +172,7 @@ function moment(key, now, ev, log) {
     for (let d = 11; d >= 0; d--) for (const h of [11, 15, 20]) if (t(d, h) < now && (t(d, h) < ev.down[0] || t(d, h) > ev.down[1])) ev["binary_sensor.kitchen_motion"].push([t(d, h), "on"], [t(d, h) + 90, "off"]);
     ev["sensor.camera_timeline"] = [[t(1, 14.2), "1", { entries: [{ t: t(1, 14.2), k: ["person"], n: "Garden", c: "Gardener raking by the fence", picture: "/demo/garden.svg", path: "/demo/?clip=4" }] }]];
   }
-  if (key === "M") { // a home with Best Nest Camera, after a workday: its recordings of the whole day, of which its timeline lists those made while nobody was home
+  if (key === "M" || key === "Q") { // a home with Best Nest Camera, after a workday: its recordings of the whole day, of which its timeline lists those made while nobody was home
     const t = (h) => t0(now) + h * H, back = (p) => ev[p].filter((r) => r[1] === "home").pop()[0], two = (n) => String(n).padStart(2, "0");
     // [when, camera, what was seen, the zones of its picture, seconds, what was written about it, its picture, the camera as the timeline names it]
     ev.seen = [
@@ -182,13 +183,18 @@ function moment(key, now, ev, log) {
       [back("person.alex") - 60, "driveway", "person", "D-Drive", 16, "", "drive"],                      // and Alex
       [t(18.33), "garage_inside", "person", "-", 9, "", "drive"],                                        // indoors
       [t(18.58), "front_door", "ring,person", "D-Porch", 16, "Neighbour with a watering can", "neighbour"],
-      [t(20.1), "side_gate", "person", "-", 9, "", "drive"],                                             // nothing was written about it
+      ...(key === "M" ? [[t(20.1), "side_gate", "person", "-", 9, "", "drive"]] : [[t(20.92), "front_door", "person", "D-Porch", 19, "", "driver"]]), // nothing was written about it; and a courier, two minutes before the back door is opened
     ].map(([at, cam, kinds, zones, len, said, pic, name]) => {
       const l = local(at, TZ), day = `${l.y}-${two(l.mo)}-${two(l.d)}`;
       return { t: at, cam, kinds: kinds.split(","), day, base: `${two(l.h)}${two(l.mi)}${two(l.s)}.${cam}.${kinds}.${zones}.0.${len}.m0`, said, pic, name };
     });
     const entries = ev.seen.filter((x) => x.name).map((x) => ({ t: x.t, k: x.kinds, n: x.name, c: x.said, s: x.cam, d: x.day, b: x.base, m: 0, look: null }));
     ev["sensor.camera_timeline"] = [[t(14.2), String(entries.length), { entries }]];
+  }
+  if (key === "Q") {
+    const t = (h) => t0(now) + h * H, came = t(20.945);
+    put("binary_sensor.package", came, "on", { seen_at: new Date(came * 1000).toISOString(), what: "two brown boxes by the door" });
+    put("lock.back_door", t(20.96), "unlocked"); put("lock.back_door", t(20.99), "locked");
   }
   if (key === "P") { const t = t0(now) + 2.68 * H; ev["sensor.camera_timeline"] = [[t, "1", { entries: [{ t, k: ["ring"], n: "Front door", c: "Someone at the front door", picture: "/demo/driver.svg", path: "/demo/?clip=9" }] }]]; for (const [a, b] of [[-1.35, 0.4]]) put("light.garage", t0(now) + a * H, "on"), put("light.garage", t0(now) + b * H, "off"); }
   if (key === "S") { const left = t0(now) - 5 * DAY + 9.6 * H; for (const [e, rows] of Object.entries(ev)) if (!e.startsWith("climate.")) ev[e] = rows.filter((r) => r[0] < left); }

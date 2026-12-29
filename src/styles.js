@@ -68,13 +68,11 @@ button.go:active { transform: scale(.985); }
 .go[disabled] { opacity: .5; cursor: default; }
 .does { font-size: 14px; line-height: 1.6; color: var(--soft); margin: 10px 0 0; }
 .does .u { font-weight: 600; padding: 3px 0; }
-.clip { display: block; width: 100%; height: 140px; margin: 0 0 12px; border-radius: 18px; background: var(--rule); overflow: hidden; }
-.clip img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* What happened while nobody was home: the picture takes the room there is. */
 .slot.fill { flex: 100 1 128px; min-height: 128px; max-height: 480px; display: flex; flex-direction: column; margin-top: 14px; } .slot.fill.kept { max-height: var(--shot, 480px); } .then .top:has(.corner[data-act=now]) { min-height: var(--said, 0); } /* (a time out: the picture and the sentence keep the room they had when the finger came down) */
 .shot { position: relative; flex: 1; min-height: 0; width: 100%; border-radius: 20px; overflow: hidden; background: var(--rule) 50% 60% / cover; } @keyframes come { from { opacity: 0; } } .shot[disabled] { cursor: default; }
-.shot img { animation: come .13s; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; } /* (a tall picture of a door: who stands there, and what was put down) */
+.shot img { animation: come .13s; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; } /* (a tall picture of a door: who stands there, and what was put down) */ .shot[data-act=package] { background-position: 50% 82%; } .shot[data-act=package] img { object-position: 50% 82%; } /* (and what lies there: on the ground) */
 .line .ev { top: 19px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: var(--rule); box-shadow: 0 0 0 2.5px var(--bg); } .ev img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: 50% 35%; display: block; }
 .line .ev.bare { top: 31px; width: 10px; height: 10px; margin-left: -5px; background: var(--ink); } .line .ev.bad { background: var(--late); } .line .ev.hole { background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft), 0 0 0 2.5px var(--bg); }
 .line .ev.bare.old { top: 33px; width: 6px; height: 6px; margin-left: -3px; background: var(--soft); box-shadow: 0 0 0 2px var(--bg); } /* seen and put away: a small dot, still there to touch */
@@ -118,7 +116,6 @@ button.go:active { transform: scale(.985); }
   h1 { margin-top: 10px; } h1.big { font-size: clamp(42px, 15cqi, 64px); }
   p.body { margin-top: 6px; line-height: 1.52; font-size: clamp(16px, 5.6cqi, 20px); }
   .grow { min-height: 8px; } .go { min-height: 50px; border-radius: 17px; }
-  .clip { height: 104px; }
 }
 /* The smallest phones: the line over the sentence a little smaller and closer, so that the hour and how many rooms were lit both have room, in any font. */
 @container (max-width: 280px) { .when { font-size: 13px; gap: 8px; } .tks { margin-left: -.9em; } .tk > i { width: .9em; } }
@@ -126,7 +123,7 @@ button.go:active { transform: scale(.985); }
 @container (min-width: 560px) {
   .slot { align-self: flex-end; width: min(400px, 100%); } .slot.fill { align-self: stretch; width: 100%; max-height: 640px; } .slot.none { width: 0; }
   h1 { font-size: clamp(38px, 7.6cqi, 60px); } h1.big { font-size: clamp(64px, 14cqi, 116px); } h1.long { font-size: clamp(32px, 6.2cqi, 48px); }
-  p.body { font-size: clamp(20px, 4cqi, 28px); } .clip { height: 190px; }
+  p.body { font-size: clamp(20px, 4cqi, 28px); }
 }
 /* Wide enough for two: the sentence on one side, its button on the other, the day across both. */
 @container (min-width: 760px) {

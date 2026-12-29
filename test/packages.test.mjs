@@ -74,3 +74,43 @@ test("at home, in the night: a package found by a look stands on the day line", 
   assert.ok((marks(c.el).match(/class="dot was came"/g) || []).length >= n);
   c.done();
 });
+
+/** Moment Q: home, 9:10 PM, a package since 8:56 and the back door opened for it at 8:57. */
+const shot = (c) => (slot(c.el).match(/<button class="shot" data-act="(\w+)".*?<img src="([^"]*)"/) || []).slice(1);
+
+test("at home: a package at the door is its picture, where the button was that led to it; a touch opens its page", async () => {
+  const c = await open("Q");
+  assert.equal(heading(c.el), "All is well."); assert.deepEqual(shot(c), ["package", "/demo/porch.svg"]); assert.doesNotMatch(slot(c.el), /See the package/);
+  const gone = []; globalThis.history.pushState = (...a) => gone.push(a[2]);
+  tap(c.el, "package"); assert.deepEqual(gone, [OPTIONS.package.path]);
+  // What was checked is open: the list has the room, and the button leads there.
+  tap(c.el, "proof"); frame(); assert.deepEqual(shot(c), []); assert.match(slot(c.el), /See the package/); tap(c.el, "proof"); frame(); assert.equal(shot(c).length, 2);
+  // The word: the same picture, and nothing twice.
+  tap(c.el, "word", "package"); frame(); assert.equal(shot(c).length, 2); assert.doesNotMatch(slot(c.el), /class="cap"/);
+  await c.put({ "camera.front_door": { attributes: { entity_picture: null } } }); advance(31000); await flush(); advance(1000); await flush();
+  assert.deepEqual(shot(c)[0], "package", "the porch cannot be shown: the picture of its delivery"); assert.match(shot(c)[1], /driver/);
+  await c.put({ "binary_sensor.package": { state: "off", attributes: { seen_at: null, what: null } } });
+  assert.equal(slot(c.el), "", "taken in: the screen is empty again");
+  assert.equal(c.el._marks.filter((m) => m.kind === "package").length, 1, "and the line keeps it");
+  c.done();
+});
+
+test("at home: the line stops at who brought it, and beside it the picture stays", async () => {
+  const c = await open("Q"), m = c.el._marks.find((x) => x.kind === "package"), d = c.el._dots.find((x) => x.key === m.key);
+  assert.equal(m.words, "two brown boxes by the door");
+  scrub(c.el, d.x); await flush();
+  assert.equal(c.el._held, m.key); assert.match(when(c.el), /^8:55 PM/); assert.equal(heading(c.el), "Two brown boxes by the door."); assert.equal(shot(c)[0], "event"); assert.match(shot(c)[1], /driver/);
+  c.el._held = null; c.el._scrub = m.box + 240; c.el._refresh(); frame();
+  assert.equal(heading(c.el), "All is well."); assert.equal(shot(c)[0], "event"); assert.match(shot(c)[1], /driver/, "four minutes after it: the same picture");
+  c.el._scrub = m.box - 600; c.el._refresh(); frame(); assert.deepEqual(shot(c), [], "and none before it came");
+  c.done();
+});
+
+test("a package that comes while the screen is on: told at once, and what its camera recorded is asked for then", async () => {
+  const c = await open("M"), asked = []; const ws = c.made.hass.callWS; c.made.hass = { ...c.made.hass, callWS: (m) => { asked.push(m.type); return ws(m); } }; c.el.hass = c.made.hass; await flush();
+  const at = new Date(clock.now * 1000).toISOString(); asked.length = 0;
+  await c.put({ "binary_sensor.package": { state: "on", attributes: { seen_at: at, what: "a tube" } } });
+  assert.equal(asked.filter((t) => t === "media_source/browse_media").length, 1); assert.deepEqual(shot(c), ["package", "/demo/porch.svg"]);
+  await c.put({ "binary_sensor.package": { attributes: { note: 1 } } }); assert.equal(asked.filter((t) => t === "media_source/browse_media").length, 1, "once");
+  c.done();
+});

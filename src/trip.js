@@ -12,7 +12,7 @@ const WORTH = 900;     // a trip shorter than this is not told about afterwards
 const TOLD = 3600, LONGEST = 12 * 3600; // how long "while you were out" stands after somebody is back, at least and at most
 export const GOING = 120, COMING = 300; // the household itself, walking out and coming home, is no event
 const SAME = 300;      // seen again within this: the same visit
-const PARCEL = 600;    // a visit this close to a package brought it
+export const PARCEL = 600;    // a visit this close to a package brought it
 const STILL = 900;     // movement again within this: the same stretch
 const SETTLE = 300;    // a robot has parked, a hall has emptied: a sensor may lag this long
 const AGAIN = 3600;    // the same leak sensor again within this: the same leak

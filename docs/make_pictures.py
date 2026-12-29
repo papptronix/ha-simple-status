@@ -18,7 +18,7 @@ try:
             pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
             pg.goto(f"http://127.0.0.1:8097/demo/?s={moment}&bare=1&own&look={look}&height={card}px")
             pg.wait_for_selector("simple-status-card h1")
-            dark = moment in "ABDGMN"
+            dark = moment in "ABDGMNQ"
             pg.wait_for_timeout(300)
             tint = pg.evaluate("getComputedStyle(document.querySelector('hui-view-background')).backgroundColor")  # (a page of the card's own: all of it is its paper)
             if bar:
@@ -51,6 +51,9 @@ try:
         fan(b, [shot("F", 390, 790, 700), shot("E", 390, 790, 700), shot("G", 390, 790, 700)], HERE / "away.png")
 
         fan(b, [shot("M", 390, 790, 700), shot("M", 390, 790, 700, drag=18.5), shot("M", 390, 790, 700, drag=14.2)], HERE / "visits.png")
+
+        # A package at the door: at rest, on the line with who brought it (its dot stands clear of now), and in another look.
+        fan(b, [shot("Q", 390, 790, 700), shot("Q", 390, 790, 700, drag=20.1), shot("Q", 390, 790, 700, look="one-thing")], HERE / "package.png")
 
         # What is timely: a bed that is on, its number touched, and what is usually switched on about now.
         fan(b, [shot("N", 390, 790, 700), shot("N", 390, 790, 700, "climate.sams_bed"), shot("O", 390, 790, 700)], HERE / "timely.png")

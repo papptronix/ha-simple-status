@@ -240,3 +240,52 @@ test("the hours Home Assistant was off during an earlier time out today are foun
   assert.equal(await lookBack(on.hass, b.world, NOW), false);
   assert.equal(on.asked.length, n);
 });
+
+const BOX = "binary_sensor.parcel", OPT = { package: { entity: BOX, where: "at the door", camera: "camera.porch", path: "/cams?camera=porch" } };
+/** Somebody home all day; the parcel sensor says there is one from h hours ago (until `till`), and what each was. */
+const parcel = ({ h = 2, till = null, said = [], files = [], opened = [], words = {}, options = OPT } = {}) => {
+  const rows = [[ago(100), "off"], [ago(h), "on"], ...(till !== null ? [[ago(till), "off"]] : [])], l = used(...opened);
+  const m = house({ areas: { hall: "Hall" }, things: { [BOX]: ["Parcel", null, {}, rows.at(-1)[1], rows.at(-1)[0]], "lock.front": lock("Front door", l) }, history: { [BOX]: rows, "lock.front": l }, options, rec: rec(files, words) });
+  m.world.parcels = said.map(([t, what]) => ({ t: ago(t), what }));
+  return m;
+};
+const pic = (...a) => `/media/local/bestnest/${NAME}/${file(...a)}`, brief = (m) => m.marks().map((e) => [e.t, e.kind, e.words]);
+
+test("a package that came while somebody was home: whoever was at the door's camera just before it brought it, also when the household opens a door right after", () => {
+  const m = parcel({ h: 2, said: [[2, "two boxes by the door"]], opened: [1.99], files: [file(2.03, "porch", "person"), file(2.02, "street_side", "person", "Street"), file(2.01, "garden", "person")] });
+  const [a, ...rest] = m.marks();
+  assert.deepEqual(rest, []);
+  assert.deepEqual([a.t, a.end, a.box, a.kind, a.words, a.place], [ago(2.03), ago(2), ago(2), "package", "two boxes by the door", "Porch"]);
+  assert.deepEqual(a.pics, [pic(2.03, "porch", "person"), "camera.porch"], "the delivery, and the porch as it is now");
+  assert.equal(a.path, `/best-nest?camera=porch&day=${NAME}&event=${encodeURIComponent(base(2.03, "porch", "person"))}`);
+  // Taken in: the mark stays, with the delivery's picture and not the empty porch.
+  assert.deepEqual(parcel({ h: 2, till: 1, said: [[2, "two boxes by the door"]], opened: [1.99], files: [file(2.03, "porch", "person")] }).marks().map((e) => [e.kind, e.words, e.pics]), [["package", "two boxes by the door", [pic(2.03, "porch", "person")]]]);
+  // What the camera wrote says more than what was found.
+  assert.equal(parcel({ h: 2, said: [[2, "a box"]], opened: [1.99], files: [file(2.03, "porch", "person")], words: { [base(2.03, "porch", "person")]: "Courier with two boxes" } }).marks()[0].words, "Courier with two boxes");
+});
+
+test("nobody was seen bringing it: the package has a mark of its own, and nobody else is made its courier", () => {
+  // One of the household, come out by the front door a minute before; and somebody in the garden, where no package was put.
+  const m = parcel({ h: 2, said: [[2, "a box"]], opened: [2.04], files: [file(2.03, "porch", "person"), file(2.1, "garden", "person")] });
+  assert.deepEqual(m.marks().map((e) => [e.t, e.kind, e.words, e.pics]), [[ago(2.1), "seen", "", [pic(2.1, "garden", "person")]], [ago(2), "package", "a box", ["camera.porch"]]]);
+  // Another sensor says only that there is one; and with no camera named in its page, whoever was seen last before it.
+  const plain = { package: { entity: BOX, where: "at the door", path: "/x" } };
+  assert.deepEqual(parcel({ h: 2, options: plain }).marks().map((e) => [e.t, e.kind, e.words, e.place, e.pics, e.path]), [[ago(2), "package", "", "at the door", [], "/x"]]);
+  assert.deepEqual(brief(parcel({ h: 2, options: plain, opened: [1.99], files: [file(2.05, "drive", "person"), file(2.02, "steps", "person")] })), [[ago(2.05), "seen", ""], [ago(2.02), "package", ""]]);
+});
+
+test("one more beside a package that lies there: told where somebody brought it, not where the household moves a box", () => {
+  const seen = file(2.03, "porch", "person"), first = [6, "a box"];
+  assert.deepEqual(brief(parcel({ h: 6, said: [first, [2, "a tube"]], opened: [1.99], files: [seen] })), [[ago(6), "package", "a box"], [ago(2.03), "package", "a tube"]]);
+  assert.deepEqual(brief(parcel({ h: 6, said: [first, [2, "the same box, moved"]], opened: [2.05], files: [seen] })), [[ago(6), "package", "a box"]], "the front door had opened before: they are taking it in");
+  assert.deepEqual(brief(parcel({ h: 6, said: [first, [2, "a tube"]] })), [[ago(6), "package", "a box"], [ago(2), "package", "a tube"]], "found by a look, and nobody was about");
+});
+
+test("a visit that is on the line already becomes the package it brought, once; and a day that was turned back to has them too", () => {
+  const m = parcel({ h: 2, said: [[2, "a box"]], files: [file(2.03, "porch", "ring,person"), file(1.5, "porch", "person")] });
+  assert.deepEqual(brief(m), [[ago(2.03), "package", "a box"], [ago(1.5), "seen", ""]]);
+  assert.deepEqual(marks(m.world, START - DAY, START - 60), [], "not on the day before");
+  const old = parcel({ h: 30, till: 26, said: [[30, "a box"]] });
+  assert.deepEqual(marks(old.world, START - DAY, START - 60).map((e) => [e.t, e.kind, e.pics]), [[ago(30), "package", []]]);
+  assert.deepEqual(brief(old), []);
+});

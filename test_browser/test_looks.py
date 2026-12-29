@@ -42,7 +42,7 @@ def move(pg, *path, hold=0, lift=True):
 @pytest.mark.parametrize("size", SIZES)
 def test_all_that_is_said_is_in_sight(page, look, own, size):
     w, h = SIZES[size]
-    for moment in "ABDEFHIMOS":
+    for moment in "ABDEFHIMOQS":
         pg = page(moment, engine="webkit", width=w, height=h, own=own, look=look)
         pg.wait_for_timeout(500)
         assert pg.evaluate(OUT) == [], moment
@@ -249,3 +249,46 @@ def test_only_what_does_not_answer_has_the_colour_of_a_warning(page, look, theme
     good = pg.locator("simple-status-card .list li:not(.no) > span").first.evaluate(look_of)
     assert bad.evaluate(look_of) == [late, 600] and bad.locator("button").evaluate(look_of) == [late, 600]
     assert row.locator("> span").evaluate(look_of)[0] != late and good[0] != late and good[1] < 600
+
+
+@ALL
+@pytest.mark.parametrize("size", ["folded", "open", "sideways"])
+def test_a_package_at_the_door_is_its_picture_and_a_touch_goes_there(page, look, size):
+    w, h = SIZES[size]
+    pg = page("Q", engine="webkit", width=w, height=h, own=True, look=look)
+    pg.wait_for_timeout(600)
+    pic = pg.locator("simple-status-card .shot, simple-status-card .gl-card").first
+    assert said(pg)[0].startswith("All is well") and pg.locator("simple-status-card img").first.get_attribute("src") == "/demo/porch.svg"
+    box, line = pic.bounding_box(), pg.evaluate("() => { const l = Element.prototype.getBoundingClientRect.call(card.shadowRoot.querySelector('.line')); return [l.top, l.left]; }")  # (Margin's line stands upright, and answers for itself)
+    assert box["height"] > 125 and pg.get_by_role("button", name="See the package").count() == 0
+    assert box["y"] + box["height"] < line[0] + 40 or box["x"] + box["width"] <= line[1] + 1, "it does not lie on the line"
+    pic.click()
+    pg.wait_for_timeout(300)
+    assert pg.url.endswith("/demo/?clip=1") and pg.evaluate(CALLS) == []
+
+
+def test_one_line_the_package_word_and_the_caret_beside_its_picture(page):
+    pg = page("Q", engine="webkit", width=370, height=560, own=True, look="one-line")
+    words = lambda: pg.evaluate("() => { const r = card.shadowRoot, u = r.querySelector('.und').getBoundingClientRect(), s = r.querySelector('.slot').getBoundingClientRect(); return [r.querySelector('.und').textContent, u.bottom <= s.top]; }")
+    line, clear = words()
+    assert clear and "ackage at the front door since 8:56" in line and "3 visits today" in line, "the package is said once, and not counted again"
+    pg.locator("simple-status-card .und button", has_text="ackage").first.click()
+    pg.wait_for_timeout(600)
+    assert words()[1] and pg.locator("simple-status-card .shot").count() == 1 and pg.locator("simple-status-card .cap").count() == 0
+    pg.locator("simple-status-card .more").click()
+    pg.wait_for_timeout(600)
+    assert pg.locator("simple-status-card .shot").count() == 0 and pg.get_by_role("button", name="See the package").count() == 1
+
+
+def test_one_line_a_slide_finds_who_brought_it(page):
+    pg = page("Q", engine="webkit", width=370, height=560, own=True, look="one-line")
+    pg.wait_for_timeout(600)
+    pg.mouse.move(250, 300)
+    pg.mouse.down()
+    for i in range(1, 14):
+        pg.mouse.move(250 - i, 300)
+        pg.wait_for_timeout(40)
+    pg.wait_for_timeout(500)
+    head, line = said(pg)
+    assert head.startswith("Two brown boxes by the door") and line.startswith("8:55 PM") and "driver" in pg.locator("simple-status-card .shot img").get_attribute("src")
+    pg.mouse.up()

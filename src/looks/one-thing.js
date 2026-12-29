@@ -2,6 +2,7 @@
 // something is new, and a button lettered in gold when something needs a hand. Shape and colour say which, before any
 // word is read. Everything small waits in one row at the thumb: how warm it is, a caret for all the rest, and a point
 // that is now. A finger on that row draws the line out of the point.
+import { since } from "../clock.js";
 export const STYLE = `
 :host([look="one-thing"]) .screen { --gold: #F2C14E; --slab: #1D1B18; --edge: transparent; padding: 22px var(--side) 18px; min-height: max(380px, var(--simple-status-height, min(560px, calc(100dvh - 190px)))); } :host([look="one-thing"][own]) .screen { padding-block: 10px; }
 :host([look="one-thing"]) .night .screen, :host([look="one-thing"]) .screen.night { --slab: #1D1E21; --edge: rgba(242,193,78,.34); }
@@ -27,15 +28,16 @@ export const STYLE = `
 :host([look="one-thing"][gl=past]) .wide { container-type: size; }
 
 /* A pile of pictures: what matters most lies on top, and the edges behind it are all that is said of the rest. */
-:host([look="one-thing"][gl=see]) .wide, :host([look="one-thing"][gl=past][gl-pic]) .wide { container-type: size; }
+:host([look="one-thing"]:is([gl=see], [gl=door])) .wide, :host([look="one-thing"][gl=past][gl-pic]) .wide { container-type: size; }
 .gl-card.gl-many { font-size: clamp(16px, min(8.4cqw, 10.5cqh), 42px); line-height: 1.16; }
 .gl-deck { display: none; }
-:host([look="one-thing"][gl=see]) .gl-deck, :host([look="one-thing"][gl=past]) .gl-deck { display: block; position: relative; flex: 0 1 auto; margin: 22px 0 14px; height: min(calc(100cqh - 118px), calc(100cqw * 1.14)); width: min(100cqw, calc((100cqh - 118px) * 1.62)); touch-action: pan-y; }
-:host([look="one-thing"][gl=see]) .top, :host([look="one-thing"][gl=past]) .top { flex: none; height: 82px; } /* (whatever is said under it, the picture holds still) */
+:host([look="one-thing"]:is([gl=see], [gl=door], [gl=past])) .gl-deck { display: block; position: relative; flex: 0 1 auto; margin: 22px 0 14px; height: min(calc(100cqh - 118px), calc(100cqw * 1.14)); width: min(100cqw, calc((100cqh - 118px) * 1.62)); touch-action: pan-y; }
+:host([look="one-thing"]:is([gl=see], [gl=door], [gl=past])) .top { flex: none; height: 82px; } /* (whatever is said under it, the picture holds still) */
 .gl-card { position: absolute; inset: 0; border-radius: 26px; overflow: hidden; background: var(--rule); transform-origin: 50% 0; --d: max(0, calc(var(--i, 0) - var(--p, 0))); transform: translateY(calc(var(--d) * -7.5px)) scale(calc(1 - var(--d) * .055)); z-index: calc(9 - var(--i, 0)); transition: transform .32s cubic-bezier(.2,.8,.25,1), opacity .2s; box-shadow: 0 0 0 2.5px var(--bg); -webkit-user-select: none; user-select: none; }
 .gl-card.gl-held, .gl-card.gl-near { transition: none; }
 .gl-card::after { content: ""; position: absolute; inset: 0; background: var(--bg); opacity: calc(min(1, var(--d)) * .34 + max(0, calc(var(--d) - 1)) * .2); transition: opacity .32s; pointer-events: none; }
 .gl-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; display: block; pointer-events: none; }
+:host([look="one-thing"][gl=door]) .gl-card img { object-position: 50% 82%; }
 .gl-card.gl-words { background: #E7DFCF; color: #1D1B18; display: flex; align-items: center; justify-content: center; padding: 26px; font-size: clamp(17px, min(10.6cqw, 13.5cqh), 54px); line-height: 1.12; letter-spacing: -.02em; font-weight: 500; text-align: center; text-wrap: balance; }
 .gl-card.gl-key { background: var(--slab); }
 .gl-card.gl-go { opacity: 0; transition: opacity .16s; pointer-events: none; }
@@ -163,6 +165,10 @@ export function lay(P) {
     if (one) return this._glOne(said, one, o);
     if (v.note) return this._glNote(said, o);
     if (v.open) { this._glMode = "open"; return [this._glRow(said, o, 'data-act="proof"') + (v.open === "list" ? `<h1>${this._parts(said.hero, "hero")}</h1>${this._list(said)}` : this._glAll(said, nx, this._parts(said.hero, "then"), o)), null]; }
+    if (said.tone === "calm" && s?.shot) { // (a package at the door: what it looks like is the one thing)
+      this._glMode = "door"; this._glPile = [{ key: `door ${said.package.since}`, pic: { url: s.shot.url, id: s.shot.id }, path: s.shot.open && this._world.opts.package.path }];
+      return [`${this._glRow(said, o)}<h1 class="gl-cap"><button data-act="proof">${esc(hero)}</button></h1><p class="gl-sub">${esc(`Package ${this._world.opts.package.where || "at the door"} since ${since(said.package.since, now, this._world.tz, { ...o, ampm: false })}`)}</p>`, null];
+    }
     if (said.tone === "calm") { this._glMode = "calm"; return [`${this._glRow(said, o)}<h1 class="${size(hero, true)}"><button data-act="proof">${esc(hero)}</button></h1>`, s?.keys?.length ? { say: "", keys: s.keys, link: s.link } : null]; }
     const key = said.go && s?.keys?.length, more = pile(this).length;
     if (more && this._glUnder > performance.now()) { const p = this._glSee(said, now, o, { key: "slab", slab: true }); if (p) return p; }
@@ -230,7 +236,8 @@ export function lay(P) {
         c = document.createElement("div"); c._glKey = it.key; c.className = `gl-card${it.slab ? " gl-key" : it.pic ? "" : it.words.length > 38 ? " gl-words gl-many" : " gl-words"}`;
         if (it.pic) { const m = new Image(); m.alt = ""; m.dataset.pic = it.pic.id || ""; m.src = it.pic.url; c.append(m); } else if (it.words) c.append(it.words);
         deck.append(c); if (deck.children.length > 1 && !i && c.animate) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 130 });
-      } else if (it.pic && !c.querySelector("img")) { const m = new Image(); m.alt = ""; m.src = it.pic.url; c.className = "gl-card"; c.replaceChildren(m); }
+      } else if (it.pic && this._glMode === "door") { const m = c.querySelector("img"); if (m.dataset.pic !== it.pic.id) { m.dataset.pic = it.pic.id; m.src = it.pic.url; } } // (the porch, looked at anew)
+      else if (it.pic && !c.querySelector("img")) { const m = new Image(); m.alt = ""; m.src = it.pic.url; c.className = "gl-card"; c.replaceChildren(m); }
       c.style.setProperty("--i", i); c._glPath = it.path;
       const opens = !i && !it.slab && !!it.path; c.toggleAttribute("inert", i > 0); for (const [k, v] of [["role", "button"], ["tabindex", "0"], ["aria-label", `${this.shadowRoot.querySelector("h1")?.textContent || "What is new"} Open it`]]) if (opens) c.setAttribute(k, v); else c.removeAttribute(k);
     });
@@ -274,7 +281,7 @@ export function lay(P) {
       if (performance.now() - (this._glNo || -1e4) < 350) return;
       const act = e.composedPath().find((n) => n.dataset && n.dataset.act)?.dataset.act;
       if (act === "seen") { this._view.open = null; this._goAt = 0; }
-      if (!act && (this._glMode === "see" || this._glMode === "past")) { const c = e.composedPath().find((n) => n._glKey); if (c?._glKey === "slab") { this._glUnder = 0; this._refresh(); } else if (c) { const x = [...this._events, ...this._marks].find((y) => y.key === c._glKey); if (x) this._go(x.path); } return; }
+      if (!act && ["see", "past", "door"].includes(this._glMode)) { const c = e.composedPath().find((n) => n._glKey); if (c && this._glMode === "door") this._go(c._glPath); else if (c?._glKey === "slab") { this._glUnder = 0; this._refresh(); } else if (c) { const x = [...this._events, ...this._marks].find((y) => y.key === c._glKey); if (x) this._go(x.path); } return; }
     }
     return _click.call(this, e);
   };

@@ -43,7 +43,7 @@ export function bedStep(hass, entity, keep) {
 export const side = (step, value = step?.value) => (step?.side ? `${step.side === "low" ? "heat" : "cool"} to ${value}°` : "");
 
 /**
- * -> { title, text, open: the entity whose own dialog the title opens, keys: [{ label, calls, ask, quiet, act }], step, picture,
+ * -> { title, text, open: the entity whose own dialog the title opens, keys: [{ label, calls, ask, quiet, act }], step,
  * words: the text as parts, where names in it can be touched themselves ({ t, k }) }
  * or null when there is nothing (any more) to touch by that name. keep: the side of a thermostat in Auto to stay on.
  */
@@ -52,7 +52,7 @@ export function touch(w, said, k, T, hass, keep) {
   const from = (f) => (f.atLeast ? "" : ` since ${since(f.since, T, w.tz, { h12, ampm: false })}`);
   if (k === "package") {
     const p = said.package;
-    return p && { title: "Package", text: `${p.where || "at the door"} since ${since(p.since, T, w.tz, { h12, ampm: false })}`, picture: p.camera, keys: p.path ? [{ label: "See the package", act: "package" }] : [] };
+    return p && { title: "Package", text: `${p.where || "at the door"} since ${since(p.since, T, w.tz, { h12, ampm: false })}`, keys: p.path ? [{ label: "See the package", act: "package" }] : [] };
   }
   const a = said.aside.find((x) => x.key === k);
   if (a) { // left as it is, called normal, or a danger that was silenced

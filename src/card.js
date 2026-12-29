@@ -169,7 +169,7 @@ class SimpleStatusCard extends HTMLElement {
       const n = Object.keys(h.states || {}).length;
       if (n > this._count) this._born(h, prev?.states);
       this._count = n;
-      if (!this._stale) { if (keepUp(this._world, h, this._kept, this._watch)) changed = true; this._kept = h.states; }
+      if (!this._stale) { const had = this._world.parcels?.length; if (keepUp(this._world, h, this._kept, this._watch)) changed = true; this._kept = h.states; if (this._world.parcels?.length > had) this._record(); /* (who brought it was recorded a minute ago) */ }
       else if (on && this._danger(h)) this._thaw(); // (a danger does not wait for the reading)
     }
     if (!prev || h.states !== prev.states) {
@@ -797,7 +797,7 @@ class SimpleStatusCard extends HTMLElement {
     this._next = nx;
 
     const at = away && live && this._pick !== null && said.tone !== "alarm" ? this._events.find((e) => e.key === this._pick && !e.going) : null; // a thing of the trip, touched or under the finger
-    let html, s; // s: what stands in the one place for buttons { say, link, keys, step, picture }
+    let html, s; // s: what stands in the one place for buttons { say, link, keys, step, shot }
     if (!live && T > now) [html, s] = this._later(nx, T, o);
     else if (!live) [html, s] = this._earlier(said, T, now, o, held);
     else if (at) [html, s] = this._earlier(say(w, Math.min(at.t, now), { live: false, alone: !!away.out, teach: this._teach, doubt: this._doubt, past: this._past }), at.t, now, o, null, at);
@@ -806,7 +806,7 @@ class SimpleStatusCard extends HTMLElement {
     // A tap counts only once the screen under it has settled: what is said, what is touched or opened, and what the
     // buttons would do. (Not how long a thing has lasted: that changes every minute and is no new screen.)
     this._keys = s?.keys || [];
-    const sig = JSON.stringify([live ? said.key : "", away ? [away.from, away.out, this._pick, this._news.map((e) => e.key)] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key]);
+    const sig = JSON.stringify([live ? said.key : "", away ? [away.from, away.out, this._pick, this._news.map((e) => e.key)] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key, s?.shot?.act]);
     if (sig !== this._sig) { this._sig = sig; this._goAt = performance.now(); v.armed = null; }
     // Full ink is live, faded is not: the past on the line, and a screen that stands where the house was last heard. Danger stays red.
     const how = [dark ? "night" : "", live && said.tone === "alarm" ? "alarm" : "", !live || at || (st && said.tone !== "alarm") ? "then" : ""].filter(Boolean).join(" ");
@@ -967,8 +967,16 @@ class SimpleStatusCard extends HTMLElement {
     if (said.why && !(tr && e)) h += `<p class="why">${tied(esc(said.why))}</p>`;
     if (said.body.length && !e && !tr) h += `<p class="body">${esc(text(said.body))}</p>`;
     if (e || tr) return [h, it ? it.s : null];
-    const box = said.package?.path && Math.abs(said.package.since - T) <= SNAP;
-    return [h, box ? { say: "", keys: [{ label: "See the package", act: "package" }] } : null];
+    return [h, calm && said.package && Math.abs(said.package.since - T) <= SNAP ? this._parcel(said, true) : null];
+  }
+  /**
+   * The package at the door, as the one thing under the sentence: its picture, else the button that leads to it. Now it is
+   * the porch as it was last looked at, and a touch opens that camera; in the past it is the picture of its mark on the line.
+   */
+  _parcel(said, then = false) {
+    const p = said.package, e = this._marks.find((m) => m.box && Math.abs(m.box - p.since) < 5), pic = (!then && p.camera && this._picOf({ pics: [p.camera] })) || (e && this._picOf(e)), what = "The picture of the package";
+    if (pic && !this._view.open) return { say: "", keys: [], shot: then ? { ...pic, what, line: "", open: ours(e.path), of: e.key } : { ...pic, what, line: "", open: ours(p.path), act: "package" } };
+    return p.path ? { say: "", keys: [{ label: "See the package", act: "package", quiet: !then }] } : null;
   }
 
   /**
@@ -1003,13 +1011,13 @@ class SimpleStatusCard extends HTMLElement {
     if (this._pick !== null && said.tone !== "alarm") { const e = this._events.find((x) => x.key === this._pick); if (e) return this._shot(e, false, this._world.tz, o); } // on a trip with a loose end: the picture that was touched
     const v = this._view, go = said.go && said.go.calls.length ? { label: said.go.label, calls: said.go.calls, ask: said.go.calls.some((c) => c.ask) } : null;
     if (said.tone === "alarm") return { say: "", after: `${go ? "" : `${esc(said.does || "The house has nothing it can shut off for this.")} `}<button class="u" data-act="silence">Silence for 10 minutes</button> · <button class="u" data-act="handled">It’s handled</button>`, keys: go ? [go] : [] };
-    if (one) return { say: `${this._name(one)} ${this._words(one)}`.trim(), keys: one.keys, step: one.step, picture: one.picture };
+    if (one) { const p = v.sel === "package" ? this._parcel(said) : null; return p?.shot ? p : { say: `${this._name(one)} ${this._words(one)}`.trim(), keys: one.keys, step: one.step }; } // (its picture says more than its name, which was touched)
     if (v.open === "list") return v.note ? { say: "", keys: [] } : null;
     const m = this._trip?.out ? null : nx.offer, offer = m ? { label: cap(m.name), move: m.entity, ask: true, quiet: true, does: m.does } : null, unusual = m && `Usually around ${esc(clock(about(m.t), this._world.tz, { ...o, ampm: false }))}`;
     if (go) return { say: esc(said.does), keys: [go] };
     if (offer) return { say: said.does ? esc(said.does) : unusual, link: ["offer-skip", isNight(now, this._world.tz) ? "Not tonight" : "Not today", m.entity], keys: [offer] };
     if (said.does) return { say: esc(said.does), keys: [] };
-    if (said.package?.path && said.tone === "calm") return { say: "", keys: [{ label: "See the package", act: "package", quiet: true }] };
+    if (said.package && said.tone === "calm") { const s = this._parcel(said); if (s) return s; }
     return v.note ? { say: "", keys: [] } : null;
   }
   _slot(s, off) {
@@ -1017,9 +1025,9 @@ class SimpleStatusCard extends HTMLElement {
     if (!s) { this._shown = null; return ""; }
     const armed = s.keys.find((k) => v.armed === this._id(k));
     let say = v.note ? (s.after ? "" : esc(v.note)) : armed?.does ? esc(cap(armed.does)) : s.say, link = v.note ? v.more : s.link; // (in danger a note stands once, in the line under the button)
-    let h = s.picture ? this._picture(s.picture) : "";
+    let h = "";
     if (s.shot?.id !== this._shown?.id) this._shown = { id: s.shot?.id, was: this._shown?.url }; // (the picture before it stays under it while it comes: never an empty frame, see .shot)
-    if (s.shot) { const was = this._shown.was; this._shown.url = s.shot.url; h = `<button class="shot" data-act="event" aria-label="${esc(s.shot.what)}"${s.shot.of ? ` data-k="${esc(s.shot.of)}"` : ""}${was ? ` style="background-image:url(&quot;${esc(was)}&quot;)"` : ""}${s.shot.open ? "" : " disabled"}><img src="${esc(s.shot.url)}" data-pic="${esc(s.shot.id)}" alt=""></button>`; }
+    if (s.shot) { const was = this._shown.was; this._shown.url = s.shot.url; h = `<button class="shot" data-act="${s.shot.act || "event"}" aria-label="${esc(s.shot.what)}"${s.shot.of ? ` data-k="${esc(s.shot.of)}"` : ""}${was ? ` style="background-image:url(&quot;${esc(was)}&quot;)"` : ""}${s.shot.open ? "" : " disabled"}><img src="${esc(s.shot.url)}" data-pic="${esc(s.shot.id)}" alt=""></button>`; }
     // A key that stands as a quiet word at the end of the line (a bed's "Turn off"), where no other word stands: the row under it stays one row.
     const li = link ? -1 : s.keys.findIndex((k) => k.link), lk = s.keys[li], busy = lk && this._doing(lk);
     if (say || link || lk) h += `<div class="cap${/class="u n"/.test(say || "") ? " names" : ""}"><span>${tied(say || "")}</span>${link ? `<button data-act="${esc(link[0])}" data-k="${esc(link[2] || "")}">${esc(link[1])}</button>` : lk ? `<button data-act="do" data-k="${li}"${busy || off ? " disabled" : ""}>${esc(busy || lk.label)}</button>` : ""}</div>`;
@@ -1028,11 +1036,6 @@ class SimpleStatusCard extends HTMLElement {
     if (s.keys.some((k) => k !== lk)) h += `<div class="row">${s.keys.map((k, i) => { if (k === lk) return ""; const a = k === armed, at = this._doing(k); return `<button class="go${k.quiet ? " quiet" : ""}${a ? " armed" : ""}" data-act="do" data-k="${i}"${at || off ? " disabled" : ""}>${esc(at || (a ? (k.move ? "Tap again to start" : `Tap again to ${lower(k.label)}`) : k.label))}</button>`; }).join("")}</div>`;
     if (s.after) h += `<div class="does">${v.note ? `${esc(v.note)} ` : ""}${s.after}</div>`;
     return h;
-  }
-  _picture(camera) {
-    const pic = this._hass.states[camera]?.attributes?.entity_picture;
-    if (!ours(pic)) return ""; // only a picture of this Home Assistant itself
-    return `<button class="clip" data-act="package" aria-label="The picture of the package"><img src="${esc(pic)}" alt=""></button>`;
   }
 
   /** The day: thick while somebody was home, amber where something was left too long, and the names of what comes next. */

@@ -73,13 +73,23 @@ export function look(hass, opts) {
 }
 /** What a reading found, as one string: while it stays the same there is nothing new to read (a registry handed anew, a sensor the card does not read). */
 export const shape = (found) => JSON.stringify([found.units.map((u) => [u.key, u.kind, u.name, u.label, u.area, u.place, u.ents, u.act, u.cls, u.quiet, u.plain, u.play, u.progress]), [...found.motion].map(([a, es]) => [a, [...es]]), [...found.inside], found.timeline, found.eyes, found.nest]);
+/**
+ * What a package sensor says beside "there is one": when the newest was seen and what it is (`seen_at`, `what`: Best Nest
+ * Camera's). So a second one beside the first is known too, and what each was once it is taken in. -> whether it is a new one
+ */
+function parcel(world, state, attributes) {
+  const t = state === "on" ? Date.parse(attributes?.seen_at) / 1000 : NaN, what = typeof attributes?.what === "string" ? attributes.what.trim() : "";
+  if (!Number.isFinite(t) || (world.parcels ||= []).some((p) => Math.abs(p.t - t) < 5)) return false;
+  world.parcels.push({ t, what }); return true;
+}
 /** The home as the engine takes it, with what was read of its past (nothing: the present alone). */
 function build(hass, opts, now, found, { main, seen, warm, caught } = {}) {
-  const history = {}, climate = {};
+  const history = {}, climate = {}, box = opts.package?.entity;
   for (const part of [main, seen]) for (const [e, rows] of Object.entries(part || {})) if (Array.isArray(rows)) history[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lc ?? r.lu, r.s]);
-  for (const [e, rows] of Object.entries(warm || {})) if (Array.isArray(rows)) climate[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lu, reading(r.a)]);
+  for (const [e, rows] of Object.entries(warm || {})) if (Array.isArray(rows) && e !== box) climate[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lu, reading(r.a)]);
   const world = new World(found, { history, states: hass.states, now, start: now - DAYS * 86400, tz: hass.config?.time_zone, opts, climate, unit: hass.config?.unit_system?.temperature, me: hass.user?.id || null });
-  world.sightings = []; world.gaps = []; world.recorded = [];
+  world.sightings = []; world.gaps = []; world.recorded = []; world.parcels = [];
+  if (box) for (const r of [...(Array.isArray(warm?.[box]) ? warm[box] : []), { s: hass.states?.[box]?.state, a: hass.states?.[box]?.attributes }]) parcel(world, r?.s, r?.a);
   caughtBy(world, caught);
   return world;
 }
@@ -98,7 +108,7 @@ export async function load(hass, opts, now) {
   const found = look(hass, opts), { ids, motion } = followed(found), start = now - DAYS * 86400;
   const heat = found.units.filter((u) => u.kind === "climate").map((u) => u.key);
   const ask = (entity_ids, from, more) => past(hass, entity_ids, from, now, more);
-  if (opts.package?.entity && hass.states?.[opts.package.entity]) ids.push(opts.package.entity); // since when it has been there
+  if (opts.package?.entity && hass.states?.[opts.package.entity]) { ids.push(opts.package.entity); heat.push(opts.package.entity); } // since when it has been there; and of the last two days what each was (asked with the thermostats: no question more)
   const [main, seen, warm, caught] = await Promise.all([quiet(ask(ids, start)), quiet(ask(motion.filter((e) => !ids.includes(e)), now - MOVED)), quiet(ask(heat, now - 2 * 86400, { minimal_response: false, no_attributes: false })), quiet(ask(Object.keys(found.eyes), now - CAUGHT, { minimal_response: false, no_attributes: false }))]);
   return { world: build(hass, opts, now, found, { main, seen, warm, caught }), found, past: main !== null && main !== NONE, none: main === NONE };
 }
@@ -317,6 +327,7 @@ export function keepUp(world, hass, before, watch, unseen = false) {
     if (s === was[e]) continue;
     const t = s ? Date.parse(s.last_changed) / 1000 : stamp; // (no stamp of its own: it arrived now, and says nothing about when it changed)
     if (world.push(e, s ? s.state : "unavailable", t, stamp, unseen)) changed = true; // (stamped ahead of this clock: it arrived now)
+    if (s && e === world.opts.package?.entity && parcel(world, s.state, s.attributes)) changed = true;
     if (e.startsWith("climate.") && s) {
       const rows = (world.climate[e] ||= []), r = reading(s.attributes), last = rows[rows.length - 1]?.[1];
       if (!last || last.action !== r.action || last.current !== r.current || last.target !== r.target) { rows.push([Math.max(stamp, (rows[rows.length - 1]?.[0] || 0) + 0.001), r]); changed = true; }

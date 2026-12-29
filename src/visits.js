@@ -4,7 +4,7 @@
 // the zone of the picture it was in), another timeline sensor's entries, or the cameras' and doorbells' own entities.
 // The household itself is left out as far as that can be told: no name is known, only doors and phones.
 import { wall } from "./clock.js";
-import { bare, brought, COMING, GOING, happened, headline, label, NOBODY, noted, told, trips, way, words } from "./trip.js";
+import { bare, brought, COMING, GOING, happened, headline, label, NOBODY, noted, PARCEL, told, trips, way, words } from "./trip.js";
 import { cap } from "./say.js";
 import { inside, norm } from "./world.js";
 
@@ -35,27 +35,39 @@ export function recorded(titles, day, t0, tz, told = {}) {
 }
 
 /**
+ * What a camera outside saw, one for each time: { t, kind, cam: which camera, place, words, pics, path, mine: of the
+ * household, by what was seen }. A person or a ring: not in the street, not indoors, and not what the camera itself
+ * called nobody. free: from a sensor that lists what counts already.
+ */
+function outdoors(w) {
+  const indoors = (name) => inside(name) ?? w.indoors(name), title = (cam) => cam.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  if (w.nest) {
+    const seen = (w.recorded || []).filter((r) => (r.kinds.includes("person") || r.kinds.includes("ring")) && !(r.zones.length && r.zones.every((z) => STREET.test(norm(z)))) && !(indoors(r.cam) || (r.zones.length && r.zones.every((z) => inside(z)))) && !(NOBODY.test(r.words) && !r.kinds.includes("ring")))
+      .map((r) => ({ ...r, kind: r.kinds.includes("ring") ? "ring" : "seen", place: title(r.cam), mine: r.kinds.includes("open") || r.kinds.includes("unlock") }));
+    return { seen, free: false };
+  }
+  if (w.timeline) return { seen: noted(w.states[w.timeline]?.attributes?.entries).filter((e) => e.kind !== "door").map((e) => ({ ...e, cam: e.cam || e.place })), free: true }; // (its entries, as they are)
+  return { seen: (w.sightings || []).filter((x) => x.kind === "ring" || !indoors(x.place)).map((x) => ({ ...x, cam: x.place })), free: false };
+}
+
+/** When the household itself was at a door: one of the house that opened, a lock, one of them coming or going. */
+function household(w) {
+  const ways = w.units.filter(way); // (a room's own door is no way out: who opens it is not on the way to a camera outside)
+  return [...ways.flatMap((u) => w.line(u).filter(([, on], i, l) => on && i && l[i - 1][1] === false)), ...w.units.filter((u) => u.kind === "person").flatMap((u) => w.line(u).filter((r) => r[1] !== null).filter((r, i, l) => i && l[i - 1][1] !== r[1]))].map((r) => r[0]);
+}
+
+/**
  * Who came by between `from` and now, beside what the trips tell (trs: trips()):
  * [{ t, end, kind: "seen" | "ring", place, words, pics, path, open: a camera to open, of: what it was put together from }].
- * A person at a camera outside, or a ring: not in the street, not indoors, and not what the camera itself called nobody.
- * One camera again within ten minutes is the same visit. While somebody is home the household is left out: a visit
- * that began within three minutes of a door of the house, a lock or the garage opening, or of one of them coming or
- * going, and a recording made because a door opened. A ring always counts.
+ * A person at a camera outside, or a ring (see outdoors). One camera again within ten minutes is the same visit. While
+ * somebody is home the household is left out: a visit that began within three minutes of a door of the house, a lock or
+ * the garage opening, or of one of them coming or going, and a recording made because a door opened. A ring always
+ * counts, and so does who brought a package (see parcels).
  */
-export function visits(w, from, now, trs = trips(w, from, now)) {
+export function visits(w, from, now, trs = trips(w, from, now), { seen, free } = outdoors(w)) {
   // The house stood empty ("out"), the household was just leaving it or about to be back (as a trip takes it), or somebody was home.
   const part = (t) => { const tr = trs.find((x) => t >= x.from && t <= x.to); return !tr ? "home" : t < tr.from + GOING ? "going" : !tr.out && t > tr.to - COMING ? "coming" : "out"; };
-  const ways = w.units.filter(way); // (a room's own door is no way out: who opens it is not on the way to a camera outside)
-  const own = [...ways.flatMap((u) => w.line(u).filter(([, on], i, l) => on && i && l[i - 1][1] === false)), ...w.units.filter((u) => u.kind === "person").flatMap((u) => w.line(u).filter((r) => r[1] !== null).filter((r, i, l) => i && l[i - 1][1] !== r[1]))].map((r) => r[0]);
-  const ours = (t) => own.some((x) => Math.abs(x - t) <= NEAR);
-  const indoors = (name) => inside(name) ?? w.indoors(name), title = (cam) => cam.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-  // What a camera saw, one for each time: { t, kind, cam: which camera, place, words, pics, path, mine: of the household, by what was seen }.
-  let seen, free = false;
-  if (w.nest) {
-    seen = (w.recorded || []).filter((r) => (r.kinds.includes("person") || r.kinds.includes("ring")) && !(r.zones.length && r.zones.every((z) => STREET.test(norm(z)))) && !(indoors(r.cam) || (r.zones.length && r.zones.every((z) => inside(z)))) && !(NOBODY.test(r.words) && !r.kinds.includes("ring")))
-      .map((r) => ({ ...r, kind: r.kinds.includes("ring") ? "ring" : "seen", place: title(r.cam), mine: r.kinds.includes("open") || r.kinds.includes("unlock") }));
-  } else if (w.timeline) { seen = noted(w.states[w.timeline]?.attributes?.entries).filter((e) => e.kind !== "door").map((e) => ({ ...e, cam: e.cam || e.place })); free = true; } // (its entries, as they are)
-  else seen = (w.sightings || []).filter((x) => x.kind === "ring" || !indoors(x.place)).map((x) => ({ ...x, cam: x.place }));
+  const own = household(w), ours = (t) => own.some((x) => Math.abs(x - t) <= NEAR);
   const groups = [], last = new Map();
   for (const x of seen.filter((s) => s.t >= from && s.t <= now).sort((a, b) => a.t - b.t)) {
     const g = last.get(x.cam);
@@ -80,7 +92,7 @@ export function visits(w, from, now, trs = trips(w, from, now)) {
  * entry's caption, the recording's picture and its place to open.
  */
 export function marks(w, from, now) {
-  const trs = trips(w, from, now), told = trs.flatMap((tr) => happened(w, tr)).filter((e) => (e.end ?? e.t) >= from), seen = visits(w, from, now, trs), rest = [];
+  const trs = trips(w, from, now), told = trs.flatMap((tr) => happened(w, tr)).filter((e) => (e.end ?? e.t) >= from), saw = outdoors(w), seen = visits(w, from, now, trs, saw), rest = [];
   const entries = w.nest ? noted(w.states[w.timeline]?.attributes?.entries, true) : [];
   // (An entry names its recording, or its camera; one of another sensor may name neither: then the camera it is called after.)
   const twin = (v, e) => v.of.some((r) => (e.file ? e.file === `${r.day}/${r.base}` : (e.cam ? e.cam === r.cam : !!e.place && norm(e.place) === norm(r.cam)) && Math.abs(e.t - r.t) < TWIN));
@@ -93,7 +105,34 @@ export function marks(w, from, now) {
   }
   // A package nobody was seen bringing, found while people were home (at night): it has no recording to stand for it.
   for (const e of entries) if (e.kind === "package" && e.after && e.t >= from && e.t <= now && !told.some((m) => m.kind === "package" && Math.abs(m.t - e.t) < TWIN)) rest.push({ ...e, end: e.t, of: [e], key: `package:${Math.round(e.t)}:${e.cam}` });
+  parcels(w, from, now, told, rest, saw.seen);
   return [...told, ...rest].sort((a, b) => a.t - b.t);
+}
+
+/**
+ * Every package has its mark, also one that came while somebody was home, when no trip tells it: who brought it, with
+ * their picture, or (nobody was seen) the package itself. A courier is gone in a minute and the household opens a door to
+ * fetch what they left: so whoever was at the door's camera just before the package lay there is not left out as one of
+ * the household, unless a door had opened before them (then it is one of them, come out). And one more beside a package
+ * that lies there already is not told where they were just at a door: a box that is moved looks like a new one. The
+ * camera that looks at the packages is the one the card's `package` opens (`path`: ?camera=...), where it says so.
+ * box: when the package was found; it is what joins the mark to the package that lies there now.
+ */
+function parcels(w, from, now, told, rest, seen) {
+  const p = w.opts.package; if (!p?.entity) return;
+  const said = w.parcels || [], came = w.series(p.entity).filter(([, s], i, l) => s === "on" && i > 0 && l[i - 1][1] === "off").map(([t]) => ({ t, what: "" }));
+  const all = [...said, ...came.filter((c) => !said.some((x) => Math.abs(x.t - c.t) < TWIN))].sort((a, b) => a.t - b.t), newest = all[all.length - 1], own = household(w), about = (a, b) => own.some((x) => x >= a && x <= b), door = /[?&]camera=([a-z0-9_]+)/i.exec(p.path || "")?.[1] || "";
+  for (const c of all) {
+    if (c.t < from || c.t > now) continue;
+    const near = (m) => c.t - (m.end ?? m.t) <= PARCEL && m.t - c.t <= TWIN, list = [...told, ...rest].filter(near), had = list.find((m) => m.kind === "package");
+    const shows = p.camera && c === newest && w.stateAt(p.entity, w.now)[0] === "on" ? [p.camera] : []; // (that camera shows the porch as it was last looked at: it is this package's picture only while it lies there)
+    if (had) { had.box ||= c.t; continue; }
+    const cam = (x) => (x.of?.[0] || x).cam, at = (x) => cam(x) === door, on = (x) => list.some((m) => m.of?.includes(x) || (cam(m) === x.cam && Math.abs((m.end ?? m.t) - x.t) < TWIN)), who = list.filter((m) => m.kind === "seen" || m.kind === "ring"), by = door ? who.filter(at).pop() : who.pop(); // (somebody in the garden ten minutes before brought nothing to the door)
+    const left = seen.filter((x) => !x.mine && x.t <= c.t && c.t - x.t <= PARCEL && x.t >= from && (!door || at(x)) && !about(x.t - NEAR, x.t) && !on(x)).sort((a, b) => a.t - b.t).pop();
+    if (by && !(left && left.t > (by.end ?? by.t))) { by.kind = "package"; by.box = c.t; by.end = Math.max(by.end ?? by.t, c.t); by.words ||= c.what; by.path ||= p.path; by.pics = [...by.pics, ...shows]; }
+    else if (left) rest.push({ t: left.t, end: c.t, box: c.t, kind: "package", place: left.place, words: left.words || c.what, pics: [...(left.pics || []), ...shows], path: left.path || p.path, open: left.open || "", of: [left], key: `package:${Math.round(left.t)}:${left.cam}` });
+    else if (came.some((x) => Math.abs(x.t - c.t) < TWIN) || !about(c.t - PARCEL, c.t)) rest.push({ t: c.t, end: c.t, box: c.t, kind: "package", place: p.where || "", words: c.what, pics: shows, path: p.path, open: "", of: [], key: `package:${Math.round(c.t)}` });
+  }
 }
 
 /**

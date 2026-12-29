@@ -159,6 +159,17 @@ someone is home** for the outside cameras in its options.
 
 <p align="center"><img src="docs/visits.png" alt="Simple Status at home in the evening, on three phones: “All is well.” and under it “TV on, 3 rooms lit, 4 visits today, 70°”; a finger slid to 6:34 PM, “Someone rang”, “Neighbour with a watering can” and the picture; and to 2:12 PM, when nobody was home, “Gardener raking by the fence”" width="800"></p>
 
+### A package at the door
+
+With a package sensor under `package`, its picture stands under a calm sentence for as long as the package lies there; touch
+it and the page you chose opens. The line keeps every delivery of the day, also those that came while you were home: who
+brought it, with their picture where your cameras have one (Best Nest Camera), else the package itself. The household is
+usually left out of who came by, by the doors that open. A courier is not, also when you open the door right after them.
+A sensor whose attributes say when the newest package was seen (`seen_at`) and what it is (`what`) is told in those words,
+and one more beside the first is a delivery of its own.
+
+<p align="center"><img src="docs/package.png" alt="A package at the door in the evening, on three phones: “All is well.” over the picture of a box by the door; a finger slid to 8:55 PM, “Two brown boxes by the door” and the driver who brought them; and the first again in the look One thing" width="800"></p>
+
 ### While nobody is home
 
 Five minutes after the last one leaves, the card tells the trip: since when you are out, and what happened. The line runs from when you left until now, with a small picture for everyone who came by or rang, a
@@ -301,7 +312,7 @@ None are needed. The first ten are in the card's editor.
 | `locks`, `covers` | For a sensor that only sees a door: the lock or cover that moves it |
 | `motion` | More motion sensors for an area, by its name or id |
 | `protect` | While an entity is on, nothing in these areas (names or ids) is switched: a sleeping baby |
-| `package` | A sensor for a parcel at the door, with a camera and a page to open |
+| `package` | A sensor for a parcel at the door, a camera that shows it while it lies there, and a page to open |
 | `timeline` | A sensor that lists what your cameras saw, with pictures. Best Nest Camera's is found by itself |
 | `schedule` | What your home does by the clock or the sun, in your words |
 | `moves` | Your words for scripts and scenes it suggests |

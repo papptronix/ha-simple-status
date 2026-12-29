@@ -1,4 +1,4 @@
-// Simple Status 0.13.1 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.14.0 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -1469,7 +1469,7 @@ function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone = false, i
   for (const f of x.facts) if (f.held !== void 0) f.when = whenAt(f.held, T, w.tz, { h12 });
   const mute = (a) => a.held === void 0 ? "" : `The sensor has not answered ${silentFor(a.held, T, w.tz, { h12 })}.`;
   const silent = small.filter((f) => f.group === "silent");
-  const parcel = w.opts.package?.entity ? w.stateAt(w.opts.package.entity, T) : null, pack = parcel?.[0] === "on" ? { ...w.opts.package, since: parcel[1] } : null;
+  const parcel2 = w.opts.package?.entity ? w.stateAt(w.opts.package.entity, T) : null, pack = parcel2?.[0] === "on" ? { ...w.opts.package, since: parcel2[1] } : null;
   const look2 = checked(w, T, x, going, past2);
   let tone, hero, why = "", evidence = "", odd = "";
   const where = (a) => a.u.place && a.u.label === a.u.place ? ` in ${a.u.place}` : ` at ${a.u.label || a.u.name}`;
@@ -2022,22 +2022,25 @@ function recorded(titles, day, t0, tz, told2 = {}) {
   }
   return [...by.values()].map(({ has: has2, ...r }) => ({ ...r, pics: ["webp", "jpg"].filter((x) => has2.has(x)).map((x) => `/media/local/bestnest/${day}/${r.base}.${x}`), path: `/best-nest?camera=${r.cam}&day=${day}&event=${encodeURIComponent(r.base)}` })).sort((a, b) => a.t - b.t);
 }
-function visits(w, from, now, trs = trips(w, from, now)) {
+function outdoors(w) {
+  const indoors = (name) => inside(name) ?? w.indoors(name), title = (cam) => cam.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  if (w.nest) {
+    const seen2 = (w.recorded || []).filter((r) => (r.kinds.includes("person") || r.kinds.includes("ring")) && !(r.zones.length && r.zones.every((z) => STREET.test(norm(z)))) && !(indoors(r.cam) || r.zones.length && r.zones.every((z) => inside(z))) && !(NOBODY.test(r.words) && !r.kinds.includes("ring"))).map((r) => ({ ...r, kind: r.kinds.includes("ring") ? "ring" : "seen", place: title(r.cam), mine: r.kinds.includes("open") || r.kinds.includes("unlock") }));
+    return { seen: seen2, free: false };
+  }
+  if (w.timeline) return { seen: noted(w.states[w.timeline]?.attributes?.entries).filter((e) => e.kind !== "door").map((e) => ({ ...e, cam: e.cam || e.place })), free: true };
+  return { seen: (w.sightings || []).filter((x) => x.kind === "ring" || !indoors(x.place)).map((x) => ({ ...x, cam: x.place })), free: false };
+}
+function household(w) {
+  const ways = w.units.filter(way);
+  return [...ways.flatMap((u) => w.line(u).filter(([, on], i, l) => on && i && l[i - 1][1] === false)), ...w.units.filter((u) => u.kind === "person").flatMap((u) => w.line(u).filter((r) => r[1] !== null).filter((r, i, l) => i && l[i - 1][1] !== r[1]))].map((r) => r[0]);
+}
+function visits(w, from, now, trs = trips(w, from, now), { seen: seen2, free } = outdoors(w)) {
   const part = (t) => {
     const tr = trs.find((x) => t >= x.from && t <= x.to);
     return !tr ? "home" : t < tr.from + GOING ? "going" : !tr.out && t > tr.to - COMING ? "coming" : "out";
   };
-  const ways = w.units.filter(way);
-  const own = [...ways.flatMap((u) => w.line(u).filter(([, on], i, l) => on && i && l[i - 1][1] === false)), ...w.units.filter((u) => u.kind === "person").flatMap((u) => w.line(u).filter((r) => r[1] !== null).filter((r, i, l) => i && l[i - 1][1] !== r[1]))].map((r) => r[0]);
-  const ours2 = (t) => own.some((x) => Math.abs(x - t) <= NEAR2);
-  const indoors = (name) => inside(name) ?? w.indoors(name), title = (cam) => cam.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-  let seen2, free = false;
-  if (w.nest) {
-    seen2 = (w.recorded || []).filter((r) => (r.kinds.includes("person") || r.kinds.includes("ring")) && !(r.zones.length && r.zones.every((z) => STREET.test(norm(z)))) && !(indoors(r.cam) || r.zones.length && r.zones.every((z) => inside(z))) && !(NOBODY.test(r.words) && !r.kinds.includes("ring"))).map((r) => ({ ...r, kind: r.kinds.includes("ring") ? "ring" : "seen", place: title(r.cam), mine: r.kinds.includes("open") || r.kinds.includes("unlock") }));
-  } else if (w.timeline) {
-    seen2 = noted(w.states[w.timeline]?.attributes?.entries).filter((e) => e.kind !== "door").map((e) => ({ ...e, cam: e.cam || e.place }));
-    free = true;
-  } else seen2 = (w.sightings || []).filter((x) => x.kind === "ring" || !indoors(x.place)).map((x) => ({ ...x, cam: x.place }));
+  const own = household(w), ours2 = (t) => own.some((x) => Math.abs(x - t) <= NEAR2);
   const groups = [], last2 = /* @__PURE__ */ new Map();
   for (const x of seen2.filter((s) => s.t >= from && s.t <= now).sort((a, b) => a.t - b.t)) {
     const g2 = last2.get(x.cam);
@@ -2060,7 +2063,7 @@ function visits(w, from, now, trs = trips(w, from, now)) {
   return out;
 }
 function marks(w, from, now) {
-  const trs = trips(w, from, now), told2 = trs.flatMap((tr) => happened(w, tr)).filter((e) => (e.end ?? e.t) >= from), seen2 = visits(w, from, now, trs), rest = [];
+  const trs = trips(w, from, now), told2 = trs.flatMap((tr) => happened(w, tr)).filter((e) => (e.end ?? e.t) >= from), saw = outdoors(w), seen2 = visits(w, from, now, trs, saw), rest = [];
   const entries = w.nest ? noted(w.states[w.timeline]?.attributes?.entries, true) : [];
   const twin = (v, e) => v.of.some((r) => e.file ? e.file === `${r.day}/${r.base}` : (e.cam ? e.cam === r.cam : !!e.place && norm(e.place) === norm(r.cam)) && Math.abs(e.t - r.t) < TWIN);
   for (const v of seen2) {
@@ -2079,7 +2082,34 @@ function marks(w, from, now) {
     rest.push({ ...v, ...say2, kind, key: `${v.kind}:${Math.round(v.t)}:${v.of[0].cam}` });
   }
   for (const e of entries) if (e.kind === "package" && e.after && e.t >= from && e.t <= now && !told2.some((m) => m.kind === "package" && Math.abs(m.t - e.t) < TWIN)) rest.push({ ...e, end: e.t, of: [e], key: `package:${Math.round(e.t)}:${e.cam}` });
+  parcels(w, from, now, told2, rest, saw.seen);
   return [...told2, ...rest].sort((a, b) => a.t - b.t);
+}
+function parcels(w, from, now, told2, rest, seen2) {
+  const p = w.opts.package;
+  if (!p?.entity) return;
+  const said = w.parcels || [], came = w.series(p.entity).filter(([, s], i, l) => s === "on" && i > 0 && l[i - 1][1] === "off").map(([t]) => ({ t, what: "" }));
+  const all = [...said, ...came.filter((c) => !said.some((x) => Math.abs(x.t - c.t) < TWIN))].sort((a, b) => a.t - b.t), newest = all[all.length - 1], own = household(w), about2 = (a, b) => own.some((x) => x >= a && x <= b), door = /[?&]camera=([a-z0-9_]+)/i.exec(p.path || "")?.[1] || "";
+  for (const c of all) {
+    if (c.t < from || c.t > now) continue;
+    const near = (m) => c.t - (m.end ?? m.t) <= PARCEL && m.t - c.t <= TWIN, list2 = [...told2, ...rest].filter(near), had = list2.find((m) => m.kind === "package");
+    const shows = p.camera && c === newest && w.stateAt(p.entity, w.now)[0] === "on" ? [p.camera] : [];
+    if (had) {
+      had.box ||= c.t;
+      continue;
+    }
+    const cam = (x) => (x.of?.[0] || x).cam, at2 = (x) => cam(x) === door, on = (x) => list2.some((m) => m.of?.includes(x) || cam(m) === x.cam && Math.abs((m.end ?? m.t) - x.t) < TWIN), who = list2.filter((m) => m.kind === "seen" || m.kind === "ring"), by = door ? who.filter(at2).pop() : who.pop();
+    const left = seen2.filter((x) => !x.mine && x.t <= c.t && c.t - x.t <= PARCEL && x.t >= from && (!door || at2(x)) && !about2(x.t - NEAR2, x.t) && !on(x)).sort((a, b) => a.t - b.t).pop();
+    if (by && !(left && left.t > (by.end ?? by.t))) {
+      by.kind = "package";
+      by.box = c.t;
+      by.end = Math.max(by.end ?? by.t, c.t);
+      by.words ||= c.what;
+      by.path ||= p.path;
+      by.pics = [...by.pics, ...shows];
+    } else if (left) rest.push({ t: left.t, end: c.t, box: c.t, kind: "package", place: left.place, words: left.words || c.what, pics: [...left.pics || [], ...shows], path: left.path || p.path, open: left.open || "", of: [left], key: `package:${Math.round(left.t)}:${left.cam}` });
+    else if (came.some((x) => Math.abs(x.t - c.t) < TWIN) || !about2(c.t - PARCEL, c.t)) rest.push({ t: c.t, end: c.t, box: c.t, kind: "package", place: p.where || "", words: c.what, pics: shows, path: p.path, open: "", of: [], key: `package:${Math.round(c.t)}` });
+  }
 }
 function caption(e, tz, o) {
   const [at2, what] = label(e, false, tz, { ...o, now: void 0, full: true });
@@ -2141,14 +2171,22 @@ function look(hass, opts) {
   return found;
 }
 var shape = (found) => JSON.stringify([found.units.map((u) => [u.key, u.kind, u.name, u.label, u.area, u.place, u.ents, u.act, u.cls, u.quiet, u.plain, u.play, u.progress]), [...found.motion].map(([a, es]) => [a, [...es]]), [...found.inside], found.timeline, found.eyes, found.nest]);
+function parcel(world, state, attributes) {
+  const t = state === "on" ? Date.parse(attributes?.seen_at) / 1e3 : NaN, what = typeof attributes?.what === "string" ? attributes.what.trim() : "";
+  if (!Number.isFinite(t) || (world.parcels ||= []).some((p) => Math.abs(p.t - t) < 5)) return false;
+  world.parcels.push({ t, what });
+  return true;
+}
 function build(hass, opts, now, found, { main, seen: seen2, warm, caught } = {}) {
-  const history2 = {}, climate = {};
+  const history2 = {}, climate = {}, box = opts.package?.entity;
   for (const part of [main, seen2]) for (const [e, rows] of Object.entries(part || {})) if (Array.isArray(rows)) history2[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lc ?? r.lu, r.s]);
-  for (const [e, rows] of Object.entries(warm || {})) if (Array.isArray(rows)) climate[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lu, reading(r.a)]);
+  for (const [e, rows] of Object.entries(warm || {})) if (Array.isArray(rows) && e !== box) climate[e] = rows.filter((r) => r && Number.isFinite(r.lu)).map((r) => [r.lu, reading(r.a)]);
   const world = new World(found, { history: history2, states: hass.states, now, start: now - DAYS * 86400, tz: hass.config?.time_zone, opts, climate, unit: hass.config?.unit_system?.temperature, me: hass.user?.id || null });
   world.sightings = [];
   world.gaps = [];
   world.recorded = [];
+  world.parcels = [];
+  if (box) for (const r of [...Array.isArray(warm?.[box]) ? warm[box] : [], { s: hass.states?.[box]?.state, a: hass.states?.[box]?.attributes }]) parcel(world, r?.s, r?.a);
   caughtBy(world, caught);
   return world;
 }
@@ -2160,7 +2198,10 @@ async function load(hass, opts, now) {
   const found = look(hass, opts), { ids, motion } = followed(found), start = now - DAYS * 86400;
   const heat = found.units.filter((u) => u.kind === "climate").map((u) => u.key);
   const ask = (entity_ids, from, more) => past(hass, entity_ids, from, now, more);
-  if (opts.package?.entity && hass.states?.[opts.package.entity]) ids.push(opts.package.entity);
+  if (opts.package?.entity && hass.states?.[opts.package.entity]) {
+    ids.push(opts.package.entity);
+    heat.push(opts.package.entity);
+  }
   const [main, seen2, warm, caught] = await Promise.all([quiet(ask(ids, start)), quiet(ask(motion.filter((e) => !ids.includes(e)), now - MOVED)), quiet(ask(heat, now - 2 * 86400, { minimal_response: false, no_attributes: false })), quiet(ask(Object.keys(found.eyes), now - CAUGHT, { minimal_response: false, no_attributes: false }))]);
   return { world: build(hass, opts, now, found, { main, seen: seen2, warm, caught }), found, past: main !== null && main !== NONE, none: main === NONE };
 }
@@ -2357,6 +2398,7 @@ function keepUp(world, hass, before, watch, unseen = false) {
     if (s === was[e]) continue;
     const t = s ? Date.parse(s.last_changed) / 1e3 : stamp;
     if (world.push(e, s ? s.state : "unavailable", t, stamp, unseen)) changed = true;
+    if (s && e === world.opts.package?.entity && parcel(world, s.state, s.attributes)) changed = true;
     if (e.startsWith("climate.") && s) {
       const rows = world.climate[e] ||= [], r = reading(s.attributes), last2 = rows[rows.length - 1]?.[1];
       if (!last2 || last2.action !== r.action || last2.current !== r.current || last2.target !== r.target) {
@@ -2641,7 +2683,7 @@ var STYLE = `
 :host([look="one-line"]) .list { margin: 14px 0 0; animation: open .24s ease-out; } @keyframes open { from { opacity: 0; translate: 0 -6px; } }
 :host([look="one-line"]) .list li { display: block; padding: 0 0 7px; transition: opacity .2s; } :host([look="one-line"]) .list:has(.sel) li:not(:has(.sel)) { opacity: .5; } :host([look="one-line"]) .list li em { display: none; }
 /* (a large house: the lines go on under the edge, and only they scroll) */
-:host([look="one-line"][open]) .top { min-height: 0; display: flex; flex-direction: column; } :host([look="one-line"][open]) .top > * { flex: none; }
+:host([look="one-line"][open]) .top { min-height: 0; display: flex; flex-direction: column; } :host([look="one-line"][open]) .top > * { flex: none; } :host([look="one-line"][open]) .top:has(~ .slot.fill) { flex: none; } /* (a word was touched, and a picture is there: the words keep their room) */
 :host([look="one-line"][open]) .top > .list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; padding-bottom: 18px; -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); } :host([look="one-line"][open]) .grow { min-height: 0; }
 /* Open, the thing at the foot is as wide as the page; on its side it has the right half, where a thumb is, and the words the left. */
 @container (min-width: 560px) { :host([look="one-line"]) .slot { width: 100%; align-self: stretch; } }
@@ -2655,6 +2697,7 @@ var STYLE = `
   :host([look="one-line"]) .slot:not(.none):not(.fill) { width: calc(45% - 14px); } :host([look="one-line"]) .list { width: 55%; } :host([look="one-line"]) .top:has(~ .slot.fill) { width: calc(50% - 18px); }
 } }
 `;
+var esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 var h1 = (html) => (html.match(/<h1[\s\S]*<\/h1>/) || [""])[0];
 var of = (html, c) => (html.match(new RegExp(`<p class="${c}">[\\s\\S]*?</p>`)) || [""])[0];
 var inner = (p) => p.replace(/^<p[^>]*>|<\/p>$/g, "");
@@ -2666,7 +2709,7 @@ var plain = (html) => html.replace(/<[^>]+>/g, "");
 var cap2 = (s) => s.slice(0, 1).toUpperCase() + s.slice(1);
 var short = (html) => {
   const s = bare2(html.replace(/<\/?span[^>]*>/g, ""));
-  return s.replace(/^Lights are on in (.*)$/, (_, r) => `${r.replace(/(^| )the /g, "$1")} lit`).replace(/ is (\d+(?: |&nbsp;)?% done(?:<\/button>)?)$/, " $1").replace(/^(?:The |the )?(<button.*?<\/button>|[^<]*?) (?:is|are)( still)? on(?: in .*)?$/, "$1 on").replace(/^(?:The |the )?(<button.*?<\/button>|[^<]*?) is( still)? playing in .*$/, "$1 on").replace(/^Your bed is at /, "bed at ").replace(/^The /, "").replace(/, as usual at this hour$/, "");
+  return s.replace(/^Lights are on in (.*)$/, (_, r) => `${r.replace(/(^| )the /g, "$1")} lit`).replace(/ is (\d+(?: |&nbsp;)?% done(?:<\/button>)?)$/, " $1").replace(/^(?:The |the )?(<button.*?<\/button>|[^<]*?) (?:is|are)( still)? on(?: in .*)?$/, "$1 on").replace(/^(?:The |the )?(<button.*?<\/button>|[^<]*?) is( still)? playing in .*$/, "$1 on").replace(/^A (<button[^>]*>package<\/button>|package) has been /, "$1 ").replace(/^Your bed is at /, "bed at ").replace(/^The /, "").replace(/, as usual at this hour$/, "");
 };
 function lay(P) {
   try {
@@ -2683,19 +2726,20 @@ function lay(P) {
   P._set = function(el, html) {
     return _set.call(this, el, el.classList?.contains("top") ? GOLDEN(html) : html);
   };
+  const first = (html) => html.replace(/^(<button[^>]*>)?([a-z])/, (_, b = "", c) => b + c.toUpperCase());
   const lead = (when2) => when2 ? `<b>${cap2(when2)}</b> ` : "";
   const und = (card, html, opens = true) => {
     const open = card._view.open === "checked", at2 = `data-act="proof" aria-expanded="${open}" aria-label="${open ? "Close what was checked" : "What was checked"}"`;
     const more = opens ? `<button class="more${open ? " up" : ""}" ${at2}></button>` : "", tail = html.match(/^([\s\S]*?)([^\s<>]+|<button[^<]*<\/button>)$/);
     return `<div class="und">${more && tail ? `${tail[1]}<span class="tail">${tail[2]}${more}</span>` : html + more}</div>`;
   };
-  const join = (l) => l.filter(Boolean).join(", ");
+  const join = (l) => l.filter(Boolean).map((x, i) => i ? x.replace(/^(?:Every|No)(?=one\b|body\b)/, (w) => w.toLowerCase()) : x).join(", ");
   const came = (card, now, h12) => {
-    if (card._trip || !card._marks.length) return "";
-    const l = card._marks, was = card._with;
+    const at2 = card._said?.package?.since, l = card._trip ? [] : card._marks.filter((m) => !(at2 && Math.abs(m.box - at2) < 5)), was = card._with;
+    if (!l.length) return "";
     card._with = l.map((m) => m.key);
     try {
-      return `<button class="u" data-act="fresh">${bare2(card._there(l[l.length - 1], now, { h12 }, false).t).replace(/^A /, "a ").replace(/^(.*)$/, "$1 today")}</button>`;
+      return `<button class="u" data-act="fresh" data-k="${esc(l[l.length - 1].key)}">${bare2(card._there(l[l.length - 1], now, { h12 }, false).t).replace(/^A /, "a ").replace(/^(.*)$/, "$1 today")}</button>`;
     } finally {
       card._with = was;
     }
@@ -2734,7 +2778,7 @@ function lay(P) {
     const temp = x.words[x.words.length - 1], busy = lines(h).map(short), who = x.words[0], some = x.words.slice(1, -1).filter((w) => /offline/.test(plain(w)));
     let grey = held ? `${lead(x.when)}${temp || ""}` : said.tone === "note" ? bare2(plain(of(h, "why")).split(/(?<=\.) (?=[A-Z])/)[0] || "") || join(x.words) : join([...busy, came(this, now, o.h12), ...busy.length ? [] : [who], ...some, x.words.length > 1 ? temp : ""]);
     if (v.note && !v.more) grey = v.note.replace(/\.$/, "");
-    const head = h1(h) + und(this, grey.replace(/^(<button[^>]*>)?([a-z])/, (_, b = "", c) => b + c.toUpperCase()), !this._stale && !held);
+    const head = h1(h) + und(this, first(grey), !this._stale && !held);
     if (v.open === "list") return [head + this._list(said), s];
     if (v.open !== "checked") return [head, s];
     return [head + all(this, said, now, h), s?.keys?.length || s?.step ? s : null];
@@ -2742,7 +2786,7 @@ function lay(P) {
   P._earlier = function(said, T, now, o, held, at2) {
     const [h, s] = _earlier.call(this, said, T, now, o, held, at2), x = this._sub, what = s?.shot ? s.shot.line : s && !s.keys.length ? s.say : "";
     if (s?.shot) s.shot.line = "";
-    const rest = what ? what.replace("</b> \xB7 ", "</b> ").replace(/<b>/g, "<b>") : join([!held && !at2 && said.tone === "note" ? bare2(plain(of(h, "why"))) : "", ...lines(h).map(short), ...x.words]);
+    const rest = what ? what.replace("</b> \xB7 ", "</b> ").replace(/<b>/g, "<b>") : first(join([!held && !at2 && said.tone === "note" ? bare2(plain(of(h, "why"))) : "", ...lines(h).map(short), ...x.words]));
     let when2 = x.when, tell2 = rest;
     if (what && /<b>/.test(rest)) {
       const e = this._events.find((v) => v.key === s.shot?.of) || at2, pick = this._pick;
@@ -2773,12 +2817,12 @@ function lay(P) {
     }
   };
   P._click = function(e) {
-    const act = e.composedPath().find((n) => n.dataset && n.dataset.act)?.dataset.act;
+    const { act, k } = e.composedPath().find((n) => n.dataset && n.dataset.act)?.dataset || {};
     if (act === "fresh") {
       const l = this._news;
       if (this._trip && l.length) this._choose(l[l.length - 1].key);
       else {
-        const m = this._marks[this._marks.length - 1];
+        const m = this._marks.find((x) => x.key === k);
         if (m) {
           this._view.open = null;
           this._scrub = m.on;
@@ -2824,10 +2868,10 @@ function lay(P) {
     }
     const out = this._drag !== null || this._scrub !== null || this._pick !== null || !!x.hello;
     if (out !== x.out) {
-      const first = x.out === null;
+      const first2 = x.out === null;
       x.out = out;
       this.toggleAttribute("day", out);
-      if (!first) fly(q(out ? ".knob" : ".fs"), from, out ? 260 : 380);
+      if (!first2) fly(q(out ? ".knob" : ".fs"), from, out ? 260 : 380);
     }
     return r;
   };
@@ -3439,15 +3483,16 @@ var STYLE3 = `
 :host([look="one-thing"][gl=past]) .wide { container-type: size; }
 
 /* A pile of pictures: what matters most lies on top, and the edges behind it are all that is said of the rest. */
-:host([look="one-thing"][gl=see]) .wide, :host([look="one-thing"][gl=past][gl-pic]) .wide { container-type: size; }
+:host([look="one-thing"]:is([gl=see], [gl=door])) .wide, :host([look="one-thing"][gl=past][gl-pic]) .wide { container-type: size; }
 .gl-card.gl-many { font-size: clamp(16px, min(8.4cqw, 10.5cqh), 42px); line-height: 1.16; }
 .gl-deck { display: none; }
-:host([look="one-thing"][gl=see]) .gl-deck, :host([look="one-thing"][gl=past]) .gl-deck { display: block; position: relative; flex: 0 1 auto; margin: 22px 0 14px; height: min(calc(100cqh - 118px), calc(100cqw * 1.14)); width: min(100cqw, calc((100cqh - 118px) * 1.62)); touch-action: pan-y; }
-:host([look="one-thing"][gl=see]) .top, :host([look="one-thing"][gl=past]) .top { flex: none; height: 82px; } /* (whatever is said under it, the picture holds still) */
+:host([look="one-thing"]:is([gl=see], [gl=door], [gl=past])) .gl-deck { display: block; position: relative; flex: 0 1 auto; margin: 22px 0 14px; height: min(calc(100cqh - 118px), calc(100cqw * 1.14)); width: min(100cqw, calc((100cqh - 118px) * 1.62)); touch-action: pan-y; }
+:host([look="one-thing"]:is([gl=see], [gl=door], [gl=past])) .top { flex: none; height: 82px; } /* (whatever is said under it, the picture holds still) */
 .gl-card { position: absolute; inset: 0; border-radius: 26px; overflow: hidden; background: var(--rule); transform-origin: 50% 0; --d: max(0, calc(var(--i, 0) - var(--p, 0))); transform: translateY(calc(var(--d) * -7.5px)) scale(calc(1 - var(--d) * .055)); z-index: calc(9 - var(--i, 0)); transition: transform .32s cubic-bezier(.2,.8,.25,1), opacity .2s; box-shadow: 0 0 0 2.5px var(--bg); -webkit-user-select: none; user-select: none; }
 .gl-card.gl-held, .gl-card.gl-near { transition: none; }
 .gl-card::after { content: ""; position: absolute; inset: 0; background: var(--bg); opacity: calc(min(1, var(--d)) * .34 + max(0, calc(var(--d) - 1)) * .2); transition: opacity .32s; pointer-events: none; }
 .gl-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; display: block; pointer-events: none; }
+:host([look="one-thing"][gl=door]) .gl-card img { object-position: 50% 82%; }
 .gl-card.gl-words { background: #E7DFCF; color: #1D1B18; display: flex; align-items: center; justify-content: center; padding: 26px; font-size: clamp(17px, min(10.6cqw, 13.5cqh), 54px); line-height: 1.12; letter-spacing: -.02em; font-weight: 500; text-align: center; text-wrap: balance; }
 .gl-card.gl-key { background: var(--slab); }
 .gl-card.gl-go { opacity: 0; transition: opacity .16s; pointer-events: none; }
@@ -3517,7 +3562,7 @@ function lay3(P) {
   } catch (_) {
   }
   const { _gone, _now, _earlier, _later, _slot, _render, _knob, _click, _tripTitle, _toNow } = P, UNDER = 6e4;
-  const esc3 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`), bare5 = (n) => {
+  const esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`), bare5 = (n) => {
     const s = String(n).replace(/^the /, "");
     return s.slice(0, 1).toUpperCase() + s.slice(1);
   };
@@ -3545,33 +3590,33 @@ function lay3(P) {
       this._glFoot = `<div class="gl-row">${this._stood(false, o)}</div>`;
       return "";
     }
-    const w = said.loose.some((f) => f.group === "cold") ? "" : this._warm(said), t = (Array.isArray(w) ? w[0] : esc3(w)).replace(/\s*→\s*[\d.]+°/, "");
+    const w = said.loose.some((f) => f.group === "cold") ? "" : this._warm(said), t = (Array.isArray(w) ? w[0] : esc4(w)).replace(/\s*→\s*[\d.]+°/, "");
     this._glFoot = `<div class="gl-row">${t}<button class="gl-caret${shut ? " gl-shut" : ""}" ${shut || 'data-act="proof"'} aria-label="${shut ? "Close" : "Everything else"}"></button></div>`;
     return "";
   };
   P._glAll = function(said, nx, title, o) {
     const n = pile(this).length, first = nx?.first;
     let h = `<h1><button data-act="proof">${title}</button></h1>`;
-    if (said.tone === "note" && said.because) h += `<p class="gl-sub">${esc3(said.because)}</p>`;
+    if (said.tone === "note" && said.because) h += `<p class="gl-sub">${esc4(said.because)}</p>`;
     const body = this._trip?.out ? said.busy : said.body;
     if (body.length) h += `<p class="body">${this._parts(body, "body")}</p>`;
-    h += this._checked(said).replace('<ul class="list">', `<ul class="list">${this._glWho(said, o)}`).replace("</ul>", `${first ? `<li><em>\u2192</em><span>${esc3(`${bare5(first.say)} ${first.at}`)}</span></li>` : ""}</ul>`);
+    h += this._checked(said).replace('<ul class="list">', `<ul class="list">${this._glWho(said, o)}`).replace("</ul>", `${first ? `<li><em>\u2192</em><span>${esc4(`${bare5(first.say)} ${first.at}`)}</span></li>` : ""}</ul>`);
     if (n && this._trip) h += `<button class="gl-last" data-act="seen">${n > 1 ? `Put all ${n} new things away` : "Put it away"}</button>`;
     return h;
   };
   P._glWho = function(said, o) {
     const t = this._trip?.out ? plain2(read2(_gone.call(this, said, { soon: [] }, this._clock(), o)[0]).querySelector(".tk button, .tk span")) : said.who;
-    return t ? `<li><em>\u2713</em><span>${esc3(t)}</span></li>` : "";
+    return t ? `<li><em>\u2713</em><span>${esc4(t)}</span></li>` : "";
   };
   P._glOne = function(said, one, o) {
     this._glMode = "one";
-    const k = this._view.sel, name = one.open && this._hass.states[one.open] ? `<button data-act="open" data-k="${esc3(one.open)}">${esc3(one.title)}</button>` : esc3(one.title), words4 = this._words(one) || (one.step ? esc3(one.text) : "");
-    return [`${this._glRow(said, o, `data-act="word" data-k="${esc3(k)}"`)}<h1>${name}</h1>${words4 ? `<p class="gl-sub">${words4.replace(/^[a-z]/, (c) => c.toUpperCase())}</p>` : ""}`, { say: "", keys: one.keys, step: one.step }];
+    const k = this._view.sel, name = one.open && this._hass.states[one.open] ? `<button data-act="open" data-k="${esc4(one.open)}">${esc4(one.title)}</button>` : esc4(one.title), words4 = this._words(one) || (one.step ? esc4(one.text) : "");
+    return [`${this._glRow(said, o, `data-act="word" data-k="${esc4(k)}"`)}<h1>${name}</h1>${words4 ? `<p class="gl-sub">${words4.replace(/^[a-z]/, (c) => c.toUpperCase())}</p>` : ""}`, { say: "", keys: one.keys, step: one.step }];
   };
   P._glNote = function(said, o) {
     const v = this._view;
     this._glMode = "say";
-    return [`${this._glRow(said, o)}<h1 class="${size(v.note)}">${esc3(v.note)}</h1>`, v.more ? { say: "", keys: [], link: v.more } : null];
+    return [`${this._glRow(said, o)}<h1 class="${size(v.note)}">${esc4(v.note)}</h1>`, v.more ? { say: "", keys: [], link: v.more } : null];
   };
   P._gone = function(said, nx, now, o) {
     const v = this._view, one = this._stale ? null : this._one(said, now), news = this._news;
@@ -3586,9 +3631,9 @@ function lay3(P) {
     if (v.note) return this._glNote(said, o);
     if (v.open) {
       this._glMode = "open";
-      return [this._glRow(said, o, 'data-act="proof"') + this._glAll(said, nx, esc3(pile(this).length ? told2(pile(this)) : quiet2), o), null];
+      return [this._glRow(said, o, 'data-act="proof"') + this._glAll(said, nx, esc4(pile(this).length ? told2(pile(this)) : quiet2), o), null];
     }
-    return this._glSee(said, now, o) || (this._glMode = "calm", [`${this._glRow(said, o)}<h1 class="${size(quiet2, true)}"><button data-act="proof">${esc3(quiet2)}</button></h1>`, null]);
+    return this._glSee(said, now, o) || (this._glMode = "calm", [`${this._glRow(said, o)}<h1 class="${size(quiet2, true)}"><button data-act="proof">${esc4(quiet2)}</button></h1>`, null]);
   };
   P._glSee = function(said, now, o, last2 = null) {
     const l = pile(this), e = l[0];
@@ -3603,7 +3648,7 @@ function lay3(P) {
     this._glMode = "see";
     this._glPile = [...it.map(({ e: x, f: f2, pic: pic2 }) => ({ key: x.key, pic: pic2, words: pic2 ? "" : f2.t.replace(/(\d) (h|min|AM|PM)\b/g, "$1\xA0$2").replace(/(h) (\d)/g, "$1\xA0$2"), path: x.path })), ...last2 ? [last2] : []];
     const { f, pic } = it[0], rest = pic ? f.s?.shot?.line : (f.s?.say || "").replace(/<\/?button[^>]*>/g, "");
-    return [`${this._glRow(said, o)}<h1 class="${pic ? "gl-cap" : "aloud"}">${esc3(f.t)}</h1><p class="gl-sub">${rest ? `${rest} \xB7 ` : ""}${esc3(rest ? f.when : bare5(f.when))}</p>`, null];
+    return [`${this._glRow(said, o)}<h1 class="${pic ? "gl-cap" : "aloud"}">${esc4(f.t)}</h1><p class="gl-sub">${rest ? `${rest} \xB7 ` : ""}${esc4(rest ? f.when : bare5(f.when))}</p>`, null];
   };
   P._now = function(said, nx, now, o) {
     const v = this._view, alarm = said.tone === "alarm";
@@ -3625,9 +3670,14 @@ function lay3(P) {
       this._glMode = "open";
       return [this._glRow(said, o, 'data-act="proof"') + (v.open === "list" ? `<h1>${this._parts(said.hero, "hero")}</h1>${this._list(said)}` : this._glAll(said, nx, this._parts(said.hero, "then"), o)), null];
     }
+    if (said.tone === "calm" && s?.shot) {
+      this._glMode = "door";
+      this._glPile = [{ key: `door ${said.package.since}`, pic: { url: s.shot.url, id: s.shot.id }, path: s.shot.open && this._world.opts.package.path }];
+      return [`${this._glRow(said, o)}<h1 class="gl-cap"><button data-act="proof">${esc4(hero)}</button></h1><p class="gl-sub">${esc4(`Package ${this._world.opts.package.where || "at the door"} since ${since(said.package.since, now, this._world.tz, { ...o, ampm: false })}`)}</p>`, null];
+    }
     if (said.tone === "calm") {
       this._glMode = "calm";
-      return [`${this._glRow(said, o)}<h1 class="${size(hero, true)}"><button data-act="proof">${esc3(hero)}</button></h1>`, s?.keys?.length ? { say: "", keys: s.keys, link: s.link } : null];
+      return [`${this._glRow(said, o)}<h1 class="${size(hero, true)}"><button data-act="proof">${esc4(hero)}</button></h1>`, s?.keys?.length ? { say: "", keys: s.keys, link: s.link } : null];
     }
     const key2 = said.go && s?.keys?.length, more = pile(this).length;
     if (more && this._glUnder > performance.now()) {
@@ -3636,9 +3686,9 @@ function lay3(P) {
     }
     this._glMode = "do";
     this._glMore = more;
-    if (!key2) return [`${this._glRow(said, o)}${said.why ? `<p class="gl-sub">${esc3(said.why)}</p>` : ""}`, { say: "", keys: [], hollow: `<h1 class="${size(hero)}">${this._parts(said.hero, "hero")}</h1>` }];
+    if (!key2) return [`${this._glRow(said, o)}${said.why ? `<p class="gl-sub">${esc4(said.why)}</p>` : ""}`, { say: "", keys: [], hollow: `<h1 class="${size(hero)}">${this._parts(said.hero, "hero")}</h1>` }];
     const l = said.loose, some = l.length > 3 ? l.slice(0, 2) : l;
-    return [`${this._glRow(said, o)}<h1 class="gl-why">${some.map((x) => `<button data-act="word" data-k="${esc3(x.key)}">${esc3(bare5(x.name))}<s>${[HOW[x.group] || "", x.lasted ? `${x.atLeast ? "over " : ""}${long(x.lasted)}` : ""].filter(Boolean).join(" ")}</s></button>`).join("")}${l.length > 3 ? `<button data-act="proof">${l.length - 2} more</button>` : ""}</h1>`, s];
+    return [`${this._glRow(said, o)}<h1 class="gl-why">${some.map((x) => `<button data-act="word" data-k="${esc4(x.key)}">${esc4(bare5(x.name))}<s>${[HOW[x.group] || "", x.lasted ? `${x.atLeast ? "over " : ""}${long(x.lasted)}` : ""].filter(Boolean).join(" ")}</s></button>`).join("")}${l.length > 3 ? `<button data-act="proof">${l.length - 2} more</button>` : ""}</h1>`, s];
   };
   P._glThen = function([html, s], quiet2) {
     const d = read2(html), bits = [...d.querySelectorAll(".tk")].map((t) => plain2(t).replace(/^·\s*/, "")), h = d.querySelector("h1"), why = plain2(d.querySelector(".why")), body = plain2(d.querySelector("p.body")), shot = s?.shot;
@@ -3646,7 +3696,7 @@ function lay3(P) {
     this._glFoot = `<button class="gl-back" data-act="now" aria-label="Back to now">Back</button>`;
     this._glWhen = bits[0] || "";
     this._glPile = shot ? [{ key: shot.of || shot.id, pic: { url: shot.url, id: shot.id }, path: shot.open }] : [];
-    const words4 = quiet2 && !shot ? "All quiet." : plain2(h), under = shot ? shot.line : s?.say ? s.say.replace(/<\/?button[^>]*>/g, "") : esc3(bare5([why, body, bits.slice(1).join(" \xB7 ")].filter(Boolean)[0] || ""));
+    const words4 = quiet2 && !shot ? "All quiet." : plain2(h), under = shot ? shot.line : s?.say ? s.say.replace(/<\/?button[^>]*>/g, "") : esc4(bare5([why, body, bits.slice(1).join(" \xB7 ")].filter(Boolean)[0] || ""));
     return [`<h1 class="${shot ? "gl-cap" : size(words4, h.classList.contains("big") || quiet2)}">${quiet2 && !shot ? words4 : h.innerHTML}</h1>${under ? `<p class="gl-sub">${under}</p>` : ""}`, s?.keys?.length ? { say: "", keys: s.keys } : null];
   };
   P._earlier = function(said, T, now, o, held, at2 = null) {
@@ -3663,11 +3713,11 @@ function lay3(P) {
     const at2 = (k) => ({ i: s.keys.indexOf(k), armed: id(k), doing: this._doing(k) }), dis = (d) => d || off ? " disabled" : "";
     const slab = (k) => {
       const { i, armed: armed2, doing: doing2 } = at2(k);
-      return `<button class="gl-slab${armed2 ? " gl-armed" : ""}" data-act="do" data-k="${i}"${dis(doing2)}><span>${esc3(doing2 || (armed2 ? "Tap again" : k.label))}</span>${armed2 ? `<small>to ${esc3(low(k.label))}</small>` : ""}</button>`;
+      return `<button class="gl-slab${armed2 ? " gl-armed" : ""}" data-act="do" data-k="${i}"${dis(doing2)}><span>${esc4(doing2 || (armed2 ? "Tap again" : k.label))}</span>${armed2 ? `<small>to ${esc4(low(k.label))}</small>` : ""}</button>`;
     };
     const quiet2 = (k) => {
       const { i, armed: armed2, doing: doing2 } = at2(k);
-      return `<button class="gl-quiet${armed2 ? " gl-armed" : ""}" data-act="do" data-k="${i}"${dis(doing2)}>${esc3(doing2 || (armed2 ? k.move ? "Tap again to start" : `Tap again to ${low(k.label)}` : k.label))}</button>`;
+      return `<button class="gl-quiet${armed2 ? " gl-armed" : ""}" data-act="do" data-k="${i}"${dis(doing2)}>${esc4(doing2 || (armed2 ? k.move ? "Tap again to start" : `Tap again to ${low(k.label)}` : k.label))}</button>`;
     };
     let h = "";
     if (s.step) {
@@ -3677,14 +3727,14 @@ function lay3(P) {
     const big = s.keys.filter((k) => !k.quiet && (mode === "do" || mode === "alarm" || k.act !== "package") && mode !== "past" && (mode !== "one" || (this._said?.loose || []).some((l) => l.key === v.sel))), small = s.keys.filter((k) => !big.includes(k));
     if (mode === "do" && this._glMore) h += pile(this).slice(0, 2).map((e, n) => {
       const p = this._picOf(e);
-      return `<div class="gl-card${p ? "" : " gl-words"}" style="--i:${n + 1}">${p ? `<img src="${esc3(p.url)}" data-pic="${esc3(p.id)}" alt="">` : ""}</div>`;
+      return `<div class="gl-card${p ? "" : " gl-words"}" style="--i:${n + 1}">${p ? `<img src="${esc4(p.url)}" data-pic="${esc4(p.id)}" alt="">` : ""}</div>`;
     }).join("");
     if (s.hollow) h += `<div class="gl-slab gl-hollow">${s.hollow}</div>`;
     h += big.map(slab).join("");
-    if (small.length) h += mode === "one" && big.length ? small.map((k) => `<button class="gl-word" data-act="do" data-k="${s.keys.indexOf(k)}"${dis(this._doing(k))}>${esc3(this._doing(k) || k.label)}</button>`).join("") : `<div class="gl-pair">${small.map(quiet2).join("")}</div>`;
+    if (small.length) h += mode === "one" && big.length ? small.map((k) => `<button class="gl-word" data-act="do" data-k="${s.keys.indexOf(k)}"${dis(this._doing(k))}>${esc4(this._doing(k) || k.label)}</button>`).join("") : `<div class="gl-pair">${small.map(quiet2).join("")}</div>`;
     const armed = s.keys.some(id);
-    if (s.link && (mode === "say" || armed)) h += `<button class="gl-word" data-act="${esc3(s.link[0])}" data-k="${esc3(s.link[2] || "")}">${esc3(s.link[1])}</button>`;
-    if (s.after) h += `<div class="does">${v.note ? `${esc3(v.note)} ` : ""}${s.after}</div>`;
+    if (s.link && (mode === "say" || armed)) h += `<button class="gl-word" data-act="${esc4(s.link[0])}" data-k="${esc4(s.link[2] || "")}">${esc4(s.link[1])}</button>`;
+    if (s.after) h += `<div class="does">${v.note ? `${esc4(v.note)} ` : ""}${s.after}</div>`;
     return h ? `<div class="gl-keys">${h}</div>` : "";
   };
   P._knob = function(x, width, how, who, zoom) {
@@ -3756,6 +3806,12 @@ function lay3(P) {
         } else if (it.words) c.append(it.words);
         deck.append(c);
         if (deck.children.length > 1 && !i && c.animate) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 130 });
+      } else if (it.pic && this._glMode === "door") {
+        const m = c.querySelector("img");
+        if (m.dataset.pic !== it.pic.id) {
+          m.dataset.pic = it.pic.id;
+          m.src = it.pic.url;
+        }
       } else if (it.pic && !c.querySelector("img")) {
         const m = new Image();
         m.alt = "";
@@ -3883,9 +3939,10 @@ function lay3(P) {
         this._view.open = null;
         this._goAt = 0;
       }
-      if (!act && (this._glMode === "see" || this._glMode === "past")) {
+      if (!act && ["see", "past", "door"].includes(this._glMode)) {
         const c = e.composedPath().find((n) => n._glKey);
-        if (c?._glKey === "slab") {
+        if (c && this._glMode === "door") this._go(c._glPath);
+        else if (c?._glKey === "slab") {
           this._glUnder = 0;
           this._refresh();
         } else if (c) {
@@ -3965,7 +4022,7 @@ function read(T, tz) {
   const p = Object.fromEntries(f.formatToParts(new Date(T * 1e3)).map((x) => [x.type, x.value])), M = "JanFebMarAprMayJunJulAugSepOctNovDec".indexOf(p.month) / 3;
   return { day: p.weekday, date: `${p.month} ${p.day}`, h: +p.hour % 24, m: +p.minute, off: Date.UTC(+p.year, M, +p.day, +p.hour % 24, +p.minute, +p.second) / 1e3 - Math.floor(T) };
 }
-var esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+var esc2 = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 function apart2(xs, gap, lo, hi) {
   const n = xs.length;
   if (!n) return [];
@@ -4096,7 +4153,7 @@ function lay4(P) {
     }
     this._refresh(true);
   };
-  const row = (y, text2, cls, key2 = "") => `<div class="tmh${cls}" data-k="${esc(key2)}" style="top:${y.toFixed(1)}px"><u>${text2}</u></div>`;
+  const row = (y, text2, cls, key2 = "") => `<div class="tmh${cls}" data-k="${esc2(key2)}" style="top:${y.toFixed(1)}px"><u>${text2}</u></div>`;
   P._tmHour = function(t, o) {
     const w = wall2(t, this._world.tz);
     return o.h12 ? `${w.h % 12 || 12}:${String(w.m).padStart(2, "0")}` : `${String(w.h).padStart(2, "0")}:${String(w.m).padStart(2, "0")}`;
@@ -4113,7 +4170,7 @@ function lay4(P) {
     const things = taken.slice(), add = (y, text2, cls = "") => {
       if (y < 0 || y > pl.len || things.some((x) => Math.abs(x - y) < 20) || taken.some((x) => Math.abs(x - y) < 15)) return;
       taken.push(y);
-      out.push(`<div class="tms${cls}" style="top:${y.toFixed(1)}px">${esc(text2)}</div>`);
+      out.push(`<div class="tms${cls}" style="top:${y.toFixed(1)}px">${esc2(text2)}</div>`);
     };
     if (this._scrub !== null || this._pick !== null) {
       if (!this._trip || this._trip.out) add(pl.now, "now", " here");
@@ -4153,13 +4210,13 @@ function lay4(P) {
       const byDay = news && day && !(sel && this._pick !== null), room2 = (things[i + 1] ? pl.ps[i + 1] : pl.now + 8) - pl.ps[i] >= 32;
       if (byDay) named2.add(day);
       taken.push(pl.ps[i]);
-      m += row(pl.ps[i], byDay ? `${esc(day)}${sel && room2 ? `<i>${esc(this._tmHour(e.t, o))}</i>` : ""}` : esc(this._tmHour(e.t, o)), `${news ? "" : " dash"}${e.bad ? " bad" : ""}${sel ? " sel" : ""}`, e.key);
+      m += row(pl.ps[i], byDay ? `${esc2(day)}${sel && room2 ? `<i>${esc2(this._tmHour(e.t, o))}</i>` : ""}` : esc2(this._tmHour(e.t, o)), `${news ? "" : " dash"}${e.bad ? " bad" : ""}${sel ? " sel" : ""}`, e.key);
     });
     const free = live && this._drag === null && said.tone === "calm" && root.querySelector(".slot").classList.contains("none") && !this._view.open, next2 = this._next?.first && soon.find((s) => s.say === this._next.first.say);
     soon.forEach((s, i) => {
       const y2 = pl.later[i], h = this._tmHour(s.t, o), is = free && s === (next2 || soon[0]);
       taken.push(y2);
-      m += row(y2, is ? `<s>${esc(s.say.replace(/^the /, ""))}</s> ${h === "12:00" && wall2(s.t, this._world.tz).h === 0 ? "midnight" : h}` : h, `${is ? " next" : " dash"}${!live && T === s.t ? " sel" : ""}`, `soon ${i}`);
+      m += row(y2, is ? `<s>${esc2(s.say.replace(/^the /, ""))}</s> ${h === "12:00" && wall2(s.t, this._world.tz).h === 0 ? "midnight" : h}` : h, `${is ? " next" : " dash"}${!live && T === s.t ? " sel" : ""}`, `soon ${i}`);
     });
     const on_ = pl.stops.some((s) => s.kind === "soon" ? !live && T === s.t : s.key === shown && (this._pick !== null || !tr)), y = f !== null && !on_ && !(live && this._pick === null) ? f : live && this._pick === null ? pl.now : on_ ? pl.stops.find((s) => s.kind === "soon" ? T === s.t : s.key === shown).x : pl.at(T);
     m += amber.map((l) => `<div class="tmlate" style="top:${(l.a - 3).toFixed(1)}px;height:${Math.max(6, l.b - l.a + 6).toFixed(1)}px"></div>`).join("");
@@ -4503,13 +4560,11 @@ button.go:active { transform: scale(.985); }
 .go[disabled] { opacity: .5; cursor: default; }
 .does { font-size: 14px; line-height: 1.6; color: var(--soft); margin: 10px 0 0; }
 .does .u { font-weight: 600; padding: 3px 0; }
-.clip { display: block; width: 100%; height: 140px; margin: 0 0 12px; border-radius: 18px; background: var(--rule); overflow: hidden; }
-.clip img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* What happened while nobody was home: the picture takes the room there is. */
 .slot.fill { flex: 100 1 128px; min-height: 128px; max-height: 480px; display: flex; flex-direction: column; margin-top: 14px; } .slot.fill.kept { max-height: var(--shot, 480px); } .then .top:has(.corner[data-act=now]) { min-height: var(--said, 0); } /* (a time out: the picture and the sentence keep the room they had when the finger came down) */
 .shot { position: relative; flex: 1; min-height: 0; width: 100%; border-radius: 20px; overflow: hidden; background: var(--rule) 50% 60% / cover; } @keyframes come { from { opacity: 0; } } .shot[disabled] { cursor: default; }
-.shot img { animation: come .13s; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; } /* (a tall picture of a door: who stands there, and what was put down) */
+.shot img { animation: come .13s; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; } /* (a tall picture of a door: who stands there, and what was put down) */ .shot[data-act=package] { background-position: 50% 82%; } .shot[data-act=package] img { object-position: 50% 82%; } /* (and what lies there: on the ground) */
 .line .ev { top: 19px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: var(--rule); box-shadow: 0 0 0 2.5px var(--bg); } .ev img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: 50% 35%; display: block; }
 .line .ev.bare { top: 31px; width: 10px; height: 10px; margin-left: -5px; background: var(--ink); } .line .ev.bad { background: var(--late); } .line .ev.hole { background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft), 0 0 0 2.5px var(--bg); }
 .line .ev.bare.old { top: 33px; width: 6px; height: 6px; margin-left: -3px; background: var(--soft); box-shadow: 0 0 0 2px var(--bg); } /* seen and put away: a small dot, still there to touch */
@@ -4553,7 +4608,6 @@ button.go:active { transform: scale(.985); }
   h1 { margin-top: 10px; } h1.big { font-size: clamp(42px, 15cqi, 64px); }
   p.body { margin-top: 6px; line-height: 1.52; font-size: clamp(16px, 5.6cqi, 20px); }
   .grow { min-height: 8px; } .go { min-height: 50px; border-radius: 17px; }
-  .clip { height: 104px; }
 }
 /* The smallest phones: the line over the sentence a little smaller and closer, so that the hour and how many rooms were lit both have room, in any font. */
 @container (max-width: 280px) { .when { font-size: 13px; gap: 8px; } .tks { margin-left: -.9em; } .tk > i { width: .9em; } }
@@ -4561,7 +4615,7 @@ button.go:active { transform: scale(.985); }
 @container (min-width: 560px) {
   .slot { align-self: flex-end; width: min(400px, 100%); } .slot.fill { align-self: stretch; width: 100%; max-height: 640px; } .slot.none { width: 0; }
   h1 { font-size: clamp(38px, 7.6cqi, 60px); } h1.big { font-size: clamp(64px, 14cqi, 116px); } h1.long { font-size: clamp(32px, 6.2cqi, 48px); }
-  p.body { font-size: clamp(20px, 4cqi, 28px); } .clip { height: 190px; }
+  p.body { font-size: clamp(20px, 4cqi, 28px); }
 }
 /* Wide enough for two: the sentence on one side, its button on the other, the day across both. */
 @container (min-width: 760px) {
@@ -4621,7 +4675,7 @@ function touch(w, said, k, T, hass, keep) {
   const from = (f2) => f2.atLeast ? "" : ` since ${since(f2.since, T, w.tz, { h12, ampm: false })}`;
   if (k === "package") {
     const p = said.package;
-    return p && { title: "Package", text: `${p.where || "at the door"} since ${since(p.since, T, w.tz, { h12, ampm: false })}`, picture: p.camera, keys: p.path ? [{ label: "See the package", act: "package" }] : [] };
+    return p && { title: "Package", text: `${p.where || "at the door"} since ${since(p.since, T, w.tz, { h12, ampm: false })}`, keys: p.path ? [{ label: "See the package", act: "package" }] : [] };
   }
   const a = said.aside.find((x) => x.key === k);
   if (a) {
@@ -4707,9 +4761,9 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.13.1" : "dev";
+var VERSION = true ? "0.14.0" : "dev";
 var TAG = "simple-status-card";
-var esc2 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
+var esc3 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 var bare4 = (name) => cap(String(name).replace(/^the /, ""));
 var tied = (html) => html.replace(/(\d) h (\d+) min/g, "$1&nbsp;h&nbsp;$2&nbsp;min").replace(/(\d) (h|min|sec|%|AM|PM)(?![a-z])/g, "$1&nbsp;$2");
@@ -4938,8 +4992,10 @@ var SimpleStatusCard = class extends HTMLElement {
       if (n > this._count) this._born(h, prev?.states);
       this._count = n;
       if (!this._stale) {
+        const had = this._world.parcels?.length;
         if (keepUp(this._world, h, this._kept, this._watch)) changed = true;
         this._kept = h.states;
+        if (this._world.parcels?.length > had) this._record();
       } else if (on && this._danger(h)) this._thaw();
     }
     if (!prev || h.states !== prev.states) {
@@ -5815,13 +5871,13 @@ var SimpleStatusCard = class extends HTMLElement {
   _parts(parts2, how) {
     const sel = this._view.sel;
     return tied(parts2.map((p) => {
-      if (typeof p === "string") return esc2(p);
+      if (typeof p === "string") return esc3(p);
       const on = p.k === sel ? " sel" : "";
-      if (how === "hero") return p.m ? `<button class="w${on}" data-act="word" data-k="${esc2(p.k)}" aria-pressed="${!!on}">${esc2(p.t)}</button>` : esc2(p.t);
-      if (how === "then") return p.m ? `<span class="w">${esc2(p.t)}</span>` : esc2(p.t);
-      if (!this._touches(p.k)) return `<b>${esc2(p.t)}</b>`;
+      if (how === "hero") return p.m ? `<button class="w${on}" data-act="word" data-k="${esc3(p.k)}" aria-pressed="${!!on}">${esc3(p.t)}</button>` : esc3(p.t);
+      if (how === "then") return p.m ? `<span class="w">${esc3(p.t)}</span>` : esc3(p.t);
+      if (!this._touches(p.k)) return `<b>${esc3(p.t)}</b>`;
       const far = p.p ? ` style="--p:${Math.round(p.p * 100)}%"` : "";
-      return `<button class="o${on}${p.t.length > 22 ? " wrap" : ""}" data-act="word" data-k="${esc2(p.k)}" aria-pressed="${!!on}"${far}>${esc2(p.t)}</button>`;
+      return `<button class="o${on}${p.t.length > 22 ? " wrap" : ""}" data-act="word" data-k="${esc3(p.k)}" aria-pressed="${!!on}"${far}>${esc3(p.t)}</button>`;
     }).join("")).replace(/(<button class="o(?: sel)?"[^>]*>[^<]*<\/button>)([.,;])/g, '<span class="nb">$1$2</span>').replace(/ (\w{1,3}\.)$/, "&nbsp;$1");
   }
   _touches(k) {
@@ -5835,19 +5891,19 @@ var SimpleStatusCard = class extends HTMLElement {
   /** Words outside the sentence (a row of what was checked, the line over the button): a name that can be touched is a button, the rest is read. */
   /** no: that part is not as it should be; parts of it that follow each other are one. */
   _bits(parts2, live = true) {
-    const one = (p) => live && p.k && this._touches(p.k) ? `<button class="u n" data-act="word" data-k="${esc2(p.k)}">${esc2(p.t)}</button>` : tied(esc2(p.t ?? p));
+    const one = (p) => live && p.k && this._touches(p.k) ? `<button class="u n" data-act="word" data-k="${esc3(p.k)}">${esc3(p.t)}</button>` : tied(esc3(p.t ?? p));
     return parts2.map((p, i) => p.no ? `${parts2[i - 1]?.no ? "" : '<span class="amiss">'}${one(p)}${parts2[i + 1]?.no ? "" : "</span>"}` : one(p)).join("");
   }
   /** The touched thing's name: the way to its own page in Home Assistant, when it has one. */
   _name(one) {
-    return one.open && this._hass.states[one.open] ? `<button class="u" data-act="open" data-k="${esc2(one.open)}">${esc2(one.title)}</button>` : `<b>${esc2(one.title)}</b>`;
+    return one.open && this._hass.states[one.open] ? `<button class="u" data-act="open" data-k="${esc3(one.open)}">${esc3(one.title)}</button>` : `<b>${esc3(one.title)}</b>`;
   }
   /**
    * Its own line; for a thermostat in Auto also which of its two targets the minus and plus move: "68° now, heat to 70°".
    * The rooms behind "3 rooms" are each a word: touched, the button is that room's own.
    */
   _words(one) {
-    return one.step && !one.step.side && one.open === this._said?.look.heat?.key ? "" : one.words ? this._bits(one.words) : esc2([one.text, side(one.step, one.step && this._temp(one.step))].filter(Boolean).join(", "));
+    return one.step && !one.step.side && one.open === this._said?.look.heat?.key ? "" : one.words ? this._bits(one.words) : esc3([one.text, side(one.step, one.step && this._temp(one.step))].filter(Boolean).join(", "));
   }
   /**
    * The one small line over the sentence: when it is (only where that is not now), who is home, and how the house stands.
@@ -5857,9 +5913,9 @@ var SimpleStatusCard = class extends HTMLElement {
    */
   _head(when2, words4, corner, opens = false) {
     const open = `data-act="proof" aria-expanded="${this._view.open === "checked"}"`, low = (s) => s.replace(/^(Every|No|Out )/, (x) => x.toLowerCase());
-    const bits = [...when2 ? [`<b>${esc2(cap(when2))}</b>`] : [], ...words4.filter(Boolean).map((x, i) => {
+    const bits = [...when2 ? [`<b>${esc3(cap(when2))}</b>`] : [], ...words4.filter(Boolean).map((x, i) => {
       if (Array.isArray(x)) return x[0];
-      const t = esc2(when2 && !i ? low(x) : x);
+      const t = esc3(when2 && !i ? low(x) : x);
       return opens ? `<button ${open}>${t}</button>` : `<span>${t}</span>`;
     })];
     const more = opens && bits.length && !this._view.open ? `<button class="more" ${open} aria-label="What was checked"></button>` : "";
@@ -5874,12 +5930,12 @@ var SimpleStatusCard = class extends HTMLElement {
       return r && Number.isFinite(+r.current) ? `${w.deg(r.current)}\xB0` : "";
     }
     const t = standing(said, w).heat, p = said.facts.find((f) => f.u.key === k && (f.group === "heating" || f.group === "cooling"))?.progress, on = this._view.sel === k;
-    return this._touches(k) && !this._stale ? [`<button class="u${on ? " sel" : ""}" data-act="word" data-k="${esc2(k)}" aria-pressed="${on}"${p ? ` style="--p:${Math.round(p * 100)}%"` : ""}>${esc2(t)}</button>`] : t;
+    return this._touches(k) && !this._stale ? [`<button class="u${on ? " sel" : ""}" data-act="word" data-k="${esc3(k)}" aria-pressed="${on}"${p ? ` style="--p:${Math.round(p * 100)}%"` : ""}>${esc3(t)}</button>`] : t;
   }
   /** What the trip's sentence is, now and wherever the finger is on its line: it holds still. */
   _tripTitle(said, now, o, opens = false) {
     const n = this._news, t = told(n, !said.blind, this._world.tz, { ...o, now });
-    return `<h1 class="${n.length ? cut(t, "note") : "big"}">${opens ? `<button data-act="proof">${esc2(t)}</button>` : esc2(t)}</h1>`;
+    return `<h1 class="${n.length ? cut(t, "note") : "big"}">${opens ? `<button data-act="proof">${esc3(t)}</button>` : esc3(t)}</h1>`;
   }
   /** The hour of the thing that was picked on the trip's line. */
   _picked(now, o) {
@@ -5895,7 +5951,7 @@ var SimpleStatusCard = class extends HTMLElement {
       card.className = dark ? "night" : "";
       this._paper();
       line.style.visibility = "hidden";
-      this._set(top, this._error ? `<div class="when">Simple Status</div><p class="why">This home could not be read: ${esc2(this._error)}</p>` : `<div class="when">Reading the house</div>`);
+      this._set(top, this._error ? `<div class="when">Simple Status</div><p class="why">This home could not be read: ${esc3(this._error)}</p>` : `<div class="when">Reading the house</div>`);
       return;
     }
     line.style.visibility = "";
@@ -5945,7 +6001,7 @@ var SimpleStatusCard = class extends HTMLElement {
     else if (seen2) [html, s] = this._gone(said, nx, now, o);
     else [html, s] = this._now(said, nx, now, o);
     this._keys = s?.keys || [];
-    const sig = JSON.stringify([live ? said.key : "", away2 ? [away2.from, away2.out, this._pick, this._news.map((e) => e.key)] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key]);
+    const sig = JSON.stringify([live ? said.key : "", away2 ? [away2.from, away2.out, this._pick, this._news.map((e) => e.key)] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key, s?.shot?.act]);
     if (sig !== this._sig) {
       this._sig = sig;
       this._goAt = performance.now();
@@ -5960,8 +6016,8 @@ var SimpleStatusCard = class extends HTMLElement {
     this._set(slot, this._slot(s, off));
     slot.className = `slot${!s ? " none" : s.shot?.url ? held ? " fill held" : at2 ? " fill kept" : " fill" : ""}`;
     if (st) {
-      if (this._dead()) this._set(root.querySelector(".aloud"), esc2(`Not connected.${st.T ? ` Last heard from the house ${whenAt(st.T, Date.now() / 1e3, w.tz, o)}.` : ""}`));
-    } else if (live) this._set(root.querySelector(".aloud"), esc2(seen2 ? told(this._news, !said.blind, w.tz, { ...o, now }) : text(said.hero)));
+      if (this._dead()) this._set(root.querySelector(".aloud"), esc3(`Not connected.${st.T ? ` Last heard from the house ${whenAt(st.T, Date.now() / 1e3, w.tz, o)}.` : ""}`));
+    } else if (live) this._set(root.querySelector(".aloud"), esc3(seen2 ? told(this._news, !said.blind, w.tz, { ...o, now }) : text(said.hero)));
     if (live && !st) this._tell(report(said, w, { trip: away2, news: this._news, events: this._events, next: nx.first, starting: this._doubt === "starting", o, now }));
     if (away2) this._tripLine(said, now, T, live, o);
     else this._line(said, nx, now, T, live, o);
@@ -6098,7 +6154,7 @@ var SimpleStatusCard = class extends HTMLElement {
     if (at2) words4 = [this._warm(said, at2.e.t)];
     else if (tr.out) {
       const st = standing(said, w), sel = v.sel === "lit";
-      const blind = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen.length ? "camera offline" : "", lit = st.lit && (this._touches("lit") && !this._stale ? [`<button class="u${sel ? " sel" : ""}" data-act="word" data-k="lit" aria-pressed="${sel}">${esc2(st.lit)}</button>`] : st.lit);
+      const blind = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen.length ? "camera offline" : "", lit = st.lit && (this._touches("lit") && !this._stale ? [`<button class="u${sel ? " sel" : ""}" data-act="word" data-k="lit" aria-pressed="${sel}">${esc3(st.lit)}</button>`] : st.lit);
       words4.push(blind || lit, this._warm(said));
     }
     let h = this._stale ? this._stood(false, o) : this._head(at2 ? at2.when : "", words4, corner, tr.out && !at2);
@@ -6113,7 +6169,7 @@ var SimpleStatusCard = class extends HTMLElement {
   _shot(e, alone, tz, o) {
     const [at2, what] = label(e, alone, tz, { ...o, now: this._clock() }), stay2 = at2.split(" \xB7 ")[1], say2 = `${what}${stay2 ? ` \xB7 ${stay2}` : ""}`, pic = this._picOf(e);
     const rest = alone ? here([e], !!pic, tz, { ...o, now: this._clock() })[1] : !pic || e.words || stay2 ? say2 : "";
-    return pic ? { say: "", keys: [], shot: { ...pic, what: say2, line: esc2(rest), open: ours(e.path) } } : { say: esc2(rest), keys: [] };
+    return pic ? { say: "", keys: [], shot: { ...pic, what: say2, line: esc3(rest), open: ours(e.path) } } : { say: esc3(rest), keys: [] };
   }
   /** What the home will do, or what the people here usually do, at about the time under the finger. */
   _later(nx, T, o) {
@@ -6122,11 +6178,11 @@ var SimpleStatusCard = class extends HTMLElement {
     const tell2 = (s) => s.kind === "set" ? `At ${clockWord(s.t, w.tz, { ...o, ampm: false })}, ${s.say}.` : person2(s) ? `${s.say} around ${at2(s)}.` : `Around ${at2(s)}, usually ${s.say}.`;
     const what = (s) => s.kind === "set" ? `${cap(s.say)}.` : person2(s) ? `${s.say}.` : `Usually ${s.say}.`, when2 = near ? `${near.kind === "set" ? "" : "Around "}${near.kind === "set" ? cap(clockWord(near.t, w.tz, o)) : clock(about(near.t), w.tz, o)}` : clock(T, w.tz, o);
     let h = this._head(when2, [], ["now", "Back"]);
-    h += `<h1>${esc2(near ? what(near) : after ? "Nothing is set." : "Nothing more is set.")}</h1>`;
+    h += `<h1>${esc3(near ? what(near) : after ? "Nothing is set." : "Nothing more is set.")}</h1>`;
     const nights = near && isNight(near.t, w.tz) ? "nights" : "days";
     const why = !near ? after ? `Next: ${lower(tell2(after))}` : "" : near.kind === "set" ? "" : near.of ? `On ${near.days} of the last ${near.of} ${nights}` : near.days ? `On ${near.days} recent days` : "";
     const move = near?.kind === "usual" && !person2(near) ? (this._moves || []).find((m) => m.entity === near.entity) : null;
-    if (why) h += `<p class="why">${esc2(why)}</p>`;
+    if (why) h += `<p class="why">${esc3(why)}</p>`;
     return [h, { say: "", keys: move ? [{ label: cap(move.name), move: move.entity, ask: true, quiet: true, does: move.does }] : [] }];
   }
   /**
@@ -6141,8 +6197,8 @@ var SimpleStatusCard = class extends HTMLElement {
     const soon = !pic && shown.pics.some((p) => ours(p) && !isEntity(p) && this._pics.has(p) && this._pics.get(p).url === void 0);
     const [t, rest] = here(many ? all : [e], !!pic || soon, tz, full), [hour2, own] = caption(shown, tz, o), what = many || lone ? own : rest, at2 = many ? hour2 : "";
     const when2 = (many ? all[0] : e).old ? label(many ? all[0] : e, false, tz, full)[0].split(" \xB7 ")[0] : many ? hoursOn(all[0].after || all[0].t, all[all.length - 1].t, now, tz, full) : e.after ? hoursOn(e.after, e.t, now, tz, full) : hourOn(e.t, now, tz, full);
-    if (pic) return { t, when: when2, many, act: "", s: { say: "", keys: [], shot: { ...pic, what: own, line: what ? `${at2 ? `<b>${esc2(at2)}</b> ` : ""}${esc2(what)}` : "", open: ours(shown.path), of: shown.key } } };
-    const act = ours(e.path) ? ' data-act="event"' : isEntity(e.open) && this._hass.states[e.open] ? ` data-act="open" data-k="${esc2(e.open)}"` : "", line = `${at2 ? `<b>${esc2(at2)}</b> \xB7 ` : ""}${esc2(what)}`;
+    if (pic) return { t, when: when2, many, act: "", s: { say: "", keys: [], shot: { ...pic, what: own, line: what ? `${at2 ? `<b>${esc3(at2)}</b> ` : ""}${esc3(what)}` : "", open: ours(shown.path), of: shown.key } } };
+    const act = ours(e.path) ? ' data-act="event"' : isEntity(e.open) && this._hass.states[e.open] ? ` data-act="open" data-k="${esc3(e.open)}"` : "", line = `${at2 ? `<b>${esc3(at2)}</b> \xB7 ` : ""}${esc3(what)}`;
     return { t, when: when2, many, act, s: what ? { say: act && (many || lone) ? `<button class="u"${act}>${line}</button>` : line, keys: [] } : null };
   }
   /** What the screen would have said then; or what the finger found there on the line (held: a mark of the day, at: a thing of the trip). */
@@ -6151,12 +6207,20 @@ var SimpleStatusCard = class extends HTMLElement {
     const so = quiet2 ? until(this._news, T) : [], sum = so.length > 0, one = so.length === 1 && !so[0].old ? so[0] : null, then = quiet2 ? told(so, !said.blind, tz, { ...o, now }) : "";
     const t = it && calm2 ? it.t : quiet2 ? one && !/\d:\d\d/.test(then) ? `${then.replace(/\.$/, "")}${midnight(one.t, tz) === midnight(T, tz) ? ` at ${clock(one.t, tz, { ...o, ampm: false })}` : `, ${hourOn(one.t, now, tz, o)}`}.` : then : text(said.hero);
     let h = this._head(it ? it.when : tr || this._ago ? `${sum ? "By " : ""}${hourOn(T, now, tz, o)}` : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", tr && !it?.many ? st.lit : "", said.loose.some((f) => f.group === "cold") ? "" : tr ? st.heat.split(" ")[0] : st.heat], ["now", "Back"]);
-    h += `<h1 class="${cut(t, it && calm2 || quiet2 && !/ quiet\.$/.test(t) ? "note" : said.tone)}">${it && calm2 ? it.act ? `<button${it.act}>${esc2(t)}</button>` : esc2(t) : quiet2 ? esc2(t) : this._parts(said.hero, "then")}</h1>`;
-    if (said.why && !(tr && e)) h += `<p class="why">${tied(esc2(said.why))}</p>`;
-    if (said.body.length && !e && !tr) h += `<p class="body">${esc2(text(said.body))}</p>`;
+    h += `<h1 class="${cut(t, it && calm2 || quiet2 && !/ quiet\.$/.test(t) ? "note" : said.tone)}">${it && calm2 ? it.act ? `<button${it.act}>${esc3(t)}</button>` : esc3(t) : quiet2 ? esc3(t) : this._parts(said.hero, "then")}</h1>`;
+    if (said.why && !(tr && e)) h += `<p class="why">${tied(esc3(said.why))}</p>`;
+    if (said.body.length && !e && !tr) h += `<p class="body">${esc3(text(said.body))}</p>`;
     if (e || tr) return [h, it ? it.s : null];
-    const box = said.package?.path && Math.abs(said.package.since - T) <= SNAP;
-    return [h, box ? { say: "", keys: [{ label: "See the package", act: "package" }] } : null];
+    return [h, calm2 && said.package && Math.abs(said.package.since - T) <= SNAP ? this._parcel(said, true) : null];
+  }
+  /**
+   * The package at the door, as the one thing under the sentence: its picture, else the button that leads to it. Now it is
+   * the porch as it was last looked at, and a touch opens that camera; in the past it is the picture of its mark on the line.
+   */
+  _parcel(said, then = false) {
+    const p = said.package, e = this._marks.find((m) => m.box && Math.abs(m.box - p.since) < 5), pic = !then && p.camera && this._picOf({ pics: [p.camera] }) || e && this._picOf(e), what = "The picture of the package";
+    if (pic && !this._view.open) return { say: "", keys: [], shot: then ? { ...pic, what, line: "", open: ours(e.path), of: e.key } : { ...pic, what, line: "", open: ours(p.path), act: "package" } };
+    return p.path ? { say: "", keys: [{ label: "See the package", act: "package", quiet: !then }] } : null;
   }
   /**
    * The line over a screen that is not live: the house is being read again, or it is not connected. That is written
@@ -6165,7 +6229,7 @@ var SimpleStatusCard = class extends HTMLElement {
   _stood(alarm, o) {
     const st = this._stale;
     if (!this._dead()) return `<div class="when">Reading the house</div>`;
-    return `<div class="when">Not connected${st.T ? ` \xB7 last heard ${esc2(since(st.T, Date.now() / 1e3, this._world.tz, o))}` : ""}</div>`;
+    return `<div class="when">Not connected${st.T ? ` \xB7 last heard ${esc3(since(st.T, Date.now() / 1e3, this._world.tz, o))}` : ""}</div>`;
   }
   /** The screen for this moment. Not live (see _stood), it is the screen as it stood, and no word of it is a control. */
   _now(said, nx, now, o) {
@@ -6180,8 +6244,8 @@ var SimpleStatusCard = class extends HTMLElement {
     const hero = text(said.hero), out = this._trip?.out && !alarm, at2 = out ? this._picked(now, o) : null, seen2 = said.tone !== "calm" ? "" : said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen[0];
     const corner = v.open ? ["proof", "Close"] : at2 ? ["now", "Back"] : null;
     let h = st ? this._stood(alarm, o) : alarm ? this._head("", [said.who], null) : this._head(at2 ? at2.when : "", at2 ? [this._warm(said, at2.e.t)] : [out ? outSince(this._trip, w.tz, o, now) : said.who, seen2, said.loose.some((f) => f.group === "cold") ? "" : this._warm(said)], corner, !at2);
-    h += `<h1 class="${cut(hero, said.tone)}">${said.tone === "calm" && !at2 ? `<button data-act="proof">${esc2(hero)}</button>` : this._parts(said.hero, st ? "then" : "hero")}</h1>`;
-    if (said.tone === "note" && said.why) h += `<p class="why">${tied(esc2(v.open === "checked" && said.because ? [said.why, said.because].filter((x) => x && x !== said.odd).join(" ") : said.why))}</p>`;
+    h += `<h1 class="${cut(hero, said.tone)}">${said.tone === "calm" && !at2 ? `<button data-act="proof">${esc3(hero)}</button>` : this._parts(said.hero, st ? "then" : "hero")}</h1>`;
+    if (said.tone === "note" && said.why) h += `<p class="why">${tied(esc3(v.open === "checked" && said.because ? [said.why, said.because].filter((x) => x && x !== said.odd).join(" ") : said.why))}</p>`;
     if (v.open === "list") h += this._list(said);
     else if (said.body.length) h += `<p class="body">${this._parts(said.body, st ? "then" : "body")}</p>`;
     if (v.open === "checked") h += this._checked(said);
@@ -6195,14 +6259,20 @@ var SimpleStatusCard = class extends HTMLElement {
       if (e) return this._shot(e, false, this._world.tz, o);
     }
     const v = this._view, go = said.go && said.go.calls.length ? { label: said.go.label, calls: said.go.calls, ask: said.go.calls.some((c) => c.ask) } : null;
-    if (said.tone === "alarm") return { say: "", after: `${go ? "" : `${esc2(said.does || "The house has nothing it can shut off for this.")} `}<button class="u" data-act="silence">Silence for 10 minutes</button> \xB7 <button class="u" data-act="handled">It\u2019s handled</button>`, keys: go ? [go] : [] };
-    if (one) return { say: `${this._name(one)} ${this._words(one)}`.trim(), keys: one.keys, step: one.step, picture: one.picture };
+    if (said.tone === "alarm") return { say: "", after: `${go ? "" : `${esc3(said.does || "The house has nothing it can shut off for this.")} `}<button class="u" data-act="silence">Silence for 10 minutes</button> \xB7 <button class="u" data-act="handled">It\u2019s handled</button>`, keys: go ? [go] : [] };
+    if (one) {
+      const p = v.sel === "package" ? this._parcel(said) : null;
+      return p?.shot ? p : { say: `${this._name(one)} ${this._words(one)}`.trim(), keys: one.keys, step: one.step };
+    }
     if (v.open === "list") return v.note ? { say: "", keys: [] } : null;
-    const m = this._trip?.out ? null : nx.offer, offer = m ? { label: cap(m.name), move: m.entity, ask: true, quiet: true, does: m.does } : null, unusual = m && `Usually around ${esc2(clock(about(m.t), this._world.tz, { ...o, ampm: false }))}`;
-    if (go) return { say: esc2(said.does), keys: [go] };
-    if (offer) return { say: said.does ? esc2(said.does) : unusual, link: ["offer-skip", isNight(now, this._world.tz) ? "Not tonight" : "Not today", m.entity], keys: [offer] };
-    if (said.does) return { say: esc2(said.does), keys: [] };
-    if (said.package?.path && said.tone === "calm") return { say: "", keys: [{ label: "See the package", act: "package", quiet: true }] };
+    const m = this._trip?.out ? null : nx.offer, offer = m ? { label: cap(m.name), move: m.entity, ask: true, quiet: true, does: m.does } : null, unusual = m && `Usually around ${esc3(clock(about(m.t), this._world.tz, { ...o, ampm: false }))}`;
+    if (go) return { say: esc3(said.does), keys: [go] };
+    if (offer) return { say: said.does ? esc3(said.does) : unusual, link: ["offer-skip", isNight(now, this._world.tz) ? "Not tonight" : "Not today", m.entity], keys: [offer] };
+    if (said.does) return { say: esc3(said.does), keys: [] };
+    if (said.package && said.tone === "calm") {
+      const s = this._parcel(said);
+      if (s) return s;
+    }
     return v.note ? { say: "", keys: [] } : null;
   }
   _slot(s, off) {
@@ -6212,16 +6282,16 @@ var SimpleStatusCard = class extends HTMLElement {
       return "";
     }
     const armed = s.keys.find((k) => v.armed === this._id(k));
-    let say2 = v.note ? s.after ? "" : esc2(v.note) : armed?.does ? esc2(cap(armed.does)) : s.say, link = v.note ? v.more : s.link;
-    let h = s.picture ? this._picture(s.picture) : "";
+    let say2 = v.note ? s.after ? "" : esc3(v.note) : armed?.does ? esc3(cap(armed.does)) : s.say, link = v.note ? v.more : s.link;
+    let h = "";
     if (s.shot?.id !== this._shown?.id) this._shown = { id: s.shot?.id, was: this._shown?.url };
     if (s.shot) {
       const was = this._shown.was;
       this._shown.url = s.shot.url;
-      h = `<button class="shot" data-act="event" aria-label="${esc2(s.shot.what)}"${s.shot.of ? ` data-k="${esc2(s.shot.of)}"` : ""}${was ? ` style="background-image:url(&quot;${esc2(was)}&quot;)"` : ""}${s.shot.open ? "" : " disabled"}><img src="${esc2(s.shot.url)}" data-pic="${esc2(s.shot.id)}" alt=""></button>`;
+      h = `<button class="shot" data-act="${s.shot.act || "event"}" aria-label="${esc3(s.shot.what)}"${s.shot.of ? ` data-k="${esc3(s.shot.of)}"` : ""}${was ? ` style="background-image:url(&quot;${esc3(was)}&quot;)"` : ""}${s.shot.open ? "" : " disabled"}><img src="${esc3(s.shot.url)}" data-pic="${esc3(s.shot.id)}" alt=""></button>`;
     }
     const li2 = link ? -1 : s.keys.findIndex((k) => k.link), lk = s.keys[li2], busy = lk && this._doing(lk);
-    if (say2 || link || lk) h += `<div class="cap${/class="u n"/.test(say2 || "") ? " names" : ""}"><span>${tied(say2 || "")}</span>${link ? `<button data-act="${esc2(link[0])}" data-k="${esc2(link[2] || "")}">${esc2(link[1])}</button>` : lk ? `<button data-act="do" data-k="${li2}"${busy || off ? " disabled" : ""}>${esc2(busy || lk.label)}</button>` : ""}</div>`;
+    if (say2 || link || lk) h += `<div class="cap${/class="u n"/.test(say2 || "") ? " names" : ""}"><span>${tied(say2 || "")}</span>${link ? `<button data-act="${esc3(link[0])}" data-k="${esc3(link[2] || "")}">${esc3(link[1])}</button>` : lk ? `<button data-act="do" data-k="${li2}"${busy || off ? " disabled" : ""}>${esc3(busy || lk.label)}</button>` : ""}</div>`;
     if (s.step) {
       const t = this._temp(s.step), air = s.step.air;
       h += `<div class="row"><button class="go quiet s" data-act="less" aria-label="${air ? "Less air" : "Cooler"}">\u2212</button><span class="go quiet t" aria-live="polite">${t}${air ? " %" : "\xB0"}</span><button class="go quiet s" data-act="more" aria-label="${air ? "More air" : "Warmer"}">+</button></div>`;
@@ -6229,15 +6299,10 @@ var SimpleStatusCard = class extends HTMLElement {
     if (s.keys.some((k) => k !== lk)) h += `<div class="row">${s.keys.map((k, i) => {
       if (k === lk) return "";
       const a = k === armed, at2 = this._doing(k);
-      return `<button class="go${k.quiet ? " quiet" : ""}${a ? " armed" : ""}" data-act="do" data-k="${i}"${at2 || off ? " disabled" : ""}>${esc2(at2 || (a ? k.move ? "Tap again to start" : `Tap again to ${lower(k.label)}` : k.label))}</button>`;
+      return `<button class="go${k.quiet ? " quiet" : ""}${a ? " armed" : ""}" data-act="do" data-k="${i}"${at2 || off ? " disabled" : ""}>${esc3(at2 || (a ? k.move ? "Tap again to start" : `Tap again to ${lower(k.label)}` : k.label))}</button>`;
     }).join("")}</div>`;
-    if (s.after) h += `<div class="does">${v.note ? `${esc2(v.note)} ` : ""}${s.after}</div>`;
+    if (s.after) h += `<div class="does">${v.note ? `${esc3(v.note)} ` : ""}${s.after}</div>`;
     return h;
-  }
-  _picture(camera) {
-    const pic = this._hass.states[camera]?.attributes?.entity_picture;
-    if (!ours(pic)) return "";
-    return `<button class="clip" data-act="package" aria-label="The picture of the package"><img src="${esc2(pic)}" alt=""></button>`;
   }
   /** The day: thick while somebody was home, amber where something was left too long, and the names of what comes next. */
   _line(said, nx, now, T, live, o) {
@@ -6279,7 +6344,7 @@ var SimpleStatusCard = class extends HTMLElement {
       for (const { i, left } of fit(list2.map((l) => ({ x: share(l.s.t) * width, width: size(`${l.say} ${l.at}`) })), 0, width)) {
         const wide = size(`${list2[i].say} ${list2[i].at}`), right = left + wide >= width - 1;
         names.push(right ? [width - wide, width] : [left, left + wide]);
-        m += `<div class="name${right || !left ? "" : " mid"}" style="${right ? "right:0" : left ? `left:${(left + wide / 2).toFixed(0)}px` : "left:0"}">${esc2(list2[i].say)} <s>${esc2(list2[i].at)}</s></div>`;
+        m += `<div class="name${right || !left ? "" : " mid"}" style="${right ? "right:0" : left ? `left:${(left + wide / 2).toFixed(0)}px` : "left:0"}">${esc3(list2[i].say)} <s>${esc3(list2[i].at)}</s></div>`;
       }
     }
     this._set(root.querySelector(".marks"), m);
@@ -6387,7 +6452,7 @@ var SimpleStatusCard = class extends HTMLElement {
     return out;
   }
   _under(list2, width, seen2) {
-    return list2.map(({ x, text: text2 }) => `<span class="${x >= width ? "last" : ""}" style="${x >= width ? "right:0" : `left:${(x / width * 100).toFixed(2)}%`};opacity:${seen2.toFixed(2)}">${esc2(text2)}</span>`).join("");
+    return list2.map(({ x, text: text2 }) => `<span class="${x >= width ? "last" : ""}" style="${x >= width ? "right:0" : `left:${(x / width * 100).toFixed(2)}%`};opacity:${seen2.toFixed(2)}">${esc3(text2)}</span>`).join("");
   }
   /** Where the finger is on the line, px (null: none is). */
   _finger(width = this._box.width) {
@@ -6466,7 +6531,7 @@ var SimpleStatusCard = class extends HTMLElement {
     ]) : held ? spot : at2(T);
     const lens = f !== null || held;
     const seen_ = (e2) => e2.t <= (this._looked || 0) && !e2.going && !e2.cleared ? " seen" : "";
-    const ev = (px, pic, sel, more, key2) => `<div class="ev${pic ? "" : " bare"}${more}${sel ? lens ? " sel held" : " sel" : ""}" style="left:${px.toFixed(1)}px" data-k="${esc2(key2)}">${pic ? `<img src="${esc2(pic.url)}" data-pic="${esc2(pic.id)}" alt="">` : ""}`;
+    const ev = (px, pic, sel, more, key2) => `<div class="ev${pic ? "" : " bare"}${more}${sel ? lens ? " sel held" : " sel" : ""}" style="left:${px.toFixed(1)}px" data-k="${esc3(key2)}">${pic ? `<img src="${esc3(pic.url)}" data-pic="${esc3(pic.id)}" alt="">` : ""}`;
     if (zoom) {
       const put = (i) => !!l[i].cleared;
       for (const i of l.map((_, j) => j).filter(seen2).sort((a, b) => put(b) - put(a) || a - b)) {
@@ -6479,14 +6544,14 @@ var SimpleStatusCard = class extends HTMLElement {
     }
     if (live && this._pick === null && chosen >= 0 && said.tone === "calm" && this._drag === null && !this._stale) {
       const t = label(l[chosen], false, w.tz, { ...o, now })[0].split(" \xB7 ")[0], half = t.length * 3.3;
-      m += `<div class="name mid at" style="left:${Math.min(width - half, Math.max(half, home[chosen])).toFixed(0)}px">${esc2(t)}</div>`;
+      m += `<div class="name mid at" style="left:${Math.min(width - half, Math.max(half, home[chosen])).toFixed(0)}px">${esc3(t)}</div>`;
     }
     this._set(root.querySelector(".marks"), m);
     this._swell(lens && ring ? l[chosen].key : null);
     this._knob(x, width, lens ? "lens" : live ? tr.out ? this._stale ? "away" : open.length ? "late" : "" : "gone" : "away", f !== null ? "finger" : held ? `at ${this._pick}` : live ? "now" : "past", zoom);
     this._ends(zoom);
     const far = this._stale && tr.out ? { ...tr, out: false } : tr;
-    this._set(root.querySelector(".hours"), zoom && zoom.k > 0.5 ? this._under([...this._fine(zoom, width - (this._zoom.last && far.out ? 34 : 0), w.tz, o, (d) => d.weekday.slice(0, 3)), ...this._zoom.last && far.out ? [{ x: width, text: "now" }] : []], width, 2 * zoom.k - 1) : ends(far, w.tz, { ...o, now }).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${(t.at * 100).toFixed(1)}%`}${zoom ? `;opacity:${(1 - 2 * zoom.k).toFixed(2)}` : ""}">${esc2(t.text)}</span>`).join(""));
+    this._set(root.querySelector(".hours"), zoom && zoom.k > 0.5 ? this._under([...this._fine(zoom, width - (this._zoom.last && far.out ? 34 : 0), w.tz, o, (d) => d.weekday.slice(0, 3)), ...this._zoom.last && far.out ? [{ x: width, text: "now" }] : []], width, 2 * zoom.k - 1) : ends(far, w.tz, { ...o, now }).map((t) => `<span class="${t.at === 0 ? "first" : t.at === 1 ? "last" : ""}" style="${t.at === 1 ? "right:0" : `left:${(t.at * 100).toFixed(1)}%`}${zoom ? `;opacity:${(1 - 2 * zoom.k).toFixed(2)}` : ""}">${esc3(t.text)}</span>`).join(""));
     const e = l[chosen];
     line.setAttribute("aria-valuetext", !live ? clock(T, w.tz, o) : e ? label(e, false, w.tz, { ...o, now }).join(", ") : `Now, ${clock(now, w.tz, o)}`);
   }
@@ -6494,21 +6559,21 @@ var SimpleStatusCard = class extends HTMLElement {
   _checked(said) {
     const live = !this._stale;
     let h = `<ul class="list">`;
-    if (said.people && (!said.who || /^\d/.test(said.who))) h += `<li><em>\xB7</em><span>${esc2(said.people)}</span></li>`;
+    if (said.people && (!said.who || /^\d/.test(said.who))) h += `<li><em>\xB7</em><span>${esc3(said.people)}</span></li>`;
     for (const r of said.checked) {
       if (r.name === "Inside" || r.name === "Seen" || r.name === "In order" && !r.ok && !r.more?.length) continue;
       h += `<li class="${r.ok ? "" : "no"}"><em>${r.blind ? "?" : r.ok ? "\u2713" : "!"}</em><span>${this._bits(r.parts || [r.ok ? cap(r.text) : { t: cap(r.text), no: true }], live)}</span></li>`;
-      for (const a of r.more || []) h += `<li><em>\xB7</em><span>${live ? `<button class="u" data-act="word" data-k="${esc2(a.key)}">${esc2(cap(a.text))}</button>` : esc2(cap(a.text))}</span></li>`;
+      for (const a of r.more || []) h += `<li><em>\xB7</em><span>${live ? `<button class="u" data-act="word" data-k="${esc3(a.key)}">${esc3(cap(a.text))}</button>` : esc3(cap(a.text))}</span></li>`;
     }
     if (said.later) h += `<li><em>\xB7</em><span>${this._bits(said.wait, live)}</span></li>`;
-    for (const n of this._trip ? [...this._moved?.notes || [], ...this._own?.notes || []] : []) h += `<li><em>\u2248</em><span>${tied(esc2(n))}</span></li>`;
+    for (const n of this._trip ? [...this._moved?.notes || [], ...this._own?.notes || []] : []) h += `<li><em>\u2248</em><span>${tied(esc3(n))}</span></li>`;
     if (this._doubt === "starting") h += `<li><em>?</em><span>Home Assistant is still starting.</span></li>`;
     if (!this._none && (!this._past || this._owed) && live) h += `<li><em>?</em><span>${this._loading || !this._failed ? "The home\u2019s history is still being read." : `The home\u2019s history could not be read. <button class="u" data-act="again">Read it again</button>`}</span></li>`;
     return `${h}</ul>`;
   }
   /** Every loose end, one row each. */
   _list(said) {
-    return `<ul class="list">${said.loose.map((l) => `<li class="pick"><button class="row${this._view.sel === l.key ? " sel" : ""}" data-act="word" data-k="${esc2(l.key)}"><b>${esc2(bare4(l.name))}</b><span>${tied(esc2(l.reason))}</span></button></li>`).join("")}</ul>`;
+    return `<ul class="list">${said.loose.map((l) => `<li class="pick"><button class="row${this._view.sel === l.key ? " sel" : ""}" data-act="word" data-k="${esc3(l.key)}"><b>${esc3(bare4(l.name))}</b><span>${tied(esc3(l.reason))}</span></button></li>`).join("")}</ul>`;
   }
   /** Replace a part of the page only when it changed, and keep the keyboard's place. */
   _set(el, html) {

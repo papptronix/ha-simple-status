@@ -55,7 +55,7 @@ export const STYLE = `
 :host([look="one-line"]) .list { margin: 14px 0 0; animation: open .24s ease-out; } @keyframes open { from { opacity: 0; translate: 0 -6px; } }
 :host([look="one-line"]) .list li { display: block; padding: 0 0 7px; transition: opacity .2s; } :host([look="one-line"]) .list:has(.sel) li:not(:has(.sel)) { opacity: .5; } :host([look="one-line"]) .list li em { display: none; }
 /* (a large house: the lines go on under the edge, and only they scroll) */
-:host([look="one-line"][open]) .top { min-height: 0; display: flex; flex-direction: column; } :host([look="one-line"][open]) .top > * { flex: none; }
+:host([look="one-line"][open]) .top { min-height: 0; display: flex; flex-direction: column; } :host([look="one-line"][open]) .top > * { flex: none; } :host([look="one-line"][open]) .top:has(~ .slot.fill) { flex: none; } /* (a word was touched, and a picture is there: the words keep their room) */
 :host([look="one-line"][open]) .top > .list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; padding-bottom: 18px; -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); } :host([look="one-line"][open]) .grow { min-height: 0; }
 /* Open, the thing at the foot is as wide as the page; on its side it has the right half, where a thumb is, and the words the left. */
 @container (min-width: 560px) { :host([look="one-line"]) .slot { width: 100%; align-self: stretch; } }
@@ -70,6 +70,7 @@ export const STYLE = `
 } }
 `;
 
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const h1 = (html) => (html.match(/<h1[\s\S]*<\/h1>/) || [""])[0], of = (html, c) => (html.match(new RegExp(`<p class="${c}">[\\s\\S]*?</p>`)) || [""])[0], inner = (p) => p.replace(/^<p[^>]*>|<\/p>$/g, "");
 const GOLDEN = (html) => html.replace(/([^\s<>]+)\.(<\/(?:button|span)>)?<\/h1>/, (_, last, end = "") => `<span class="fin">${last}<i class="fs"></i></span>${end}</h1>`);
 const li = (html, more = "") => (html ? `<li${more}><span>${html}</span></li>` : "");
@@ -79,7 +80,7 @@ const plain = (html) => html.replace(/<[^>]+>/g, ""), cap = (s) => s.slice(0, 1)
 /** What is on, in as few words as say it: "TV on, 3 rooms lit, bed at 88°". Anything not known here stands as it was written. */
 const short = (html) => { const s = bare(html.replace(/<\/?span[^>]*>/g, "")); return s
   .replace(/^Lights are on in (.*)$/, (_, r) => `${r.replace(/(^| )the /g, "$1")} lit`).replace(/ is (\d+(?: |&nbsp;)?% done(?:<\/button>)?)$/, " $1").replace(/^(?:The |the )?(<button.*?<\/button>|[^<]*?) (?:is|are)( still)? on(?: in .*)?$/, "$1 on").replace(/^(?:The |the )?(<button.*?<\/button>|[^<]*?) is( still)? playing in .*$/, "$1 on")
-  .replace(/^Your bed is at /, "bed at ").replace(/^The /, "").replace(/, as usual at this hour$/, ""); };
+  .replace(/^A (<button[^>]*>package<\/button>|package) has been /, "$1 ").replace(/^Your bed is at /, "bed at ").replace(/^The /, "").replace(/, as usual at this hour$/, ""); };
 
 export function lay(P) {
   try { CSS.registerProperty({ name: "--hr", syntax: "<length>", inherits: true, initialValue: "46px" }); } catch (_) { /* had it, or draws at once */ }
@@ -91,6 +92,7 @@ export function lay(P) {
     this._sub.when = when || ""; this._sub.words = words.filter(Boolean).map((w) => (Array.isArray(w) ? w[0] : w)); return "";
   };
   P._set = function (el, html) { return _set.call(this, el, el.classList?.contains("top") ? GOLDEN(html) : html); };
+  const first = (html) => html.replace(/^(<button[^>]*>)?([a-z])/, (_, b = "", c) => b + c.toUpperCase());
   const lead = (when) => (when ? `<b>${cap(when)}</b> ` : "");
   /** The grey line. opens: it ends in the caret. */
   const und = (card, html, opens = true) => {
@@ -98,9 +100,9 @@ export function lay(P) {
 const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` : "", tail = html.match(/^([\s\S]*?)([^\s<>]+|<button[^<]*<\/button>)$/);
     return `<div class="und">${more && tail ? `${tail[1]}<span class="tail">${tail[2]}${more}</span>` : html + more}</div>`;
   };
-  const join = (l) => l.filter(Boolean).join(", ");
-  /** How many came by today, while somebody is home: a touch shows the last of them. */
-  const came = (card, now, h12) => { if (card._trip || !card._marks.length) return ""; const l = card._marks, was = card._with; card._with = l.map((m) => m.key); try { return `<button class="u" data-act="fresh">${bare(card._there(l[l.length - 1], now, { h12 }, false).t).replace(/^A /, "a ").replace(/^(.*)$/, "$1 today")}</button>`; } finally { card._with = was; } };
+  const join = (l) => l.filter(Boolean).map((x, i) => (i ? x.replace(/^(?:Every|No)(?=one\b|body\b)/, (w) => w.toLowerCase()) : x)).join(", ");
+  /** How many came by today, while somebody is home: a touch shows the last of them. (Not the package that lies at the door: the line has said it.) */
+  const came = (card, now, h12) => { const at = card._said?.package?.since, l = card._trip ? [] : card._marks.filter((m) => !(at && Math.abs(m.box - at) < 5)), was = card._with; if (!l.length) return ""; card._with = l.map((m) => m.key); try { return `<button class="u" data-act="fresh" data-k="${esc(l[l.length - 1].key)}">${bare(card._there(l[l.length - 1], now, { h12 }, false).t).replace(/^A /, "a ").replace(/^(.*)$/, "$1 today")}</button>`; } finally { card._with = was; } };
   /** All there is to know, behind the caret: a line each, and none with a full stop of its own. What is on comes first: that is what a finger comes for. */
   const all = (card, said, now, html) => {
     const n = card._next?.first, news = card._news || [], trip = card._trip;
@@ -130,7 +132,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     const temp = x.words[x.words.length - 1], busy = lines(h).map(short), who = x.words[0], some = x.words.slice(1, -1).filter((w) => /offline/.test(plain(w)));
     let grey = held ? `${lead(x.when)}${temp || ""}` : said.tone === "note" ? bare(plain(of(h, "why")).split(/(?<=\.) (?=[A-Z])/)[0] || "") || join(x.words) : join([...busy, came(this, now, o.h12), ...(busy.length ? [] : [who]), ...some, x.words.length > 1 ? temp : ""]);
     if (v.note && !v.more) grey = v.note.replace(/\.$/, "");
-    const head = h1(h) + und(this, grey.replace(/^(<button[^>]*>)?([a-z])/, (_, b = "", c) => b + c.toUpperCase()), !this._stale && !held);
+    const head = h1(h) + und(this, first(grey), !this._stale && !held);
     if (v.open === "list") return [head + this._list(said), s];
     if (v.open !== "checked") return [head, s];
     return [head + all(this, said, now, h), s?.keys?.length || s?.step ? s : null];
@@ -138,7 +140,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
   /** A moment of the line: the same three. The grey line begins with its hour. */
   P._earlier = function (said, T, now, o, held, at) {
     const [h, s] = _earlier.call(this, said, T, now, o, held, at), x = this._sub, what = s?.shot ? s.shot.line : s && !s.keys.length ? s.say : ""; if (s?.shot) s.shot.line = "";
-    const rest = what ? what.replace("</b> · ", "</b> ").replace(/<b>/g, "<b>") : join([!held && !at && said.tone === "note" ? bare(plain(of(h, "why"))) : "", ...lines(h).map(short), ...x.words]);
+    const rest = what ? what.replace("</b> · ", "</b> ").replace(/<b>/g, "<b>") : first(join([!held && !at && said.tone === "note" ? bare(plain(of(h, "why"))) : "", ...lines(h).map(short), ...x.words]));
     let when = x.when, tell = rest;
     if (what && /<b>/.test(rest)) { // (several behind one dot: the hour, and the day, of the one that is told)
       const e = this._events.find((v) => v.key === s.shot?.of) || at, pick = this._pick; tell = rest.replace(/<b>.*?<\/b> ?/, "");
@@ -156,8 +158,8 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     try { return _slot.call(this, s, off); } finally { v.note = note; }
   };
   P._click = function (e) {
-    const act = e.composedPath().find((n) => n.dataset && n.dataset.act)?.dataset.act;
-    if (act === "fresh") { const l = this._news; if (this._trip && l.length) this._choose(l[l.length - 1].key); else { const m = this._marks[this._marks.length - 1]; if (m) { this._view.open = null; this._scrub = m.on; this._held = m.key; this._letGo(); this._refresh(); } } return; }
+    const { act, k } = e.composedPath().find((n) => n.dataset && n.dataset.act)?.dataset || {};
+    if (act === "fresh") { const l = this._news; if (this._trip && l.length) this._choose(l[l.length - 1].key); else { const m = this._marks.find((x) => x.key === k); if (m) { this._view.open = null; this._scrub = m.on; this._held = m.key; this._letGo(); this._refresh(); } } return; }
     if (act === "seen" && this._view.open) { if (!this._settled(performance.now())) return; this._view.open = null; this._goAt -= 1000; } // (it stands where nothing stood: no second tap lands on it)
     return _click.call(this, e);
   };
