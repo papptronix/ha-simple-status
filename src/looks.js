@@ -11,7 +11,7 @@ const LOOKS = { "one-line": [oneLine, layOneLine], pages: [pages, layPages], "on
 function tell(card) {
   const set = (k, on, val = "") => (on ? card.getAttribute(k) !== val && card.setAttribute(k, val) : card.hasAttribute(k) && card.removeAttribute(k));
   set("tone", !!card._said, card._said?.tone); set("past", card._scrub !== null || card._pick !== null); set("touch", card._drag !== null);
-  set("open", !!(card._view.open || card._view.sel)); set("away", !!card._trip); set("news", !!card._news?.length);
+  set("open", !!(card._view.open || card._view.sel)); set("away", !!card._trip); set("news", !!card._news?.length || card._lies());
 }
 /** Put a look on, or another one: what the one before it had put over the card's own methods goes first. -> its rules */
 export function wear(card, name) {

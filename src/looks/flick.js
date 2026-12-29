@@ -3,7 +3,7 @@
 // stands there as a word instead.
 export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Whether there is something new on the screen that a flick may put away. */
-export const fresh = (c) => c.hasAttribute("own") && !!c._trip && c._said?.tone === "calm" && !c._stale && c._pick === null && c._scrub === null && !c._view.open && !c._view.sel && c._news.length > 0 && !c._events.some((e) => e.going);
+export const fresh = (c) => c.hasAttribute("own") && ((!c._view.open && c._lies()) || (!!c._trip && c._said?.tone === "calm" && !c._stale && c._pick === null && c._scrub === null && !c._view.open && !c._view.sel && c._news.length > 0 && !c._events.some((e) => e.going)));
 /** What goes: the picture, or without one the words. A finger that comes down on it may flick. */
 export const thrown = (c) => c.shadowRoot.querySelector(".slot.fill") || c.shadowRoot.querySelector(".top");
 export const starts = (c, e) => fresh(c) && e.composedPath().includes(thrown(c));

@@ -50,6 +50,9 @@ What the card knows and says is the same in all of them. Choose under **Look** i
 | **One thing** | Large words, a picture or a button, in the middle | Flick a picture to the side: the next one is behind it. Drag the dot at the foot for the day |
 | **Margin** | The hours of the day down the right edge | Slide a thumb along the edge; draw it inwards to go slower. The six days before today are at its top |
 
+The picture of a package at the door can be put away like that too: the line still says it is there, and the next package
+brings a new picture.
+
 The flick upwards works where the card has a page of its own. Among other cards a finger going up scrolls, so there **Clear**
 stands under the picture instead. It is always behind the ⌄ too.
 

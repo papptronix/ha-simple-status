@@ -1,4 +1,4 @@
-// Simple Status 0.14.2 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.14.3 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -2600,7 +2600,7 @@ function inRooms(opts, areas = {}) {
 
 // src/looks/flick.js
 var still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-var fresh = (c) => c.hasAttribute("own") && !!c._trip && c._said?.tone === "calm" && !c._stale && c._pick === null && c._scrub === null && !c._view.open && !c._view.sel && c._news.length > 0 && !c._events.some((e) => e.going);
+var fresh = (c) => c.hasAttribute("own") && (!c._view.open && c._lies() || !!c._trip && c._said?.tone === "calm" && !c._stale && c._pick === null && c._scrub === null && !c._view.open && !c._view.sel && c._news.length > 0 && !c._events.some((e) => e.going));
 var thrown = (c) => c.shadowRoot.querySelector(".slot.fill") || c.shadowRoot.querySelector(".top");
 var starts = (c, e) => fresh(c) && e.composedPath().includes(thrown(c));
 function carry(c, dy) {
@@ -2744,11 +2744,20 @@ function lay(P) {
       card._with = was;
     }
   };
+  const lies = (card) => {
+    const open = card._view.open;
+    card._view.open = null;
+    try {
+      return card._lies();
+    } finally {
+      card._view.open = open;
+    }
+  };
   const all = (card, said, now, html) => {
     const n = card._next?.first, news = card._news || [], trip2 = card._trip;
     const why = said.tone === "note" ? plain(of(html, "why")).split(/(?<=\.) /).slice(1) : [], body = lines(html), on_ = card._sub.words.filter((w) => !/^Out |^since /.test(plain(w)));
     const rows = card._checked(said).replace(/^<ul class="list">|<\/ul>$/g, "").replace(/ · /g, ", ").replace(/\.<\/span><\/li>/g, "</span></li>");
-    const next2 = n && !trip2?.out && said.tone === "calm" ? `${esc(cap2(n.say))} ${/^around /.test(n.at) ? "" : "at "}${n.at}` : "", put = trip2 && news.length && said.tone === "calm" ? `<button class="u" data-act="seen">Clear what is new</button>` : trip2 && news.length ? `<button class="u" data-act="fresh">${bare2(plain(card._tripTitle(said, now, { h12: true })))}</button>` : "";
+    const next2 = n && !trip2?.out && said.tone === "calm" ? `${esc(cap2(n.say))} ${/^around /.test(n.at) ? "" : "at "}${n.at}` : "", put = trip2 && news.length && said.tone === "calm" ? `<button class="u" data-act="seen">Clear what is new</button>` : lies(card) ? `<button class="u" data-act="seen">Put the picture of the package away</button>` : trip2 && news.length ? `<button class="u" data-act="fresh">${bare2(plain(card._tripTitle(said, now, { h12: true })))}</button>` : "";
     return `<ul class="list">${[...why, ...body, body.length || said.tone === "note" ? cap2(join(on_)) : ""].map((x) => li(bare2(x))).join("")}${rows}${li(next2)}${li(put)}</ul>`;
   };
   P._gone = function(said, nx, now, o) {
@@ -3840,7 +3849,7 @@ function lay3(P) {
   P._glTouch = function(wide) {
     let f = null;
     const deck = wide.querySelector(".gl-deck"), far = () => Math.max(1, wide.clientWidth);
-    const top = () => this._glMode === "see" ? [...deck.children].filter((c) => !c._glOff && !c.classList.contains("gl-go")).sort((a, b) => a.style.getPropertyValue("--i") - b.style.getPropertyValue("--i"))[0] : this._glMode === "do" && this._glMore ? wide.querySelector(".gl-slab") : null;
+    const top = () => ["see", "door"].includes(this._glMode) ? [...deck.children].filter((c) => !c._glOff && !c.classList.contains("gl-go")).sort((a, b) => a.style.getPropertyValue("--i") - b.style.getPropertyValue("--i"))[0] : this._glMode === "do" && this._glMore ? wide.querySelector(".gl-slab") : null;
     const move = (dx) => {
       f.el.style.transform = `translateX(${dx}px) rotate(${(dx * 0.012).toFixed(2)}deg)`;
       wide.style.setProperty("--p", Math.min(1, Math.abs(dx) / (far() * 0.55)).toFixed(3));
@@ -3926,6 +3935,11 @@ function lay3(P) {
     wide.addEventListener("pointercancel", end);
   };
   P._glAway = function(key2) {
+    if (this._glMode === "door") {
+      this._goAt = 0;
+      _click.call(this, { composedPath: () => [{ dataset: { act: "seen" } }] });
+      return;
+    }
     const now = Date.now();
     this._glPut.set(key2, now);
     for (const [k, t] of this._glPut) if (now - t > 12 * 864e5) this._glPut.delete(k);
@@ -4265,7 +4279,7 @@ function tell(card) {
   set("touch", card._drag !== null);
   set("open", !!(card._view.open || card._view.sel));
   set("away", !!card._trip);
-  set("news", !!card._news?.length);
+  set("news", !!card._news?.length || card._lies());
 }
 function wear(card, name) {
   for (const k of card._worn || []) delete card[k];
@@ -4325,7 +4339,7 @@ var KEY = "simple-status-teach";
 var B = 36;
 var HELD = 60;
 var seen = (s) => `${s?.last_updated ?? ""}|${s?.state}`;
-var MARK = { cleared: "~c", shut: "~s" };
+var MARK = { cleared: "~c", shut: "~s", box: "~b" };
 var KEPT2 = 30 * 86400;
 function code(key2) {
   let h = 2166136261;
@@ -4457,16 +4471,16 @@ var Store = class {
       }
     }
   }
-  /** Until when things were put away on any device: { cleared, shut } (seconds; 0: never). Only helpers are shared: without them each device keeps its own. */
+  /** Until when things were put away on any device: { cleared, shut, box } (seconds; 0: never). Only helpers are shared: without them each device keeps its own. */
   marks(hass) {
-    if (!this._shared(hass)) return { cleared: 0, shut: 0 };
+    if (!this._shared(hass)) return { cleared: 0, shut: 0, box: 0 };
     const raw = parse(...this._texts(hass));
-    return { cleared: raw.hush[MARK.cleared]?.at || 0, shut: raw.hush[MARK.shut]?.at || 0 };
+    return { cleared: raw.hush[MARK.cleared]?.at || 0, shut: raw.hush[MARK.shut]?.at || 0, box: raw.hush[MARK.box]?.at || 0 };
   }
-  /** Put away up to t, for every device (which: "cleared" | "shut"). Without helpers there is nothing to write. */
-  mark(hass, which, t, now) {
+  /** Put away up to these times ({ cleared, shut, box }, those that changed), for every device. Without helpers there is nothing to write. */
+  mark(hass, at2, now) {
     return this._shared(hass) ? this.write(hass, (r) => {
-      r.hush[MARK[which]] = { at: Math.ceil(t), until: Math.round(now + KEPT2) };
+      for (const [k, t] of Object.entries(at2)) r.hush[MARK[k]] = { at: Math.ceil(t), until: Math.round(now + KEPT2) };
     }, now) : Promise.resolve();
   }
   // ceil: what happened in that very second was seen too
@@ -4767,7 +4781,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.14.2" : "dev";
+var VERSION = true ? "0.14.3" : "dev";
 var TAG = "simple-status-card";
 var esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -4822,6 +4836,7 @@ var LOOKED = "simple-status-looked";
 var AWHILE = 120;
 var GLANCE = 2e3;
 var SEEN3 = "simple-status-seen";
+var BOXED = "simple-status-boxed";
 var CLEARED = "simple-status-cleared";
 var CAP = "--ha-view-sections-column-max-width";
 var PAPER = "--lovelace-background";
@@ -6098,12 +6113,18 @@ var SimpleStatusCard = class extends HTMLElement {
     }
     mine3.cleared = Math.max(cleared, this._cleared || 0);
     cleared = Math.max(mine3.cleared, far.cleared);
+    let boxed = 0;
+    try {
+      boxed = +localStorage.getItem(BOXED) || 0;
+    } catch (_) {
+    }
+    mine3.box = Math.max(boxed, this._boxed || 0);
+    this._boxed = Math.max(mine3.box, far.box);
     if (this._hass?.connected !== false && !this._stale) {
-      for (const k of ["cleared", "shut"]) if (mine3[k] > far[k] && (this._handed ||= {})[k] !== mine3[k]) {
-        this._handed[k] = mine3[k];
-        this._store.mark(this._hass, k, mine3[k], Date.now() / 1e3).catch(() => {
-        });
-      }
+      const put = {};
+      for (const k of ["cleared", "shut", "box"]) if (mine3[k] > far[k] && (this._handed ||= {})[k] !== mine3[k]) put[k] = this._handed[k] = mine3[k];
+      if (Object.keys(put).length) this._store.mark(this._hass, put, Date.now() / 1e3).catch(() => {
+      });
     }
     const fresh2 = (e) => e.going || e.t > cleared;
     const tr = trip(w, now, (t) => t.to > shut + 60 && of2(t).events.some(fresh2)), { moved = null, own = null } = tr ? of2(tr) : {}, events = tr ? of2(tr).events.map((e) => fresh2(e) ? e : { ...e, cleared: true }) : [];
@@ -6256,6 +6277,14 @@ var SimpleStatusCard = class extends HTMLElement {
    * The package at the door, as the one thing under the sentence: its picture, else the button that leads to it. Now it is
    * the porch as it was last looked at, and a touch opens that camera; in the past it is the picture of its mark on the line.
    */
+  _newest(said) {
+    return Math.max(said.package.since, ...(this._world.parcels || []).map((p) => p.t));
+  }
+  /** Whether the picture of the package stands there by itself, so that it can be put away: until another one comes. (The words still say that it is there, and a touch on them shows it.) */
+  _lies() {
+    const s = this._said, v = this._view;
+    return !!this._lay && !!s?.package && s.tone === "calm" && !this._trip && !this._stale && this._pick === null && this._scrub === null && !v.sel && !!this._parcel(s)?.shot;
+  }
   _parcel(said, then = false) {
     const p = said.package, e = this._marks.find((m) => m.box && Math.abs(m.box - p.since) < 5), pic = !then && p.camera && this._picOf({ pics: [p.camera] }) || e && this._picOf(e), what = "The picture of the package";
     if (pic && !this._view.open) return { say: "", keys: [], shot: then ? { ...pic, what, line: "", open: ours(e.path), of: e.key } : { ...pic, what, line: "", open: ours(p.path), act: "package" } };
@@ -6293,6 +6322,7 @@ var SimpleStatusCard = class extends HTMLElement {
   }
   /** What stands in the one place for buttons: the danger's, the touched word's, the fix, or what is usually done about now. */
   _offerNow(said, nx, one, now, o) {
+    this._lay = false;
     if (this._pick !== null && said.tone !== "alarm") {
       const e = this._events.find((x) => x.key === this._pick);
       if (e) return this._shot(e, false, this._world.tz, o);
@@ -6308,9 +6338,12 @@ var SimpleStatusCard = class extends HTMLElement {
     if (go) return { say: esc4(said.does), keys: [go] };
     if (offer) return { say: said.does ? esc4(said.does) : unusual, link: ["offer-skip", isNight(now, this._world.tz) ? "Not tonight" : "Not today", m.entity], keys: [offer] };
     if (said.does) return { say: esc4(said.does), keys: [] };
-    if (said.package && said.tone === "calm") {
+    if (said.package && said.tone === "calm" && (v.open || this._newest(said) > (this._boxed || 0))) {
       const s = this._parcel(said);
-      if (s) return s;
+      if (s) {
+        this._lay = this._newest(said) > (this._boxed || 0);
+        return s;
+      }
     }
     return v.note ? { say: "", keys: [] } : null;
   }
@@ -6650,7 +6683,15 @@ var SimpleStatusCard = class extends HTMLElement {
     }
     if (!this._settled(performance.now()) && !["word", "proof", "open", "less", "more"].includes(act)) return;
     if (act === "seen" && performance.now() - this._goAt < SNAP) return;
-    if (act === "seen" && this._trip?.out) {
+    if (act === "seen" && said?.package) {
+      this._boxed = Math.max(this._boxed || 0, Math.ceil(this._newest(said)));
+      try {
+        localStorage.setItem(BOXED, String(this._boxed));
+      } catch (_) {
+      }
+    }
+    if (act === "seen" && !this._trip) {
+    } else if (act === "seen" && this._trip.out) {
       this._cleared = Math.max(this._cleared || 0, ...this._news.map((e2) => e2.old ? now : Math.max(e2.t, e2.end || 0)));
       this._pick = null;
       try {

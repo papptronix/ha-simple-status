@@ -103,12 +103,14 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
   const join = (l) => l.filter(Boolean).map((x, i) => (i ? x.replace(/^(?:Every|No)(?=one\b|body\b)/, (w) => w.toLowerCase()) : x)).join(", ");
   /** How many came by today, while somebody is home: a touch shows the last of them. (Not the package that lies at the door: the line has said it.) */
   const came = (card, now, h12) => { const at = card._said?.package?.since, l = card._trip ? [] : card._marks.filter((m) => !(at && Math.abs(m.box - at) < 5)), was = card._with; if (!l.length) return ""; card._with = l.map((m) => m.key); try { return `<button class="u" data-act="fresh" data-k="${esc(l[l.length - 1].key)}">${esc(bare(card._there(l[l.length - 1], now, { h12 }, false).t)).replace(/^A /, "a ").replace(/^(.*)$/, "$1 today")}</button>`; } finally { card._with = was; } };
+  /** Whether the picture of a package comes back when this is closed. */
+  const lies = (card) => { const open = card._view.open; card._view.open = null; try { return card._lies(); } finally { card._view.open = open; } };
   /** All there is to know, behind the caret: a line each, and none with a full stop of its own. What is on comes first: that is what a finger comes for. */
   const all = (card, said, now, html) => {
     const n = card._next?.first, news = card._news || [], trip = card._trip;
     const why = said.tone === "note" ? plain(of(html, "why")).split(/(?<=\.) /).slice(1) : [], body = lines(html), on_ = card._sub.words.filter((w) => !/^Out |^since /.test(plain(w)));
     const rows = card._checked(said).replace(/^<ul class="list">|<\/ul>$/g, "").replace(/ · /g, ", ").replace(/\.<\/span><\/li>/g, "</span></li>");
-    const next = n && !trip?.out && said.tone === "calm" ? `${esc(cap(n.say))} ${/^around /.test(n.at) ? "" : "at "}${n.at}` : "", put = trip && news.length && said.tone === "calm" ? `<button class="u" data-act="seen">Clear what is new</button>` : trip && news.length ? `<button class="u" data-act="fresh">${bare(plain(card._tripTitle(said, now, { h12: true })))}</button>` : "";
+    const next = n && !trip?.out && said.tone === "calm" ? `${esc(cap(n.say))} ${/^around /.test(n.at) ? "" : "at "}${n.at}` : "", put = trip && news.length && said.tone === "calm" ? `<button class="u" data-act="seen">Clear what is new</button>` : lies(card) ? `<button class="u" data-act="seen">Put the picture of the package away</button>` : trip && news.length ? `<button class="u" data-act="fresh">${bare(plain(card._tripTitle(said, now, { h12: true })))}</button>` : "";
     return `<ul class="list">${[...why, ...body, body.length || said.tone === "note" ? cap(join(on_)) : ""].map((x) => li(bare(x))).join("")}${rows}${li(next)}${li(put)}</ul>`;
   };
   P._gone = function (said, nx, now, o) {

@@ -246,7 +246,7 @@ export function lay(P) {
   /** A thumb takes the top one away, to either side. The last one gone, the page is quiet again. */
   P._glTouch = function (wide) {
     let f = null; const deck = wide.querySelector(".gl-deck"), far = () => Math.max(1, wide.clientWidth);
-    const top = () => (this._glMode === "see" ? [...deck.children].filter((c) => !c._glOff && !c.classList.contains("gl-go")).sort((a, b) => a.style.getPropertyValue("--i") - b.style.getPropertyValue("--i"))[0] : this._glMode === "do" && this._glMore ? wide.querySelector(".gl-slab") : null);
+    const top = () => (["see", "door"].includes(this._glMode) ? [...deck.children].filter((c) => !c._glOff && !c.classList.contains("gl-go")).sort((a, b) => a.style.getPropertyValue("--i") - b.style.getPropertyValue("--i"))[0] : this._glMode === "do" && this._glMore ? wide.querySelector(".gl-slab") : null);
     const move = (dx) => { f.el.style.transform = `translateX(${dx}px) rotate(${(dx * 0.012).toFixed(2)}deg)`; wide.style.setProperty("--p", Math.min(1, Math.abs(dx) / (far() * 0.55)).toFixed(3)); };
     wide.addEventListener("pointerdown", (e) => { const el = top(); if (!el || f || !(e.composedPath().includes(el))) return; f = { el, id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, on: false, dx: 0 }; });
     wide.addEventListener("pointermove", (e) => {
@@ -273,6 +273,7 @@ export function lay(P) {
     wide.addEventListener("pointerup", end); wide.addEventListener("pointercancel", end);
   };
   P._glAway = function (key) {
+    if (this._glMode === "door") { this._goAt = 0; _click.call(this, { composedPath: () => [{ dataset: { act: "seen" } }] }); return; } // (the package: until another one comes)
     const now = Date.now(); this._glPut.set(key, now); for (const [k, t] of this._glPut) if (now - t > 12 * 864e5) this._glPut.delete(k); try { localStorage.setItem(PUT, JSON.stringify([...this._glPut])); } catch (_) { /* for this screen only */ } if (pile(this).length) return;
     this._goAt = 0; _click.call(this, { composedPath: () => [{ dataset: { act: "seen" } }] }); // (all of it seen: put away for good, on every device)
   };

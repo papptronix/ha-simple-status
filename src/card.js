@@ -56,6 +56,7 @@ const SIGNED = 86400, GONE = 5 * 60000; // s: how long the signed address of a p
 const HOLD = 60000, LISTED = 600; // ms: what was found on the line stays this long after the finger has left it, and then it is now again; s: a Best Nest home's recordings are listed again
 const LOOKED = "simple-status-looked", AWHILE = 120, GLANCE = 2000; // when this device last had the card on its screen; s: back within this is the same look; ms: on the screen for less than this was no look
 const SEEN = "simple-status-seen"; // the last "while you were out" that was closed, on this device
+const BOXED = "simple-status-boxed"; // up to which package its picture was put away, on this device
 const CLEARED = "simple-status-cleared"; // until when what happened while out was seen and put away ("Clear"), on this device
 const CAP = "--ha-view-sections-column-max-width", PAPER = "--lovelace-background"; // what Home Assistant's pages go by: how wide a section may be, and the page's own colour
 const LOOK = { "one-line": "One line: a sentence, one line under it, and nothing else", pages: "Pages: swipe from one thing that happened to the next", "one-thing": "One thing: large words, a picture or a button, in the middle", margin: "Margin: the day runs down the right edge" };
@@ -868,9 +869,14 @@ class SimpleStatusCard extends HTMLElement {
     let cleared = 0; try { cleared = +localStorage.getItem(CLEARED) || 0; } catch (_) { /* told again */ }
     mine.cleared = Math.max(cleared, this._cleared || 0);
     cleared = Math.max(mine.cleared, far.cleared);
+    let boxed = 0; try { boxed = +localStorage.getItem(BOXED) || 0; } catch (_) { /* shown again */ }
+    mine.box = Math.max(boxed, this._boxed || 0); this._boxed = Math.max(mine.box, far.box);
     // What this device put away is handed to the home's helpers, once: a tap just now, or one from before the home kept
     // them for every device (else this screen would say "All quiet." while another, and the sensor, still tell it).
-    if (this._hass?.connected !== false && !this._stale) for (const k of ["cleared", "shut"]) if (mine[k] > far[k] && (this._handed ||= {})[k] !== mine[k]) { this._handed[k] = mine[k]; this._store.mark(this._hass, k, mine[k], Date.now() / 1000).catch(() => { /* on this device it holds */ }); }
+    if (this._hass?.connected !== false && !this._stale) {
+      const put = {}; for (const k of ["cleared", "shut", "box"]) if (mine[k] > far[k] && (this._handed ||= {})[k] !== mine[k]) put[k] = this._handed[k] = mine[k];
+      if (Object.keys(put).length) this._store.mark(this._hass, put, Date.now() / 1000).catch(() => { /* on this device it holds */ });
+    }
     const fresh = (e) => e.going || e.t > cleared;
     const tr = trip(w, now, (t) => t.to > shut + 60 && of(t).events.some(fresh)), { moved = null, own = null } = tr ? of(tr) : {}, events = tr ? of(tr).events.map((e) => (fresh(e) ? e : { ...e, cleared: true })) : [];
     // Something switched in the empty house and nobody was asked yet whose doing it was: asked (once: see data.causes).
@@ -992,6 +998,9 @@ class SimpleStatusCard extends HTMLElement {
    * The package at the door, as the one thing under the sentence: its picture, else the button that leads to it. Now it is
    * the porch as it was last looked at, and a touch opens that camera; in the past it is the picture of its mark on the line.
    */
+  _newest(said) { return Math.max(said.package.since, ...(this._world.parcels || []).map((p) => p.t)); }
+  /** Whether the picture of the package stands there by itself, so that it can be put away: until another one comes. (The words still say that it is there, and a touch on them shows it.) */
+  _lies() { const s = this._said, v = this._view; return !!this._lay && !!s?.package && s.tone === "calm" && !this._trip && !this._stale && this._pick === null && this._scrub === null && !v.sel && !!this._parcel(s)?.shot; }
   _parcel(said, then = false) {
     const p = said.package, e = this._marks.find((m) => m.box && Math.abs(m.box - p.since) < 5), pic = (!then && p.camera && this._picOf({ pics: [p.camera] })) || (e && this._picOf(e)), what = "The picture of the package";
     if (pic && !this._view.open) return { say: "", keys: [], shot: then ? { ...pic, what, line: "", open: ours(e.path), of: e.key } : { ...pic, what, line: "", open: ours(p.path), act: "package" } };
@@ -1027,6 +1036,7 @@ class SimpleStatusCard extends HTMLElement {
   }
   /** What stands in the one place for buttons: the danger's, the touched word's, the fix, or what is usually done about now. */
   _offerNow(said, nx, one, now, o) {
+    this._lay = false;
     if (this._pick !== null && said.tone !== "alarm") { const e = this._events.find((x) => x.key === this._pick); if (e) return this._shot(e, false, this._world.tz, o); } // on a trip with a loose end: the picture that was touched
     const v = this._view, go = said.go && said.go.calls.length ? { label: said.go.label, calls: said.go.calls, ask: said.go.calls.some((c) => c.ask) } : null;
     if (said.tone === "alarm") return { say: "", after: `${go ? "" : `${esc(said.does || "The house has nothing it can shut off for this.")} `}<button class="u" data-act="silence">Silence for 10 minutes</button> · <button class="u" data-act="handled">It’s handled</button>`, keys: go ? [go] : [] };
@@ -1036,7 +1046,7 @@ class SimpleStatusCard extends HTMLElement {
     if (go) return { say: esc(said.does), keys: [go] };
     if (offer) return { say: said.does ? esc(said.does) : unusual, link: ["offer-skip", isNight(now, this._world.tz) ? "Not tonight" : "Not today", m.entity], keys: [offer] };
     if (said.does) return { say: esc(said.does), keys: [] };
-    if (said.package && said.tone === "calm") { const s = this._parcel(said); if (s) return s; }
+    if (said.package && said.tone === "calm" && (v.open || this._newest(said) > (this._boxed || 0))) { const s = this._parcel(said); if (s) { this._lay = this._newest(said) > (this._boxed || 0); return s; } }
     return v.note ? { say: "", keys: [] } : null;
   }
   _slot(s, off) {
@@ -1311,7 +1321,9 @@ class SimpleStatusCard extends HTMLElement {
     // What acts or hides a thing waits for the screen to settle.
     if (!this._settled(performance.now()) && !["word", "proof", "open", "less", "more"].includes(act)) return;
     if (act === "seen" && performance.now() - this._goAt < SNAP) return; // (it stands where "Back" and "Close" stood: a second tap there puts nothing away)
-    if (act === "seen" && this._trip?.out) { this._cleared = Math.max(this._cleared || 0, ...this._news.map((e) => (e.old ? now : Math.max(e.t, e.end || 0)))); this._pick = null; try { localStorage.setItem(CLEARED, String(this._cleared)); } catch (_) { /* for this screen only */ } } // away: what was seen is put away, the trip goes on (for every device: see _outing)
+    if (act === "seen" && said?.package) { this._boxed = Math.max(this._boxed || 0, Math.ceil(this._newest(said))); try { localStorage.setItem(BOXED, String(this._boxed)); } catch (_) { /* for this screen only */ } }
+    if (act === "seen" && !this._trip) { /* (at home: only the picture of the package) */ }
+    else if (act === "seen" && this._trip.out) { this._cleared = Math.max(this._cleared || 0, ...this._news.map((e) => (e.old ? now : Math.max(e.t, e.end || 0)))); this._pick = null; try { localStorage.setItem(CLEARED, String(this._cleared)); } catch (_) { /* for this screen only */ } } // away: what was seen is put away, the trip goes on (for every device: see _outing)
     else if (act === "seen") { this._shut = this._trip?.to || 0; try { localStorage.setItem(SEEN, String(this._shut)); } catch (_) { /* for this screen only */ } }
     else if (act === "event") { const e = this._scrub !== null ? this._marks.find((m) => m.key === (k || this._held)) : this._events.find((x) => x.key === k) || this._events[this._chosen()]; if (e) this._go(e.path); return; }
     else if (act === "proof") { v.open = v.open ? null : "checked"; v.sel = null; this._backSoon(); }

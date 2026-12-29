@@ -267,6 +267,58 @@ def test_a_package_at_the_door_is_its_picture_and_a_touch_goes_there(page, look,
     assert pg.url.endswith("/demo/?clip=1") and pg.evaluate(CALLS) == []
 
 
+@pytest.mark.parametrize("look", ["one-line", "pages", "one-thing"])
+def test_the_picture_of_a_package_is_put_away_until_the_next_one(page, look):
+    pg = page("Q", engine="webkit", width=370, height=560, own=True, look=look)
+    pg.wait_for_timeout(600)
+    pics = pg.locator("simple-status-card .shot, simple-status-card .gl-card")
+    assert pics.count() == 1
+    b = pics.first.bounding_box()
+    y = (b["y"] + b["height"] / 2) / 560
+    if look != "one-thing":  # (there it is a touch, and opens the camera)
+        move(pg, (0.5, y), (0.5, y - 0.03))
+        assert pics.count() == 1, "a little way is no flick"
+    move(pg, (0.5, y), (0.98, y) if look == "one-thing" else (0.5, 0.1))
+    pg.wait_for_timeout(600)
+    assert pics.count() == 0 and said(pg)[0].startswith("All is well") and pg.evaluate(CALLS) == ["set_value"]
+    assert pg.evaluate("() => card._scrub === null && !card._shut")
+    pg.wait_for_timeout(500)
+    pg.evaluate("() => { card._refresh(); }")
+    assert pics.count() == 0 and pg.evaluate(CALLS) == ["set_value"], "written once, and it stays away"
+    if look == "one-line":
+        pg.locator("simple-status-card .und button", has_text="ackage").first.click()
+        pg.wait_for_timeout(500)
+        assert pics.count() == 1, "its word still shows it"
+        pg.locator("simple-status-card .und button", has_text="ackage").first.click()
+        pg.wait_for_timeout(500)
+        assert pics.count() == 0
+    pg.evaluate("() => { card._world.parcels.push({ t: card._clock() - 1, what: 'A small box' }); card._refresh(); }")
+    pg.wait_for_timeout(500)
+    assert pics.count() == 1, "another package is news"
+
+
+def test_one_line_a_flick_beside_a_button_puts_no_package_away(page):
+    pg = page("Q", engine="webkit", width=370, height=560, own=True, look="one-line")
+    pg.wait_for_timeout(600)
+    pg.evaluate("() => { const was = card._offerNow; card._offerNow = function (...a) { was.apply(this, a); this._lay = false; return { say: '', keys: [{ label: 'Lights off', move: 'script.x', ask: true, quiet: true }] }; }; card._refresh(); }")
+    pg.wait_for_timeout(300)
+    assert pg.locator("simple-status-card .shot").count() == 0
+    move(pg, (0.4, 0.13), (0.4, 0.01))
+    assert pg.evaluate("() => !card._boxed") and pg.evaluate(CALLS) == []
+
+
+def test_one_line_puts_the_package_away_behind_the_caret_too(page):
+    pg = page("Q", engine="webkit", width=370, height=560, look="one-line")
+    pg.wait_for_timeout(600)
+    move(pg, (0.5, 0.4), (0.5, 0.05))
+    assert pg.locator("simple-status-card .shot").count() == 1, "among other cards a finger going up scrolls"
+    pg.locator("simple-status-card .more").click()
+    pg.wait_for_timeout(600)
+    pg.get_by_role("button", name="Put the picture of the package away").click()
+    pg.wait_for_timeout(600)
+    assert pg.locator("simple-status-card .shot").count() == 0 and pg.evaluate(CALLS) == ["set_value"]
+
+
 def test_one_line_the_package_word_and_the_caret_beside_its_picture(page):
     pg = page("Q", engine="webkit", width=370, height=560, own=True, look="one-line")
     words = lambda: pg.evaluate("() => { const r = card.shadowRoot, u = r.querySelector('.und').getBoundingClientRect(), s = r.querySelector('.slot').getBoundingClientRect(); return [r.querySelector('.und').textContent, u.bottom <= s.top]; }")
