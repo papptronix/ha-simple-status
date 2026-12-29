@@ -167,7 +167,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
   // ---- the full stop -----------------------------------------------------------------------------------------------
   // The ring is a bead between things, and opens to hold the one it stands on.
   P._knob = function (x, width, how, who, zoom) {
-    this._knobWas = who === "finger" && this._knobWas?.who !== "finger" ? null : this._knobWas;
+    this._knobWas = who === "finger" && this._knobWas?.who !== "finger" && !this._sub.home ? null : this._knobWas; this._sub.home = this._drag !== null && !!this._homed; // (it leaves now, or is drawn into it, in one move)
     _knob.call(this, x, width, how, who, zoom);
     if (who === "now") this.shadowRoot.querySelector(".marks").style.setProperty("--hx", `${(x + 18).toFixed(1)}px`); // (where the hint stands)
     const near = this._trip && this._pick !== null && this.shadowRoot.querySelector(".ev.held:not(.bare)") && (this._spots || []).some((s) => Math.abs(s.x - x) < 7);
@@ -198,11 +198,14 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     this._sub.page = page;
     let g = null;
     const row = () => this.shadowRoot.querySelector(".line").getBoundingClientRect(), onLine = (y) => this.hasAttribute("day") && !this._sub.hello && y > row().top - 6;
+    // The first few pixels only make it a slide: the dot sets out from where it stands, without a jump, and has soon made up for them. So a
+    // finger that comes back to where it came down has the dot back where it was.
+    const went = (d) => { const m = Math.abs(d); return m <= 9 ? 0 : d - Math.sign(d) * 9 * Math.exp((9 - m) / 24); };
     // Where the dot goes with the finger: from the one end of its way to the other, wherever it began, and never much faster than the finger.
     const to = (x) => {
       const l = row(); if (g.abs) return x;
       const b = page.getBoundingClientRect(), a = Math.max(0, b.left) + 12, z = Math.min(innerWidth, b.right) - 12, k = (room, way) => Math.min(2.2, Math.max(1, room / Math.max(1, way)));
-      const v = g.at + (x - g.x) * (x < g.x ? k(g.at - l.left, g.x - a) : k(l.right - g.at, z - g.x));
+      const v = g.at + went(x - g.x) * (x < g.x ? k(g.at - l.left, g.x - a) : k(l.right - g.at, z - g.x));
       if (v < l.left || v > l.right) { g.x = x; g.at = v < l.left ? l.left : l.right; } // (at an end of the line: the way back begins here)
       return Math.min(l.right, Math.max(l.left, v));
     };

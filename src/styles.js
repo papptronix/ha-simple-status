@@ -90,7 +90,7 @@ button.go:active { transform: scale(.985); }
 .seg.guest { top: 34.5px; height: 3px; border-radius: 2px; background: var(--soft); }
 .seg.gap { top: 34px; height: 4px; background: var(--bg); }
 .seg.late { top: 32px; height: 8px; min-width: 3px; border-radius: 4px; background: var(--late); }
-.dot { top: 33px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--faint); } .dot.was { background: var(--soft); box-shadow: 0 0 0 2px var(--bg); }
+.dot { top: 33px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--faint); } .dot.was { background: var(--soft); box-shadow: 0 0 0 2px var(--bg); } .here { top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--bg); } /* now, while another moment is shown */
 /* One row of words, under the line. At rest: the name of what comes next, or the hour of what is shown, each at its place. Under a finger: the hours of the line. */
 .name { top: 56px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 12.5px; line-height: 16px; color: var(--ink); } .name s { text-decoration: none; color: var(--soft); } .name.mid { transform: translateX(-50%); } .name.at { color: var(--soft); }
 .knob { top: 29px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px var(--bg); } .knob.late { background: var(--late); } .knob.away { background: var(--soft); }

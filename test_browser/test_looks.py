@@ -285,10 +285,62 @@ def test_one_line_a_slide_finds_who_brought_it(page):
     pg.wait_for_timeout(600)
     pg.mouse.move(250, 300)
     pg.mouse.down()
-    for i in range(1, 14):
+    for i in range(1, 25):
         pg.mouse.move(250 - i, 300)
         pg.wait_for_timeout(40)
     pg.wait_for_timeout(500)
     head, line = said(pg)
     assert head.startswith("Two brown boxes by the door") and line.startswith("8:55 PM") and "driver" in pg.locator("simple-status-card .shot img").get_attribute("src")
+    pg.mouse.up()
+
+
+HERE = "() => { const c = card, r = c.shadowRoot, l = r.querySelector('.line').getBoundingClientRect(), e = r.querySelector('.here')?.getBoundingClientRect(); return [c._scrub === null, e ? e.x + e.width / 2 : null, l.y + l.height / 2]; }"
+
+
+def slide(pg, xs, y):
+    for x in xs:
+        pg.mouse.move(x, y)
+        pg.wait_for_timeout(16)
+
+
+@pytest.mark.parametrize("engine", ["webkit", "chromium"])
+@pytest.mark.parametrize("ahead", [True, False], ids=["what comes", "what was"])
+def test_one_line_the_way_back_to_now_needs_no_aim(page, engine, ahead):
+    pg = page("A", engine=engine, width=370, height=560, own=True, look="one-line")
+    pg.wait_for_timeout(600)
+    s = 1 if ahead else -1
+    assert pg.evaluate(HERE)[:2] == [True, None]
+    pg.mouse.move(180, 300)
+    pg.mouse.down()
+    slide(pg, range(180, 180 + s * 70, s * 3), 300)
+    away, here, y = pg.evaluate(HERE)
+    assert not away and here, "now can be seen while another moment is shown"
+    slide(pg, range(180 + s * 70, 180 + s * 13, -s * 3), 300)
+    assert pg.evaluate(HERE)[0], "it stopped a good way before it, and it is now"
+    pg.mouse.up()
+    pg.wait_for_timeout(600)
+    assert pg.evaluate(HERE)[:2] == [True, None] and said(pg)[0].startswith("All is well")
+    # And from wherever it was let go: a tap on the empty page, or on the point that is now.
+    for tap in ((200, 260), (here + 5, y)):
+        move(pg, (0.5, 0.55), (0.5 + s * 0.2, 0.55))
+        assert not pg.evaluate(HERE)[0]
+        pg.mouse.click(*tap)
+        pg.wait_for_timeout(500)
+        assert pg.evaluate(HERE)[0], tap
+    assert pg.evaluate(CALLS) == []
+
+
+def test_one_line_a_slide_sets_out_from_now_without_a_jump(page):
+    pg = page("A", engine="webkit", width=370, height=560, own=True, look="one-line")
+    pg.wait_for_timeout(600)
+    pg.mouse.move(180, 300)
+    pg.mouse.down()
+    slide(pg, range(179, 164, -1), 300)
+    assert 5 <= pg.evaluate("() => (card._clock() - card._scrub) / 60") < 60, "the last hour can be read"
+    for far in (110, 290):  # however far it went, and to which side: back where it came down, the dot is back at now
+        slide(pg, range(164, far, 3 if far > 164 else -3), 300)
+        slide(pg, range(far, 180, 3 if far < 180 else -3), 300)
+        pg.mouse.move(180, 300)
+        pg.wait_for_timeout(60)
+        assert pg.evaluate(HERE)[0], far
     pg.mouse.up()

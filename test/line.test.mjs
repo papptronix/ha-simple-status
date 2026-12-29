@@ -2,7 +2,7 @@
 // them, the picture and its line where the buttons are, and the way back to now.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advance, buttons, caption, card, clock, disconnect, flush, frame, heading, sentence, saw, marks, pushed, scrub, slot, tap, top, when } from "./helpers-card.mjs";
+import { advance, buttons, caption, card, clock, disconnect, drag, flush, frame, heading, lift, sentence, saw, marks, pushed, scrub, slot, tap, top, when } from "./helpers-card.mjs";
 import { makeHome, OPTIONS } from "../demo/home.js";
 
 const H = 3600, HIST = "history/history_during_period";
@@ -236,5 +236,23 @@ test("without a timeline: the cameras' own entities; a ring and a person outside
   assert.match(top(c.el), /<h1[^>]*><button data-act="open" data-k="camera.yard">/);
   tap(c.el, "open", "camera.yard");
   assert.equal(c.el.events.at(-1)?.detail?.entityId, "camera.yard");
+  c.done();
+});
+
+test("back to now without aiming: a finger that comes back is drawn in, one that sets out is not held, and now can be seen meanwhile", async () => {
+  // Moment A, 7:40 PM: now stands at 164 of 288 px; the lights dim at 9:30 (186).
+  const c = await open("A"), here = () => (marks(c.el).match(/class="here"/g) || []).length, at = 164, shown = () => c.el._scrub;
+  assert.equal(here(), 0, "at now the knob is there");
+  drag(c.el, [[at, 0], [at + 5, 16]]); assert.notEqual(shown(), null, "a quarter of an hour on: read, not held back"); assert.equal(here(), 1);
+  drag(c.el, [[at + 2.5, 100]], true); assert.notEqual(shown(), null, "nor on the way back, as long as it has not been away");
+  drag(c.el, [[at + 60, 200], [at + 30, 300]], true); assert.notEqual(shown(), null);
+  drag(c.el, [[at + 10, 400]], true); assert.equal(shown(), null, "ten pixels before it: now"); assert.equal(here(), 0); assert.equal(c.el._finger(288) !== null, true);
+  drag(c.el, [[at + 13, 500]], true); assert.equal(shown(), null, "and it does not come and go at the edge");
+  drag(c.el, [[at - 4, 600]], true); assert.equal(shown(), null); drag(c.el, [[at - 10, 700]], true); assert.notEqual(shown(), null, "on over it: the past, from close by"); drag(c.el, [[at - 9, 800]], true); assert.notEqual(shown(), null);
+  drag(c.el, [[at - 60, 900], [at - 9, 1000]], true); assert.equal(shown(), null, "from the other side as well"); lift(c.el);
+  assert.equal(shown(), null);
+  // Let go at another moment: now can still be seen, and a tap on it is now.
+  scrub(c.el, at + 60); assert.notEqual(shown(), null); assert.equal(here(), 1);
+  scrub(c.el, at + 5); assert.equal(shown(), null);
   c.done();
 });

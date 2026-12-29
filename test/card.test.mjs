@@ -748,11 +748,11 @@ test("at home, a visit the finger passes on the day line is caught the same way"
   assert.ok(Math.abs(last.x - 166) < 1, "where the test thinks it is");
   drag(c.el, [[158.5, 0]]);
   assert.equal(c.el._held, null, "between two dots");
-  drag(c.el, [[174, 16]], true);
+  drag(c.el, [[173.5, 16]], true);
   assert.equal(c.el._held, last.key, "passed, so caught");
   assert.equal(c.el._scrub, last.t, "and the line stands where it happened");
   assert.deepEqual([heading(c.el), saw(c.el)], ["Person at the side gate.", ""], "and says where");
-  drag(c.el, [[175, 500], [176, 1500]], true);
+  drag(c.el, [[173.6, 500], [173.7, 1500]], true);
   assert.equal(c.el._held, last.key, "while the finger rests");
   drag(c.el, [[160, 1516]], true);
   assert.equal(c.el._held, last.key, "back over it: still that one");

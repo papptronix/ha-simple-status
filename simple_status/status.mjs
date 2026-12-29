@@ -1,4 +1,4 @@
-// Simple Status 0.14.0 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.14.1 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -2841,7 +2841,8 @@ function lay(P) {
     return _click.call(this, e);
   };
   P._knob = function(x, width, how, who, zoom) {
-    this._knobWas = who === "finger" && this._knobWas?.who !== "finger" ? null : this._knobWas;
+    this._knobWas = who === "finger" && this._knobWas?.who !== "finger" && !this._sub.home ? null : this._knobWas;
+    this._sub.home = this._drag !== null && !!this._homed;
     _knob.call(this, x, width, how, who, zoom);
     if (who === "now") this.shadowRoot.querySelector(".marks").style.setProperty("--hx", `${(x + 18).toFixed(1)}px`);
     const near = this._trip && this._pick !== null && this.shadowRoot.querySelector(".ev.held:not(.bare)") && (this._spots || []).some((s) => Math.abs(s.x - x) < 7);
@@ -2881,11 +2882,15 @@ function lay(P) {
     this._sub.page = page;
     let g2 = null;
     const row = () => this.shadowRoot.querySelector(".line").getBoundingClientRect(), onLine = (y) => this.hasAttribute("day") && !this._sub.hello && y > row().top - 6;
+    const went = (d) => {
+      const m = Math.abs(d);
+      return m <= 9 ? 0 : d - Math.sign(d) * 9 * Math.exp((9 - m) / 24);
+    };
     const to = (x) => {
       const l = row();
       if (g2.abs) return x;
       const b = page.getBoundingClientRect(), a2 = Math.max(0, b.left) + 12, z = Math.min(innerWidth, b.right) - 12, k = (room2, way2) => Math.min(2.2, Math.max(1, room2 / Math.max(1, way2)));
-      const v = g2.at + (x - g2.x) * (x < g2.x ? k(g2.at - l.left, g2.x - a2) : k(l.right - g2.at, z - g2.x));
+      const v = g2.at + went(x - g2.x) * (x < g2.x ? k(g2.at - l.left, g2.x - a2) : k(l.right - g2.at, z - g2.x));
       if (v < l.left || v > l.right) {
         g2.x = x;
         g2.at = v < l.left ? l.left : l.right;
@@ -4582,7 +4587,7 @@ button.go:active { transform: scale(.985); }
 .seg.guest { top: 34.5px; height: 3px; border-radius: 2px; background: var(--soft); }
 .seg.gap { top: 34px; height: 4px; background: var(--bg); }
 .seg.late { top: 32px; height: 8px; min-width: 3px; border-radius: 4px; background: var(--late); }
-.dot { top: 33px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--faint); } .dot.was { background: var(--soft); box-shadow: 0 0 0 2px var(--bg); }
+.dot { top: 33px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--faint); } .dot.was { background: var(--soft); box-shadow: 0 0 0 2px var(--bg); } .here { top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--bg); } /* now, while another moment is shown */
 /* One row of words, under the line. At rest: the name of what comes next, or the hour of what is shown, each at its place. Under a finger: the hours of the line. */
 .name { top: 56px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 12.5px; line-height: 16px; color: var(--ink); } .name s { text-decoration: none; color: var(--soft); } .name.mid { transform: translateX(-50%); } .name.at { color: var(--soft); }
 .knob { top: 29px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px var(--bg); } .knob.late { background: var(--late); } .knob.away { background: var(--soft); }
@@ -4761,7 +4766,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.14.0" : "dev";
+var VERSION = true ? "0.14.1" : "dev";
 var TAG = "simple-status-card";
 var esc3 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -4778,6 +4783,8 @@ var SOON2 = 1e4;
 var HIDDEN = 300;
 var RETRY = [30, 120, 600];
 var starting = (h) => h?.config?.state === "NOT_RUNNING" || h?.config?.state === "STARTING";
+var PULL = 16;
+var LEAST = 8;
 var PIC = 34;
 var DOT = 9;
 var CLEAR = 11.5;
@@ -5619,6 +5626,7 @@ var SimpleStatusCard = class extends HTMLElement {
     if ((z.on ? z.k < 1 : z.k > 0) && this._at !== null && Math.abs(px - this._at) < STILL2) return;
     const M = this._mapOf(start, end, r.width), X = (T2) => place(M.ts, M.xs, T2), there = moment(M.ts, M.xs, Math.min(r.width, Math.max(0, px))), shown = z.on ? z.b - z.a : end - start;
     if (this._trip) {
+      this._homed = false;
       const reach2 = this._reaches();
       const last2 = (!z.on || z.last) && r.width - px < r.width * 0.03, edge = last2 || end - there < Math.max(60, shown * 0.03);
       const late2 = this._late(now), on = late2.find(([a, b]) => there >= a && there <= b), when2 = (k) => this._events.find((e) => e.key === k)?.t;
@@ -5627,7 +5635,7 @@ var SimpleStatusCard = class extends HTMLElement {
       const hit = at3 || this._trip.out && last2 && !on ? null : on || late2.filter(([a, b]) => px >= X(a) - NEAR3 && px <= X(b) + NEAR3).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px) - Math.abs(X((q[2] + q[3]) / 2) - px))[0];
       const all2 = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, r: reach2.get(s.key), key: s.key, dot: s.dot })), ...late2.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), r: NEAR3, late: l }))];
       const under2 = at3 ? all2.find((s) => s.key === at3.key) : hit ? all2.find((s) => s.late === hit) : null;
-      const home = !under2 && this._trip.out && edge, stop = this._catch(px, t, under2, all2, home);
+      const home2 = !under2 && this._trip.out && edge, stop = this._catch(px, t, under2, all2, home2);
       if (stop && stop.key !== void 0) {
         if (moved && stop.dot) wait(SOONER);
         return this._choose(stop.key, stop.dot);
@@ -5645,19 +5653,49 @@ var SimpleStatusCard = class extends HTMLElement {
     const came = this._marks, box = this._said?.package?.since, lone = box !== void 0 && !came.some((m) => m.kind === "package" && Math.abs(m.on - box) <= SNAP);
     const amber = (t2) => late.some(([a, b]) => t2 >= a && t2 <= b);
     const from = this._at, stood = this._stop?.id, dots = (this._dots || []).filter((d) => !(amber(at2) && !amber(d.t))), under = dots.filter((d) => Math.abs(d.x - px) <= reach).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
-    const all = dots.map((d) => ({ id: d.key, a: d.x, b: d.x, r: reach, dot: d })), dot = this._catch(px, t, under ? all.find((s) => s.dot === under) : null, all, !under && Math.abs(T - now) < 300)?.dot;
+    const home = now >= start && now <= end ? this._isNow(px, X(now), this._scrub === null ? null : X(this._scrub), [...dots.map((d) => d.x), ...(this._next?.soon || []).map((s) => X(s.t))]) : this._homed = false;
+    const all = dots.map((d) => ({ id: d.key, a: d.x, b: d.x, r: reach, dot: d })), dot = this._catch(px, t, under && !home ? all.find((s) => s.dot === under) : null, all, home || !under && Math.abs(T - now) < 300)?.dot;
     const near = [...(this._next?.soon || []).map((s) => ({ t: s.t })), ...lone ? [{ t: box }] : []].filter((c) => c.t >= start && c.t <= start + 86400 && Math.abs(c.t - T) <= snap).sort((a, b) => Math.abs(a.t - at2) - Math.abs(b.t - at2))[0];
-    this._scrub = dot ? dot.t : Math.abs(T - now) < 300 ? null : near?.t ?? T;
+    this._scrub = dot ? dot.t : home || Math.abs(T - now) < 300 ? null : near?.t ?? T;
     this._held = dot ? dot.key : null;
     this._with = dot?.dot || null;
     if (moved && this._with) wait(SOONER);
     const w = snap * r.width / shown, set = [...(this._next?.soon || []).map((s) => s.t), ...lone ? [box] : []].filter((v) => v >= start && v <= start + 86400);
-    this._meet(from, px, !!dot && dot.key !== stood, [...set.map((v) => ({ id: `mark ${v}`, a: X(v) - w, b: X(v) + w })), ...late.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]) }))]);
+    this._meet(from, home ? X(now) : px, !!dot && dot.key !== stood, [...set.map((v) => ({ id: `mark ${v}`, a: X(v) - w, b: X(v) + w })), ...late.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]) }))]);
     this._view.sel = null;
     this._view.open = null;
     this._view.note = "";
     this._view.more = null;
     this._refresh(true);
+  }
+  /**
+   * Is the finger at now? Now draws in a finger that comes back to it, so that nobody has to aim: from PULL px, or from
+   * half the way to what stands beside it, but always from LEAST; and it lets go a little further off than it takes hold.
+   * A finger that sets out from now is not held back: what happened ten minutes ago is found right beside it.
+   * a: where the finger is, at: where now is, shown: where what is shown stands (null: now), beside: what else stands
+   * on the line, all px.
+   */
+  _isNow(a, at2, shown, beside) {
+    const d = a - at2, gap = beside.reduce((m, x) => (x - at2) * d > 0 ? Math.min(m, Math.abs(x - at2)) : m, Infinity);
+    if (this._at === null) {
+      this._homed = false;
+      this._far = shown !== null && (this._drag === null || Math.abs(shown - at2) > PULL);
+    }
+    if (Math.abs(d) > PULL) this._far = true;
+    const reach = Math.max(LEAST, Math.min(PULL, gap / 2));
+    if (!this._homed) {
+      if (this._far && Math.abs(d) <= reach) {
+        this._homed = true;
+        this._side = Math.sign(d);
+      }
+      return this._homed;
+    }
+    const past2 = d * this._side < 0;
+    if (Math.abs(d) > (past2 ? LEAST : reach + STILL2)) {
+      this._homed = false;
+      if (past2) this._far = Math.abs(d) > PULL;
+    }
+    return this._homed;
   }
   /**
    * From how far a finger finds each thing of a trip, px: as far as a picture and a half, but where the next one is near no
@@ -5704,7 +5742,7 @@ var SimpleStatusCard = class extends HTMLElement {
    */
   _expand() {
     const z = this._zoom, r = this.shadowRoot.querySelector(".line")?.getBoundingClientRect();
-    if (this._drag === null || z.on || z.k > 0 || !this._world || !r?.width) return;
+    if (this._drag === null || z.on || z.k > 0 || this._homed || !this._world || !r?.width) return;
     const now = this._clock(), { start, end } = this._range(now), span2 = end - start, some = Math.min(MAX, Math.max(MIN, span2 * SHARE));
     if (some > span2 * 0.7) return;
     const px = Math.min(r.width, Math.max(0, this._x - r.left)), by = this._trip && this._stop ? (this._spots || []).find((v) => v.key === this._stop.id) : null, near = by ? this._reaches().get(by.key) : 0;
@@ -6337,6 +6375,7 @@ var SimpleStatusCard = class extends HTMLElement {
       m += `<div class="dot was came" style="left:${(g2.x / width * 100).toFixed(2)}%"></div>`;
     }
     for (const s of soon) if (on(at2(s.t))) m += `<div class="dot" style="left:${X(s.t)}"></div>`;
+    if (!live && now <= end && on(at2(now))) m += `<div class="here" style="left:${X(now)}"></div>`;
     const names = [];
     if (live && said.tone !== "alarm" && this._drag === null) {
       const size = (t) => t.length * 6.4, first = nx.first;
@@ -6348,7 +6387,7 @@ var SimpleStatusCard = class extends HTMLElement {
       }
     }
     this._set(root.querySelector(".marks"), m);
-    const f = this._finger(width);
+    const f = this._homed ? null : this._finger(width);
     const free = f === null ? null : this._clearOf(now, f, start, end, width), box = said.package?.since;
     const dot = live ? null : this._dots.find((d) => d.key === this._held), x = f === null ? dot ? dot.x : at2(T) : this._ride(f, width, [
       // (a dot stands clear of now: the ring goes where it is drawn)

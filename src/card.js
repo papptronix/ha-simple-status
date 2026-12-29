@@ -35,6 +35,7 @@ const ours = (p) => typeof p === "string" && /^\/(?![\/\\])/.test(p); // a path 
 const WARN = 3000, SLOW = 8000, SOON = 10000, HIDDEN = 300, RETRY = [30, 120, 600];
 const starting = (h) => h?.config?.state === "NOT_RUNNING" || h?.config?.state === "STARTING"; // Home Assistant has not finished starting
 
+const PULL = 16, LEAST = 8; // px: from how far now draws in a finger that comes back to it (see _isNow)
 const PIC = 34, DOT = 9, CLEAR = 11.5, NEAR = 10; // px: a picture on the line, a dot, how far from now the edge of a dot stays (the knob, its ring and a hair), and how near a stretch of amber a finger finds it
 // A finger that rests on the line stretches it (see _expand). ms, px: how long it has to rest, within how much, and how
 // long the line takes. The line shows this share of itself then, but never less than MIN or more than MAX seconds; the
@@ -516,7 +517,7 @@ class SimpleStatusCard extends HTMLElement {
     if ((z.on ? z.k < 1 : z.k > 0) && this._at !== null && Math.abs(px - this._at) < STILL) return;
     const M = this._mapOf(start, end, r.width), X = (T) => place(M.ts, M.xs, T), there = moment(M.ts, M.xs, Math.min(r.width, Math.max(0, px))), shown = z.on ? z.b - z.a : end - start; // (shown: how much of it the line holds, s)
     if (this._trip) {
-      const reach = this._reaches();
+      this._homed = false; const reach = this._reaches();
       // Something that happened, near the finger: its picture. Not from a stretch of amber it did not happen in: what
       // was left too long is read where the line shows it (on a long time out that is a few pixels, beside a picture
       // of 34). Between them: what the home was like then.
@@ -546,15 +547,33 @@ class SimpleStatusCard extends HTMLElement {
     const came = this._marks, box = this._said?.package?.since, lone = box !== undefined && !came.some((m) => m.kind === "package" && Math.abs(m.on - box) <= SNAP); // (a package that is a mark of the line is that mark)
     const amber = (t) => late.some(([a, b]) => t >= a && t <= b);
     const from = this._at, stood = this._stop?.id, dots = (this._dots || []).filter((d) => !(amber(at) && !amber(d.t))), under = dots.filter((d) => Math.abs(d.x - px) <= reach).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
-    const all = dots.map((d) => ({ id: d.key, a: d.x, b: d.x, r: reach, dot: d })), dot = this._catch(px, t, under ? all.find((s) => s.dot === under) : null, all, !under && Math.abs(T - now) < 300)?.dot; // (a dot passed stays a moment: see _catch)
+    const home = now >= start && now <= end ? this._isNow(px, X(now), this._scrub === null ? null : X(this._scrub), [...dots.map((d) => d.x), ...(this._next?.soon || []).map((s) => X(s.t))]) : (this._homed = false);
+    const all = dots.map((d) => ({ id: d.key, a: d.x, b: d.x, r: reach, dot: d })), dot = this._catch(px, t, under && !home ? all.find((s) => s.dot === under) : null, all, home || (!under && Math.abs(T - now) < 300))?.dot; // (a dot passed stays a moment: see _catch)
     const near = [...(this._next?.soon || []).map((s) => ({ t: s.t })), ...(lone ? [{ t: box }] : [])].filter((c) => c.t >= start && c.t <= start + 86400 && Math.abs(c.t - T) <= snap).sort((a, b) => Math.abs(a.t - at) - Math.abs(b.t - at))[0];
-    this._scrub = dot ? dot.t : Math.abs(T - now) < 300 ? null : near?.t ?? T;
+    this._scrub = dot ? dot.t : home || Math.abs(T - now) < 300 ? null : near?.t ?? T;
     this._held = dot ? dot.key : null; this._with = dot?.dot || null; if (moved && this._with) wait(SOONER);
     // What the finger comes to on the line and is not caught: what is set to come, a package, and amber (see _meet).
     const w = (snap * r.width) / shown, set = [...(this._next?.soon || []).map((s) => s.t), ...(lone ? [box] : [])].filter((v) => v >= start && v <= start + 86400);
-    this._meet(from, px, !!dot && dot.key !== stood, [...set.map((v) => ({ id: `mark ${v}`, a: X(v) - w, b: X(v) + w })), ...late.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]) }))]);
+    this._meet(from, home ? X(now) : px, !!dot && dot.key !== stood, [...set.map((v) => ({ id: `mark ${v}`, a: X(v) - w, b: X(v) + w })), ...late.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]) }))]);
     this._view.sel = null; this._view.open = null; this._view.note = ""; this._view.more = null;
     this._refresh(true);
+  }
+  /**
+   * Is the finger at now? Now draws in a finger that comes back to it, so that nobody has to aim: from PULL px, or from
+   * half the way to what stands beside it, but always from LEAST; and it lets go a little further off than it takes hold.
+   * A finger that sets out from now is not held back: what happened ten minutes ago is found right beside it.
+   * a: where the finger is, at: where now is, shown: where what is shown stands (null: now), beside: what else stands
+   * on the line, all px.
+   */
+  _isNow(a, at, shown, beside) {
+    const d = a - at, gap = beside.reduce((m, x) => ((x - at) * d > 0 ? Math.min(m, Math.abs(x - at)) : m), Infinity);
+    if (this._at === null) { this._homed = false; this._far = shown !== null && (this._drag === null || Math.abs(shown - at) > PULL); } // (a new finger; or a tap, which means the place it is on)
+    if (Math.abs(d) > PULL) this._far = true;
+    const reach = Math.max(LEAST, Math.min(PULL, gap / 2));
+    if (!this._homed) { if (this._far && Math.abs(d) <= reach) { this._homed = true; this._side = Math.sign(d); } return this._homed; }
+    const past = d * this._side < 0; // (it went on over now: from there it sets out anew)
+    if (Math.abs(d) > (past ? LEAST : reach + STILL)) { this._homed = false; if (past) this._far = Math.abs(d) > PULL; }
+    return this._homed;
   }
   /**
    * From how far a finger finds each thing of a trip, px: as far as a picture and a half, but where the next one is near no
@@ -593,7 +612,7 @@ class SimpleStatusCard extends HTMLElement {
    */
   _expand() {
     const z = this._zoom, r = this.shadowRoot.querySelector(".line")?.getBoundingClientRect();
-    if (this._drag === null || z.on || z.k > 0 || !this._world || !r?.width) return;
+    if (this._drag === null || z.on || z.k > 0 || this._homed || !this._world || !r?.width) return;
     const now = this._clock(), { start, end } = this._range(now), span = end - start, some = Math.min(MAX, Math.max(MIN, span * SHARE));
     if (some > span * 0.7) return; // (a time out of a few minutes shows all there is)
     const px = Math.min(r.width, Math.max(0, this._x - r.left)), by = this._trip && this._stop ? (this._spots || []).find((v) => v.key === this._stop.id) : null, near = by ? this._reaches().get(by.key) : 0;
@@ -1063,6 +1082,7 @@ class SimpleStatusCard extends HTMLElement {
       m += `<div class="dot was came" style="left:${((g.x / width) * 100).toFixed(2)}%"></div>`;
     }
     for (const s of soon) if (on(at(s.t))) m += `<div class="dot" style="left:${X(s.t)}"></div>`;
+    if (!live && now <= end && on(at(now))) m += `<div class="here" style="left:${X(now)}"></div>`; // (now, while another moment is shown: the way back can be seen)
     const names = []; // [from, to] of each name under the line, in px
     if (live && said.tone !== "alarm" && this._drag === null) {
       // The names of what comes next, each under its mark, as many as fit; on a phone that is the first one. Where they
@@ -1072,7 +1092,7 @@ class SimpleStatusCard extends HTMLElement {
       for (const { i, left } of fit(list.map((l) => ({ x: share(l.s.t) * width, width: size(`${l.say} ${l.at}`) })), 0, width)) { const wide = size(`${list[i].say} ${list[i].at}`), right = left + wide >= width - 1; names.push(right ? [width - wide, width] : [left, left + wide]); m += `<div class="name${right || !left ? "" : " mid"}" style="${right ? "right:0" : left ? `left:${(left + wide / 2).toFixed(0)}px` : "left:0"}">${esc(list[i].say)} <s>${esc(list[i].at)}</s></div>`; }
     }
     this._set(root.querySelector(".marks"), m);
-    const f = this._finger(width);
+    const f = this._homed ? null : this._finger(width); // (drawn in by now, the knob stands there)
     const free = f === null ? null : this._clearOf(now, f, start, end, width), box = said.package?.since;
     const dot = live ? null : this._dots.find((d) => d.key === this._held), x = f === null ? (dot ? dot.x : at(T)) : this._ride(f, width, [ // (a dot stands clear of now: the ring goes where it is drawn)
       ...this._dots.filter((d) => free(d.t)).map((d) => ({ x: d.x, reach: NEAR })),
