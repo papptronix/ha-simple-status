@@ -16,7 +16,7 @@ import { report, standing } from "./report.js";
 import { code, Store } from "./store.js";
 import { STYLES } from "./styles.js";
 import { ends, gather, happened, label, moment, movement, outSince, place, slide, spread, switched, switches, told, trip } from "./trip.js";
-import { bedStep, did, doing, isNight, outcome, patience, side, stepper, touch } from "./touch.js";
+import { bedStep, did, doing, isNight, outcome, patience, side, stepper, touch, wakes } from "./touch.js";
 import { caption, here, marks } from "./visits.js";
 import { ALARM, isOn } from "./world.js";
 
@@ -61,7 +61,7 @@ const BOXED = "simple-status-boxed"; // up to which package its picture was put 
 const CLEARED = "simple-status-cleared"; // until when what happened while out was seen and put away ("Clear"), on this device
 const CAP = "--ha-view-sections-column-max-width", PAPER = "--lovelace-background"; // what Home Assistant's pages go by: how wide a section may be, and the page's own colour
 const LOOK = { "one-line": "One line: a sentence, one line under it, and nothing else", pages: "Pages: swipe from one thing that happened to the next", "one-thing": "One thing: large words, a picture or a button, in the middle", margin: "Margin: the day runs down the right edge" };
-const LABEL = { look: "Look", theme: "Light or dark", height: "Height", wide: "This card has a page of its own", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for “Fine tonight”", normal: "Helper for “Always fine”" };
+const LABEL = { look: "Look", theme: "Light or dark", height: "Height", wide: "This card has a page of its own", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for “Snooze”", normal: "Helper for “Always snooze”" };
 const HELP = { height: "A CSS length, such as 600px", wide: "It then has the whole width, where Home Assistant keeps a section to 500 pixels, and no frame: the page is its paper", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as “Shut off the water” when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
 
 /** How large a sentence is set: by its words, not by when it was so (one that changes its size under the finger looks like news). */
@@ -833,7 +833,7 @@ class SimpleStatusCard extends HTMLElement {
     // A tap counts only once the screen under it has settled: what is said, what is touched or opened, and what the
     // buttons would do. (Not how long a thing has lasted: that changes every minute and is no new screen.)
     this._keys = s?.keys || [];
-    const sig = JSON.stringify([live ? said.key : "", away ? [away.from, away.out, this._pick, this._news.map((e) => e.key)] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key, s?.shot?.act]);
+    const sig = JSON.stringify([live ? said.key : "", away ? [away.from, away.out, this._pick, this._news.map((e) => e.key)] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key, s?.shot?.act, v.more?.[2]]);
     if (sig !== this._sig) { this._sig = sig; this._goAt = performance.now(); v.armed = null; }
     // Full ink is live, faded is not: the past on the line, and a screen that stands where the house was last heard. Danger stays red.
     const how = [dark ? "night" : "", live && said.tone === "alarm" ? "alarm" : "", !live || at || (st && said.tone !== "alarm") ? "then" : ""].filter(Boolean).join(" ");
@@ -1060,7 +1060,7 @@ class SimpleStatusCard extends HTMLElement {
     const v = this._view;
     if (!s) { this._shown = null; return ""; }
     const armed = s.keys.find((k) => v.armed === this._id(k));
-    let say = v.note ? (s.after ? "" : esc(v.note)) : armed?.does ? esc(cap(armed.does)) : s.say, link = v.note ? v.more : s.link; // (in danger a note stands once, in the line under the button)
+    let say = v.note ? (s.after ? "" : esc(v.note)) : armed?.does ? esc(cap(armed.does)) : s.say, link = v.note ? null : s.link, more = s.after ? null : v.more; // (in danger a note stands once, in the line under the button)
     let h = "";
     if (s.shot?.id !== this._shown?.id) this._shown = { id: s.shot?.id, was: this._shown?.url }; // (the picture before it stays under it while it comes: never an empty frame, see .shot)
     if (s.shot) { const was = this._shown.was; this._shown.url = s.shot.url; h = `<button class="shot" data-act="${s.shot.act || "event"}" aria-label="${esc(s.shot.what)}"${s.shot.of ? ` data-k="${esc(s.shot.of)}"` : ""}${was ? ` style="background-image:url(&quot;${esc(was)}&quot;)"` : ""}${s.shot.open ? "" : " disabled"}><img src="${esc(s.shot.url)}" data-pic="${esc(s.shot.id)}" alt=""></button>`; }
@@ -1069,7 +1069,7 @@ class SimpleStatusCard extends HTMLElement {
     if (say || link || lk) h += `<div class="cap${/class="u n"/.test(say || "") ? " names" : ""}"><span>${tied(say || "")}</span>${link ? `<button data-act="${esc(link[0])}" data-k="${esc(link[2] || "")}">${esc(link[1])}</button>` : lk ? `<button data-act="do" data-k="${li}"${busy || off ? " disabled" : ""}>${esc(busy || lk.label)}</button>` : ""}</div>`;
     if (s.step) { const t = this._temp(s.step), air = s.step.air; h += `<div class="row"><button class="go quiet s" data-act="less" aria-label="${air ? "Less air" : "Cooler"}">−</button><span class="go quiet t" aria-live="polite">${t}${air ? " %" : "°"}</span><button class="go quiet s" data-act="more" aria-label="${air ? "More air" : "Warmer"}">+</button></div>`; }
     // A button whose work is under way says so itself ("Locking…"), and is not pressed again until the home has answered.
-    if (s.keys.some((k) => k !== lk)) h += `<div class="row">${s.keys.map((k, i) => { if (k === lk) return ""; const a = k === armed, at = this._doing(k); return `<button class="go${k.quiet ? " quiet" : ""}${a ? " armed" : ""}" data-act="do" data-k="${i}"${at || off ? " disabled" : ""}>${esc(at || (a ? (k.move ? "Tap again to start" : `Tap again to ${lower(k.label)}`) : k.label))}</button>`; }).join("")}</div>`;
+    if (more || s.keys.some((k) => k !== lk)) h += `<div class="row">${s.keys.map((k, i) => { if (k === lk) return ""; const a = k === armed, at = this._doing(k); return `<button class="go${k.quiet ? " quiet" : ""}${a ? " armed" : ""}" data-act="do" data-k="${i}"${at || off ? " disabled" : ""}>${esc(at || (a ? (k.move ? "Tap again to start" : `Tap again to ${lower(k.label)}`) : k.label))}</button>`; }).join("")}${more ? `<button class="go quiet" data-act="${esc(more[0])}" data-k="${esc(more[2] || "")}">${esc(more[1])}</button>` : ""}</div>`; // (a further answer to what was just told is a button like the first)
     if (s.after) h += `<div class="does">${v.note ? `${esc(v.note)} ` : ""}${s.after}</div>`;
     return h;
   }
@@ -1344,7 +1344,8 @@ class SimpleStatusCard extends HTMLElement {
     else if (act === "package") return this._open("package");
     else if (act === "do") return this._press(+k);
     else if (act === "less" || act === "more") return this._step(act === "more" ? 1 : -1);
-    else if (act === "always") return this._teachIt(this._store.normal(hass, k, band(hourOf(now, w.tz)), now), `Always fine ${{ n: "at night", d: "by day", e: "in the evening" }[band(hourOf(now, w.tz))]}, while someone is home.`);
+    else if (act === "always" && performance.now() - this._goAt < SNAP) return; // (it stands where "Snooze" stood: a second tap there does not make it last)
+    else if (act === "always") return this._teachIt(this._store.normal(hass, k, band(hourOf(now, w.tz)), now), `${v.more?.[3] || "It is"} always snoozed ${{ n: "at night", d: "by day", e: "in the evening" }[band(hourOf(now, w.tz))]}, while someone is home.`);
     else if (act === "silence" || act === "handled") {
       const keys = (said?.alarm || []).map((a) => a.key);
       if (!keys.length) return;
@@ -1368,7 +1369,7 @@ class SimpleStatusCard extends HTMLElement {
     if (isEntity(k) && this._hass.states[k]) this._fire("hass-more-info", { entityId: k });
   }
   _go(path) { if (ours(path)) { history.pushState(null, "", path); window.dispatchEvent(new CustomEvent("location-changed", { bubbles: true, composed: true, detail: { replace: false } })); } }
-  _note(text, more = null) { const v = this._view; v.note = text; v.more = more; clearTimeout(this._noteT); this._noteT = setTimeout(() => { v.note = ""; v.more = null; this._refresh(); }, 8000); this._refresh(); }
+  _note(text, more = null) { const v = this._view; v.note = text; v.more = more; clearTimeout(this._noteT); this._noteT = setTimeout(() => { v.note = ""; v.more = null; this._refresh(); }, more ? 15000 : 8000); this._refresh(); } // (one that asks something stays longer)
   /** One call of a fix, as a service of Home Assistant. */
   _call(c) {
     const hass = this._hass, u = this._world.byKey.get(c.key), e = c.entity;
@@ -1452,7 +1453,7 @@ class SimpleStatusCard extends HTMLElement {
     if (k.act === "fine") {
       const night = isNight(now, w.tz), h = hourOf(now, w.tz), day = midnight(now, w.tz), key = v.sel;
       const until = night ? wall(h < 6 ? day : nextDay(day, w.tz), 6 * 3600, w.tz) : wall(day, 17 * 3600, w.tz);
-      return this._teachIt(this._store.hush(hass, key, now, until), night ? "Left until morning." : "Left until this evening.", k.always ? ["always", k.always, key] : null);
+      return this._teachIt(this._store.hush(hass, key, now, until), `${k.what} snoozed until ${wakes(night, w.opts.h24 !== true)}.`, k.always ? ["always", k.always, key, k.what] : null);
     }
     if (k.ask) {
       const id = this._id(k);

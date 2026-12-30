@@ -57,7 +57,7 @@ export const STYLE = `
 :host([look="one-thing"]) h1.gl-why button { display: block; padding: 10px 2px; color: var(--ink); font-weight: 600; } h1.gl-why s { text-decoration: none; color: var(--soft); font-weight: 500; margin-left: 5px; font-variant-numeric: tabular-nums; }
 
 /* What may be done, and need not: an outline. */
-.gl-quiet { display: inline-flex; align-items: center; justify-content: center; min-height: 54px; min-width: 200px; padding: 8px 30px; border-radius: 27px; box-shadow: inset 0 0 0 1.5px var(--rule); font: 600 17px/1.2 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); text-align: center; transition: transform .12s; }
+.gl-quiet { text-wrap: balance; display: inline-flex; align-items: center; justify-content: center; min-height: 54px; min-width: 200px; padding: 8px 30px; border-radius: 27px; box-shadow: inset 0 0 0 1.5px var(--rule); font: 600 17px/1.2 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); text-align: center; transition: transform .12s; }
 .gl-quiet:active { transform: scale(.985); } .gl-quiet.gl-armed { box-shadow: inset 0 0 0 2px var(--late); } .gl-quiet[disabled] { opacity: .5; }
 .gl-word { font: 600 15px/20px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); padding: 14px 16px; }
 .gl-keys { display: flex; flex-direction: column; align-items: center; gap: 4px; } .gl-keys .gl-pair { display: flex; gap: 10px; justify-content: center; width: 100%; } .gl-pair .gl-quiet { flex: 1 1 0; min-width: 0; max-width: 230px; }
@@ -138,7 +138,7 @@ export function lay(P) {
     this._glMode = "one"; const k = this._view.sel, name = one.open && this._hass.states[one.open] ? `<button data-act="open" data-k="${esc(one.open)}">${esc(one.title)}</button>` : esc(one.title), words = this._words(one) || (one.step ? esc(one.text) : "");
     return [`${this._glRow(said, o, `data-act="word" data-k="${esc(k)}"`)}<h1>${name}</h1>${words ? `<p class="gl-sub">${words.replace(/^[a-z]/, (c) => c.toUpperCase())}</p>` : ""}`, { say: "", keys: one.keys, step: one.step }];
   };
-  P._glNote = function (said, o) { const v = this._view; this._glMode = "say"; return [`${this._glRow(said, o)}<h1 class="${size(v.note)}">${esc(v.note)}</h1>`, v.more ? { say: "", keys: [], link: v.more } : null]; };
+  P._glNote = function (said, o) { const v = this._view; this._glMode = "say"; return [`${this._glRow(said, o)}<h1 class="${size(v.note)}">${esc(v.note)}</h1>`, v.more ? { say: "", keys: [] } : null]; };
 
   P._gone = function (said, nx, now, o) {
     const v = this._view, one = this._stale ? null : this._one(said, now), news = this._news; if (!one) v.sel = null;
@@ -201,6 +201,7 @@ export function lay(P) {
     h += big.map(slab).join("");
     if (small.length) h += mode === "one" && big.length ? small.map((k) => `<button class="gl-word" data-act="do" data-k="${s.keys.indexOf(k)}"${dis(this._doing(k))}>${esc(this._doing(k) || k.label)}</button>`).join("") : `<div class="gl-pair">${small.map(quiet).join("")}</div>`;
     const armed = s.keys.some(id);
+    if (v.more && mode === "say") h += `<div class="gl-pair"><button class="gl-quiet" data-act="${esc(v.more[0])}" data-k="${esc(v.more[2] || "")}">${esc(v.more[1])}</button></div>`;
     if (s.link && (mode === "say" || armed)) h += `<button class="gl-word" data-act="${esc(s.link[0])}" data-k="${esc(s.link[2] || "")}">${esc(s.link[1])}</button>`; // (that it is not wanted today is asked for with the first tap)
     if (s.after) h += `<div class="does">${v.note ? `${esc(v.note)} ` : ""}${s.after}</div>`;
     return h ? `<div class="gl-keys">${h}</div>` : "";

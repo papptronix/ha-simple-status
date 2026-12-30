@@ -103,7 +103,7 @@ test("a lock that was unlocked when it fell silent is still said, as what it was
 test("back from the silence it is said as it is again; touched, it says what is known and offers no lock", () => {
   const m = lock(40 * MIN), s = m.tell();
   const one = touch(m.world, s, "lock.front", NOW, { states: m.states });
-  assert.deepEqual([one.title, one.text, one.keys.map((k) => k.label)], ["Front door", "not answering since 10:50 PM; unlocked then", ["Fine tonight"]]);
+  assert.deepEqual([one.title, one.text, one.keys.map((k) => k.label)], ["Front door", "not answering since 10:50 PM; unlocked then", ["Snooze until 6 AM"]]);
   const fine = m.tell(NOW, { hush: { "lock.front": { at: NOW - 60, until: NOW + 6 * H } } });
   assert.deepEqual([fine.tone, text(fine.hero), text(fine.body)], ["calm", "All seems well.", "The front door was unlocked when it stopped answering at 10:50 PM."]);
   m.world.push("lock.front", "unlocked", NOW);
@@ -243,5 +243,5 @@ test("a door that was open when its sensor fell silent gets no button, also when
   assert.match(text(s.hero), /^The garage door was open when it stopped answering at 10:50 PM, and nobody’s home\.$/);
   assert.equal(s.go, null, "what it cannot see it does not offer to close");
   const one = touch(m.world, s, "binary_sensor.garage", NOW, { states: m.states });
-  assert.deepEqual(one.keys.map((k) => k.label), ["Fine tonight"]);
+  assert.deepEqual(one.keys.map((k) => k.label), ["Snooze until 6 AM"]);
 });

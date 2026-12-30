@@ -135,7 +135,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
       const what = s.shot ? s.shot.line : s.say; s.shot ? (s.shot.line = "") : (s.say = "");
       if (at && news.length) grey = what ? `${lead(at.replace(/^(\d+:\d+) [AP]M$/, "$1"))}${what}` : join([`<b style="margin:0">${cap(at.replace(/^(\d+:\d+) [AP]M$/, "$1"))}</b>`, ...lines(h).map(short), x.words[x.words.length - 1]]);
     }
-    if (v.note && !v.more) grey = esc(v.note.replace(/\.$/, ""));
+    if (v.note) grey = esc(v.note.replace(/\.$/, ""));
     const head = h1(h) + und(this, grey);
     if (v.open !== "checked") return [head, news.length && !this.hasAttribute("own") && !this._stale && !news.some((e) => e.going) && !s?.keys?.length && !s?.step ? { say: "", keys: [], ...s, link: ["seen", "Clear"] } : s]; // (where no flick is: the word)
     return [head + all(this, said, now, h), s?.keys?.length || s?.step ? s : null];
@@ -145,7 +145,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     if (said.tone === "alarm") return [h1(h) + und(this, bare(plain(of(h, "body"))), false), s];
     const temp = x.words[x.words.length - 1], busy = lines(h).map(short), who = x.words[0], some = x.words.slice(1, -1).filter((w) => /offline/.test(plain(w)));
     let grey = held ? `${lead(x.when)}${temp || ""}` : said.tone === "note" ? bare(plain(of(h, "why")).split(/(?<=\.) (?=[A-Z])/)[0] || "") || join(x.words) : join([...busy, came(this, now, o.h12), ...(busy.length ? [] : [who]), ...some, x.words.length > 1 ? temp : ""]);
-    if (v.note && !v.more) grey = esc(v.note.replace(/\.$/, ""));
+    if (v.note) grey = esc(v.note.replace(/\.$/, ""));
     const head = h1(h) + und(this, first(grey), !this._stale && !held);
     if (v.open === "list") return [head + this._list(said), s];
     if (v.open !== "checked") return [head, s];
@@ -168,7 +168,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     if (s?.link && !this._view.armed && s.keys?.some((k) => k.move)) s = { ...s, say: "", link: null };
     if (s?.shot && !s.shot.of) s = { ...s, shot: { ...s.shot, of: this._events[this._chosen()]?.key } }; // (the same picture under a finger stays the same picture)
     if (s?.after) s = { ...s, after: s.after.replace("Silence for 10 minutes", "Silence for 10 min").replace("</button> · <button", "</button><button") };
-    const v = this._view, note = v.note; if (note && !v.more) v.note = ""; // (it is said in the grey line)
+    const v = this._view, note = v.note; if (note) v.note = ""; // (it is said in the grey line)
     try { return _slot.call(this, s, off); } finally { v.note = note; }
   };
   P._click = function (e) {

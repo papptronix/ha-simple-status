@@ -1,4 +1,4 @@
-// Simple Status 0.15.2 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.15.3 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -1482,7 +1482,7 @@ function checked(w, T, x, going, past2, live) {
   const warm = w.units.filter((u) => u.kind === "climate").map((u) => ({ ...w.climateAt(u, T), key: u.key })).filter((r) => known(r.current) && Number.isFinite(+r.current)).sort((a, b) => a.current - b.current);
   const work = going.find((g2) => g2.group === "heating" || g2.group === "cooling"), own = work && warm.find((r) => r.key === work.u.key), heat = own || warm[warm.length - 1 >> 1];
   if (heat) rows.push({ name: "Inside", ok: !loose.some((f) => f.group === "cold"), key: heat.key, text: `${w.deg(heat.current)}\xB0${own ? ` and ${work.group === "heating" ? "warming" : "cooling"} to ${work.target}\xB0` : ""}` });
-  const set = x.aside.filter((f) => f.tier !== "alarm").map((f) => ({ key: f.u.key, text: `${(f.u.label || f.u.name).replace(/^the /, "")} ${f.aside === "hush" ? f.u.kind === "lights" ? "left as they are for now" : "left as it is for now" : f.u.kind === "lights" ? "are normal here at this hour" : "is normal here at this hour"}` }));
+  const set = x.aside.filter((f) => f.tier !== "alarm").map((f) => ({ key: f.u.key, text: `${(f.u.label || f.u.name).replace(/^the /, "")} ${f.aside === "hush" ? "snoozed" : "always snoozed at this hour"}` }));
   const days = Math.floor((w.now - w.since) / 86400 + 0.05), learning = days < ENOUGH;
   rows.push({ name: "In order", ok: !loose.length, text: loose.length ? `${loose.length} ${loose.length === 1 ? "thing" : "things"} out of the ordinary` : !past2 ? "nothing left open or on that should not be" : learning ? `nothing left open or on that should not be; what is usual here is still being learned (${Math.max(0, days)} of ${ENOUGH} days)` : [...x.lit, ...going.filter((f) => f.group === "tv" || f.group === "speaker").map((f) => f.u)].some((u) => rare(daysLike(w, u, T))) ? "nothing that needs you" : "nothing on that is usually off", more: set });
   const watch = at2((u) => u.kind === "lock" || u.kind === "door" || u.kind === "bad" && ALARM.has(u.cls)).filter((i) => i.a.on !== null || i.a.since !== null && !i.u.quiet), blind = watch.filter((i) => i.a.on === null);
@@ -2857,7 +2857,7 @@ function lay(P) {
       s.shot ? s.shot.line = "" : s.say = "";
       if (at2 && news.length) grey = what ? `${lead(at2.replace(/^(\d+:\d+) [AP]M$/, "$1"))}${what}` : join([`<b style="margin:0">${cap2(at2.replace(/^(\d+:\d+) [AP]M$/, "$1"))}</b>`, ...lines(h).map(short), x.words[x.words.length - 1]]);
     }
-    if (v.note && !v.more) grey = esc(v.note.replace(/\.$/, ""));
+    if (v.note) grey = esc(v.note.replace(/\.$/, ""));
     const head = h1(h) + und(this, grey);
     if (v.open !== "checked") return [head, news.length && !this.hasAttribute("own") && !this._stale && !news.some((e) => e.going) && !s?.keys?.length && !s?.step ? { say: "", keys: [], ...s, link: ["seen", "Clear"] } : s];
     return [head + all(this, said, now, h), s?.keys?.length || s?.step ? s : null];
@@ -2867,7 +2867,7 @@ function lay(P) {
     if (said.tone === "alarm") return [h1(h) + und(this, bare2(plain(of(h, "body"))), false), s];
     const temp = x.words[x.words.length - 1], busy = lines(h).map(short), who = x.words[0], some = x.words.slice(1, -1).filter((w) => /offline/.test(plain(w)));
     let grey = held ? `${lead(x.when)}${temp || ""}` : said.tone === "note" ? bare2(plain(of(h, "why")).split(/(?<=\.) (?=[A-Z])/)[0] || "") || join(x.words) : join([...busy, came(this, now, o.h12), ...busy.length ? [] : [who], ...some, x.words.length > 1 ? temp : ""]);
-    if (v.note && !v.more) grey = esc(v.note.replace(/\.$/, ""));
+    if (v.note) grey = esc(v.note.replace(/\.$/, ""));
     const head = h1(h) + und(this, first(grey), !this._stale && !held);
     if (v.open === "list") return [head + this._list(said), s];
     if (v.open !== "checked") return [head, s];
@@ -2899,7 +2899,7 @@ function lay(P) {
     if (s?.shot && !s.shot.of) s = { ...s, shot: { ...s.shot, of: this._events[this._chosen()]?.key } };
     if (s?.after) s = { ...s, after: s.after.replace("Silence for 10 minutes", "Silence for 10 min").replace("</button> \xB7 <button", "</button><button") };
     const v = this._view, note = v.note;
-    if (note && !v.more) v.note = "";
+    if (note) v.note = "";
     try {
       return _slot.call(this, s, off);
     } finally {
@@ -3613,7 +3613,7 @@ var STYLE3 = `
 :host([look="one-thing"]) h1.gl-why button { display: block; padding: 10px 2px; color: var(--ink); font-weight: 600; } h1.gl-why s { text-decoration: none; color: var(--soft); font-weight: 500; margin-left: 5px; font-variant-numeric: tabular-nums; }
 
 /* What may be done, and need not: an outline. */
-.gl-quiet { display: inline-flex; align-items: center; justify-content: center; min-height: 54px; min-width: 200px; padding: 8px 30px; border-radius: 27px; box-shadow: inset 0 0 0 1.5px var(--rule); font: 600 17px/1.2 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); text-align: center; transition: transform .12s; }
+.gl-quiet { text-wrap: balance; display: inline-flex; align-items: center; justify-content: center; min-height: 54px; min-width: 200px; padding: 8px 30px; border-radius: 27px; box-shadow: inset 0 0 0 1.5px var(--rule); font: 600 17px/1.2 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); text-align: center; transition: transform .12s; }
 .gl-quiet:active { transform: scale(.985); } .gl-quiet.gl-armed { box-shadow: inset 0 0 0 2px var(--late); } .gl-quiet[disabled] { opacity: .5; }
 .gl-word { font: 600 15px/20px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); padding: 14px 16px; }
 .gl-keys { display: flex; flex-direction: column; align-items: center; gap: 4px; } .gl-keys .gl-pair { display: flex; gap: 10px; justify-content: center; width: 100%; } .gl-pair .gl-quiet { flex: 1 1 0; min-width: 0; max-width: 230px; }
@@ -3717,7 +3717,7 @@ function lay3(P) {
   P._glNote = function(said, o) {
     const v = this._view;
     this._glMode = "say";
-    return [`${this._glRow(said, o)}<h1 class="${size(v.note)}">${esc5(v.note)}</h1>`, v.more ? { say: "", keys: [], link: v.more } : null];
+    return [`${this._glRow(said, o)}<h1 class="${size(v.note)}">${esc5(v.note)}</h1>`, v.more ? { say: "", keys: [] } : null];
   };
   P._gone = function(said, nx, now, o) {
     const v = this._view, one = this._stale ? null : this._one(said, now), news = this._news;
@@ -3834,6 +3834,7 @@ function lay3(P) {
     h += big.map(slab).join("");
     if (small.length) h += mode === "one" && big.length ? small.map((k) => `<button class="gl-word" data-act="do" data-k="${s.keys.indexOf(k)}"${dis(this._doing(k))}>${esc5(this._doing(k) || k.label)}</button>`).join("") : `<div class="gl-pair">${small.map(quiet2).join("")}</div>`;
     const armed = s.keys.some(id);
+    if (v.more && mode === "say") h += `<div class="gl-pair"><button class="gl-quiet" data-act="${esc5(v.more[0])}" data-k="${esc5(v.more[2] || "")}">${esc5(v.more[1])}</button></div>`;
     if (s.link && (mode === "say" || armed)) h += `<button class="gl-word" data-act="${esc5(s.link[0])}" data-k="${esc5(s.link[2] || "")}">${esc5(s.link[1])}</button>`;
     if (s.after) h += `<div class="does">${v.note ? `${esc5(v.note)} ` : ""}${s.after}</div>`;
     return h ? `<div class="gl-keys">${h}</div>` : "";
@@ -4657,7 +4658,7 @@ p.body b { font-weight: 500; color: var(--ink); }
 .cap .u { position: relative; } .cap .u::after { content: ""; position: absolute; inset: -10px 0; }
 /* A name in the line that is a word itself ("hall, kitchen"): as it was read, and a finger's height to hit. */
 .cap .n { font-weight: inherit; white-space: nowrap; line-height: 1.4; } .cap .n::after { inset: -4.5px -2px; } .cap.names { line-height: 2.2; } /* (lines of names stand as far apart as a name can be hit: one on the next line is not under the finger that meant this one) */
-.row { display: flex; gap: 8px; }
+.row { display: flex; gap: 8px; } .go { text-wrap: balance; }
 .go { flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 14px; border-radius: 19px; background: var(--btn); color: var(--btnink); font-weight: 600; font-size: 17px; line-height: 1.15; transition: transform .12s, opacity .2s; }
 button.go:active { transform: scale(.985); }
 .go.quiet { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--rule); }
@@ -4745,6 +4746,7 @@ button.go:active { transform: scale(.985); }
 var DO = { lock: "Lock", close: "Close", off: "Turn off", pause: "Pause", play: "Play", stop: "Stop", dock: "Send home", shut: "Shut off" };
 var IS = { unlocked: "unlocked", open: "open", lit: "on", tv: "on", speaker: "playing", running: "running", heating: "heating", cooling: "cooling", cleaning: "cleaning", returning: "heading back" };
 var BAND = { n: "at night", d: "by day", e: "in the evening" };
+var wakes = (night, h12) => h12 ? night ? "6 AM" : "5 PM" : night ? "06:00" : "17:00";
 var isNight = (T, tz) => {
   const h = hourOf(T, tz);
   return h >= 17 || h < 6;
@@ -4777,7 +4779,7 @@ function bedStep(hass, entity, keep) {
 }
 var side = (step, value = step?.value) => step?.side ? `${step.side === "low" ? "heat" : "cool"} to ${value}\xB0` : "";
 function touch(w, said, k, T, hass, keep) {
-  const h12 = w.opts.h24 !== true, o = { h12 }, night = isNight(T, w.tz), own = (e) => /^[a-z_]+\.[a-z0-9_]+$/.test(e) ? e : null;
+  const h12 = w.opts.h24 !== true, o = { h12 }, snooze = `Snooze until ${wakes(isNight(T, w.tz), h12)}`, own = (e) => /^[a-z_]+\.[a-z0-9_]+$/.test(e) ? e : null;
   const from = (f2) => f2.atLeast ? "" : ` since ${since(f2.since, T, w.tz, { h12, ampm: false })}`;
   if (k === "package") {
     const p = said.package;
@@ -4785,8 +4787,8 @@ function touch(w, said, k, T, hass, keep) {
   }
   const a = said.aside.find((x) => x.key === k);
   if (a) {
-    const text2 = a.alarm ? a.until ? `silenced until ${clock(a.until, w.tz, o)}` : "marked as handled" : a.how === "hush" ? a.until ? `left as it is until ${clock(a.until, w.tz, o)}` : "left as it is until it ends" : "normal here at this hour";
-    return { title: bare3(a.name), text: text2, open: k, keys: [{ label: a.alarm ? "Show the alarm again" : "Flag it again", act: "flag", quiet: true }] };
+    const text2 = a.alarm ? a.until ? `silenced until ${clock(a.until, w.tz, o)}` : "marked as handled" : a.how === "hush" ? a.until ? `snoozed until ${clock(a.until, w.tz, o)}` : "snoozed until it ends" : "always snoozed at this hour";
+    return { title: bare3(a.name), text: text2, open: k, keys: [{ label: a.alarm ? "Show the alarm again" : "End snooze", act: "flag", quiet: true }] };
   }
   if (k === "lit") {
     const l = said.lit || [], free = l.filter((u2) => !(u2.area && said.guarded?.has(u2.area))), name = (u2) => (u2.place || u2.label || u2.name).replace(/^the /, ""), some = l.slice(0, 4), more = l.length > 4 ? ` and ${l.length - 4} more` : "";
@@ -4809,7 +4811,7 @@ function touch(w, said, k, T, hass, keep) {
     return l.length ? { title: "Not answering", text: l.map((i) => i.name).join(", "), words: list2(l), keys: [] } : null;
   }
   let f = said.facts.find((x) => x.u.key === k && x.tier !== "small");
-  if (f?.group === "power") return { title: bare3(f.u.label), text: f.things.map((i) => i.name).join(", "), words: list2(f.things), keys: [{ label: night ? "Fine tonight" : "Fine today", act: "fine", quiet: true, always: `Always fine ${BAND[band(hourOf(T, w.tz))]}` }] };
+  if (f?.group === "power") return { title: bare3(f.u.label), text: f.things.map((i) => i.name).join(", "), words: list2(f.things), keys: [{ label: snooze, act: "fine", quiet: true, what: bare3(f.u.label), always: `Always snooze ${BAND[band(hourOf(T, w.tz))]}` }] };
   const u = w.byKey.get(k);
   if (u?.kind === "bed") {
     if (!f) return null;
@@ -4818,7 +4820,7 @@ function touch(w, said, k, T, hass, keep) {
   }
   if (u?.kind === "climate") {
     const r = w.climateAt(u, T), guarded = u.area && said.guarded?.has(u.area), step = guarded ? null : stepper(hass, k, keep);
-    return { title: bare3(u.name), text: known(r?.current) && Number.isFinite(+r.current) ? `${w.deg(r.current)}\xB0 now` : "", open: k, step, keys: f?.group === "cold" && f.tier === "loose" ? [{ label: night ? "Fine tonight" : "Fine today", act: "fine", quiet: true, link: true, always: "" }] : [] };
+    return { title: bare3(u.name), text: known(r?.current) && Number.isFinite(+r.current) ? `${w.deg(r.current)}\xB0 now` : "", open: k, step, keys: f?.group === "cold" && f.tier === "loose" ? [{ label: snooze, act: "fine", quiet: true, link: true, what: bare3(u.name), always: "" }] : [] };
   }
   const lit = !f && (said.lit || []).find((x) => x.key === k), on = lit ? w.active(lit, T) : null;
   if (on?.on) {
@@ -4847,7 +4849,7 @@ function touch(w, said, k, T, hass, keep) {
   } else if (f.fix) out.keys.push(key(f.fix[0], f, f.fix[1], lit ? { quiet: true } : void 0));
   if (f.tier === "loose") {
     if (!f.fix && !f.guarded && f.held === void 0) out.text += "; the house cannot do this one";
-    out.keys.push({ label: night ? "Fine tonight" : "Fine today", act: "fine", quiet: true, always: f.why === "away" ? "" : `Always fine ${BAND[band(hourOf(T, w.tz))]}` });
+    out.keys.push({ label: snooze, act: "fine", quiet: true, what: out.title, always: f.why === "away" ? "" : `Always snooze ${BAND[band(hourOf(T, w.tz))]}` });
   }
   return out;
 }
@@ -4875,7 +4877,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.15.2" : "dev";
+var VERSION = true ? "0.15.3" : "dev";
 var TAG = "simple-status-card";
 var esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -4935,7 +4937,7 @@ var CLEARED = "simple-status-cleared";
 var CAP = "--ha-view-sections-column-max-width";
 var PAPER = "--lovelace-background";
 var LOOK = { "one-line": "One line: a sentence, one line under it, and nothing else", pages: "Pages: swipe from one thing that happened to the next", "one-thing": "One thing: large words, a picture or a button, in the middle", margin: "Margin: the day runs down the right edge" };
-var LABEL = { look: "Look", theme: "Light or dark", height: "Height", wide: "This card has a page of its own", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for \u201CFine tonight\u201D", normal: "Helper for \u201CAlways fine\u201D" };
+var LABEL = { look: "Look", theme: "Light or dark", height: "Height", wide: "This card has a page of its own", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for \u201CSnooze\u201D", normal: "Helper for \u201CAlways snooze\u201D" };
 var HELP = { height: "A CSS length, such as 600px", wide: "It then has the whole width, where Home Assistant keeps a section to 500 pixels, and no frame: the page is its paper", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as \u201CShut off the water\u201D when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
 var cut = (words4, tone) => tone !== "note" && words4.length <= 24 ? "big" : words4.length > 96 ? "long" : "";
 var roundTo = (T, per, start, end, tz) => {
@@ -6158,7 +6160,7 @@ var SimpleStatusCard = class extends HTMLElement {
     else if (seen2) [html, s] = this._gone(said, nx, now, o);
     else [html, s] = this._now(said, nx, now, o);
     this._keys = s?.keys || [];
-    const sig = JSON.stringify([live ? said.key : "", away2 ? [away2.from, away2.out, this._pick, this._news.map((e) => e.key)] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key, s?.shot?.act]);
+    const sig = JSON.stringify([live ? said.key : "", away2 ? [away2.from, away2.out, this._pick, this._news.map((e) => e.key)] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key, s?.shot?.act, v.more?.[2]]);
     if (sig !== this._sig) {
       this._sig = sig;
       this._goAt = performance.now();
@@ -6457,7 +6459,7 @@ var SimpleStatusCard = class extends HTMLElement {
       return "";
     }
     const armed = s.keys.find((k) => v.armed === this._id(k));
-    let say2 = v.note ? s.after ? "" : esc4(v.note) : armed?.does ? esc4(cap(armed.does)) : s.say, link = v.note ? v.more : s.link;
+    let say2 = v.note ? s.after ? "" : esc4(v.note) : armed?.does ? esc4(cap(armed.does)) : s.say, link = v.note ? null : s.link, more = s.after ? null : v.more;
     let h = "";
     if (s.shot?.id !== this._shown?.id) this._shown = { id: s.shot?.id, was: this._shown?.url };
     if (s.shot) {
@@ -6471,11 +6473,11 @@ var SimpleStatusCard = class extends HTMLElement {
       const t = this._temp(s.step), air = s.step.air;
       h += `<div class="row"><button class="go quiet s" data-act="less" aria-label="${air ? "Less air" : "Cooler"}">\u2212</button><span class="go quiet t" aria-live="polite">${t}${air ? " %" : "\xB0"}</span><button class="go quiet s" data-act="more" aria-label="${air ? "More air" : "Warmer"}">+</button></div>`;
     }
-    if (s.keys.some((k) => k !== lk)) h += `<div class="row">${s.keys.map((k, i) => {
+    if (more || s.keys.some((k) => k !== lk)) h += `<div class="row">${s.keys.map((k, i) => {
       if (k === lk) return "";
       const a = k === armed, at2 = this._doing(k);
       return `<button class="go${k.quiet ? " quiet" : ""}${a ? " armed" : ""}" data-act="do" data-k="${i}"${at2 || off ? " disabled" : ""}>${esc4(at2 || (a ? k.move ? "Tap again to start" : `Tap again to ${lower(k.label)}` : k.label))}</button>`;
-    }).join("")}</div>`;
+    }).join("")}${more ? `<button class="go quiet" data-act="${esc4(more[0])}" data-k="${esc4(more[2] || "")}">${esc4(more[1])}</button>` : ""}</div>`;
     if (s.after) h += `<div class="does">${v.note ? `${esc4(v.note)} ` : ""}${s.after}</div>`;
     return h;
   }
@@ -6831,7 +6833,8 @@ var SimpleStatusCard = class extends HTMLElement {
     else if (act === "package") return this._open("package");
     else if (act === "do") return this._press(+k);
     else if (act === "less" || act === "more") return this._step(act === "more" ? 1 : -1);
-    else if (act === "always") return this._teachIt(this._store.normal(hass, k, band(hourOf(now, w.tz)), now), `Always fine ${{ n: "at night", d: "by day", e: "in the evening" }[band(hourOf(now, w.tz))]}, while someone is home.`);
+    else if (act === "always" && performance.now() - this._goAt < SNAP) return;
+    else if (act === "always") return this._teachIt(this._store.normal(hass, k, band(hourOf(now, w.tz)), now), `${v.more?.[3] || "It is"} always snoozed ${{ n: "at night", d: "by day", e: "in the evening" }[band(hourOf(now, w.tz))]}, while someone is home.`);
     else if (act === "silence" || act === "handled") {
       const keys = (said?.alarm || []).map((a) => a.key);
       if (!keys.length) return;
@@ -6890,9 +6893,10 @@ var SimpleStatusCard = class extends HTMLElement {
       v.note = "";
       v.more = null;
       this._refresh();
-    }, 8e3);
+    }, more ? 15e3 : 8e3);
     this._refresh();
   }
+  // (one that asks something stays longer)
   /** One call of a fix, as a service of Home Assistant. */
   _call(c) {
     const hass = this._hass, u = this._world.byKey.get(c.key), e = c.entity;
@@ -7005,7 +7009,7 @@ var SimpleStatusCard = class extends HTMLElement {
     if (k.act === "fine") {
       const night = isNight(now, w.tz), h = hourOf(now, w.tz), day = midnight(now, w.tz), key2 = v.sel;
       const until2 = night ? wall(h < 6 ? day : nextDay(day, w.tz), 6 * 3600, w.tz) : wall(day, 17 * 3600, w.tz);
-      return this._teachIt(this._store.hush(hass, key2, now, until2), night ? "Left until morning." : "Left until this evening.", k.always ? ["always", k.always, key2] : null);
+      return this._teachIt(this._store.hush(hass, key2, now, until2), `${k.what} snoozed until ${wakes(night, w.opts.h24 !== true)}.`, k.always ? ["always", k.always, key2, k.what] : null);
     }
     if (k.ask) {
       const id = this._id(k);

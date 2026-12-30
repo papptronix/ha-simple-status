@@ -35,7 +35,7 @@
 
 <p align="center"><img src="docs/away.png" alt="Simple Status while nobody is home, on three phones: “All quiet.” on a quiet morning; “2 visits, a package.”, “2:12 Gardener raking by the fence” and the picture; and back home in the evening, the same by night" width="800"></p>
 
-<p align="center"><img src="docs/foldable.png" alt="Simple Status on a foldable phone. Open on its side: the sentence on the left, and on the right “Back door unlocked since 9:30” with the buttons Lock and Fine tonight. Closed: nobody home, “2 visits, a package.”, and the picture of a driver leaving a box" width="800"></p>
+<p align="center"><img src="docs/foldable.png" alt="Simple Status on a foldable phone. Open on its side: the sentence on the left, and on the right “Back door unlocked since 9:30” with the buttons Lock and Snooze. Closed: nobody home, “2 visits, a package.”, and the picture of a driver leaving a box" width="800"></p>
 
 ## Four looks
 
@@ -97,7 +97,7 @@ Golden words need you. Dark words are what is going on. Touch either and the but
 
 | Touch | The button becomes |
 |---|---|
-| A door or lock | Lock or Close, and **Fine tonight** |
+| A door or lock | Lock or Close, and **Snooze** |
 | Lights | Turn off, or **Turn all off** for several rooms |
 | A TV or music | What it can do: Pause, Play, Turn off |
 | The temperature | − and + |
@@ -124,7 +124,7 @@ A room whose power may be gone is the sentence too: "The garage may have lost po
 stopped answering at 6:40 PM". It is said when three devices or more in one room fall silent within twenty minutes, by two
 integrations or more, and at least two of them are no lamps: a switch on the wall, or one integration that broke, is not
 that. Three rooms at once is "Much of the house is not answering.", since that may as well be the network. Touch the room
-for the names; **Fine tonight** lets it be. Any other device that has not answered for half an hour is named only under
+for the names; **Snooze** lets it be. Any other device that has not answered for half an hour is named only under
 what was checked: "Not answering: Bedroom fan". Give a thing that is meant to be off at times a label, and name that label
 in `may_be_offline`: then it is never said.
 
@@ -232,10 +232,10 @@ When it brings up something that is fine, touch its name and tell it:
 
 | Tap | What happens |
 |---|---|
-| **Fine tonight** | Quiet until morning (by day **Fine today**: until this evening) |
-| **Always fine at night** | Offered right after. Not brought up again at this time of day, while someone is home |
+| **Snooze until 6 AM** | Quiet until morning (by day **Snooze until 5 PM**) |
+| **Always snooze at night** | A second button, offered right after for a few seconds. Not brought up again at this time of day, while someone is home |
 
-To take it back, open what was checked (⌄), then the thing, then **Flag it again**.
+To take it back, open what was checked (⌄), then the thing, then **End snooze**.
 
 ## The sentence as a sensor
 
@@ -407,7 +407,7 @@ moves:
   is read from your home, not from the call: "Back door did not lock.", "The thermostat stayed at 70°." A thing that
   never answers gives the button back after 12 to 45 seconds.
 - **A cold house:** under 50 °F (10 °C), well under what the thermostat is set to, and not getting warmer. "It’s only 39°
-  inside." One that is meant to be cold is let off with **Fine today**, or left out under `exclude`.
+  inside." One that is meant to be cold is let off with **Snooze**, or left out under `exclude`.
 - **How far along:** a robot needs a percent sensor on its own device; heating counts from where it began to warm.
 - **Screens:** phones, foldables (closed, open and sideways), tablets. On a wide one the button or the picture stands beside the sentence.
 - **The history** is what your recorder keeps. Entities left out of the recorder have no habits. A history that

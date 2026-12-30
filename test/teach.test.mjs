@@ -10,7 +10,7 @@ test("“Not now” mutes that loose end for half an hour, and only the stretch 
   const s = m.tell(m.now, hush);
   assert.equal(m.text(s.hero), "The garage lights are still on.");
   assert.deepEqual(s.aside.map((a) => [a.key, a.how, a.until]), [[door, "hush", m.now + 1800]]);
-  assert.deepEqual(s.checked.find((r) => r.name === "In order").more.map((x) => x.text), ["back door left as it is for now"]);
+  assert.deepEqual(s.checked.find((r) => r.name === "In order").more.map((x) => x.text), ["back door snoozed"]);
   assert.match(m.text(s.body), /The back door is unlocked/, "what was left as it is is still said plainly");
   // Half an hour later it is a loose end again.
   m.world.tick(m.now + 1801);

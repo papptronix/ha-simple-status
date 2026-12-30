@@ -42,7 +42,7 @@ test("a door that was closed on the nights before is still the night's loose end
   assert.equal(s.odd, "Usually closed at this hour.");
   assert.equal(s.because, "Closed at this hour on 10 of the last 10 nights.", "the count is one touch away");
   const one = touch(m.world, s, "binary_sensor.side_door", NIGHT, { states: m.states });
-  assert.deepEqual(one.keys.map((k) => [k.label, k.always]), [["Fine tonight", "Always fine at night"]]);
+  assert.deepEqual(one.keys.map((k) => [k.label, k.always]), [["Snooze until 6 AM", "Always snooze at night"]]);
   const taught = m.tell(NIGHT, { normal: { "binary_sensor.side_door": "n" } });
   assert.deepEqual([text(taught.hero), text(taught.body)], ["All is well.", "The side door is open."]);
 });
@@ -98,7 +98,7 @@ test("a fridge door open much longer than it ever is: that is still said, and ca
   assert.deepEqual([s.loose[0].why, s.odd, s.go, s.does], ["long", "Usually open for under 1 min.", null, ""]);
   assert.equal(row(s, "Secure").text, "front door locked");
   const one = touch(m.world, s, "binary_sensor.fridge", now, { states: m.states });
-  assert.deepEqual(one.keys.map((k) => [k.label, k.always]), [["Fine tonight", "Always fine in the evening"]]);
+  assert.deepEqual(one.keys.map((k) => [k.label, k.always]), [["Snooze until 6 AM", "Always snooze in the evening"]]);
   assert.equal(text(m.tell(now, { normal: { "binary_sensor.fridge": "e" } }).hero), "All is well.");
   // Open for five minutes while supper is put away: nothing.
   const brief = tiny({ now, areas: AREAS, things: { "person.sam": ["Sam", null, {}, "home"], "binary_sensor.fridge": ["Fridge door", "kitchen", { device_class: "door" }, "on", now - 6 * 60] }, history: { "binary_sensor.fridge": [[now - 30 * DAY, "off"], ...quick] } }).tell();

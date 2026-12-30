@@ -54,8 +54,8 @@ test("a word offers its own answers: the robot, and the loose door", async () =>
   const c = await at("C"), hass = c.hass;
   assert.deepEqual(touch(c.world, c.tell(), "vacuum.robot", c.now, hass).keys.map((k) => k.label), ["Pause", "Send home"]);
   const b = await at("B"), t = touch(b.world, b.tell(), "lock.back_door", b.now, b.hass);
-  assert.deepEqual([t.title, t.text, t.keys.map((k) => [k.label, !!k.ask])], ["Back door", "unlocked since 9:30", [["Lock", true], ["Fine tonight", false]]]);
-  assert.equal(t.keys[1].always, "Always fine at night");
+  assert.deepEqual([t.title, t.text, t.keys.map((k) => [k.label, !!k.ask])], ["Back door", "unlocked since 9:30", [["Lock", true], ["Snooze until 6 AM", false]]]);
+  assert.equal(t.keys[1].always, "Always snooze at night");
 });
 
 test("the lights that are on: named, and off together only after a second tap, never in a guarded room", async () => {

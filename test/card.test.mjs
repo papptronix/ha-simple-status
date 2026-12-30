@@ -110,9 +110,9 @@ test("S4: the button that comes back after a scrub, a TV button for another TV, 
   const c = await open("B");
   advance(5000);
   tap(c.el, "word", "lights:garage"); frame();
-  assert.deepEqual(buttons(c.el), ["Turn off", "Fine tonight"]);
+  assert.deepEqual(buttons(c.el), ["Turn off", "Snooze until 6 AM"]);
   assert.match(caption(c.el), /^Garage lights on since 10:10$/);
-  advance(60); press(c.el, "Turn off"); press(c.el, "Fine tonight"); await flush();
+  advance(60); press(c.el, "Turn off"); press(c.el, "Snooze until 6 AM"); await flush();
   assert.deepEqual(c.calls, [], "neither from the same double tap");
   advance(400); press(c.el, "Turn off"); await flush();
   assert.deepEqual(c.calls, [["light", "turn_off", ["light.garage"]]]);
@@ -187,29 +187,33 @@ test("S7: a word the house could not keep is said, and the thing is still there 
   const c = await open("B", { refuse: (d) => d === "input_text" });
   advance(5000);
   tap(c.el, "word", "lights:garage"); frame(); advance(1000);
-  press(c.el, "Fine tonight"); await flush();
+  press(c.el, "Snooze until 6 AM"); await flush();
   assert.match(caption(c.el), /^That could not be saved\./);
-  assert.deepEqual(buttons(c.el), ["Turn off", "Fine tonight"], "to try once more");
+  assert.deepEqual(buttons(c.el), ["Turn off", "Snooze until 6 AM"], "to try once more");
   assert.match(heading(c.el), /garage lights/, "and nothing is hidden");
   c.done();
 });
 
-test("“Fine tonight”, and then always: the second answer is offered only after the first", async () => {
+test("“Snooze”, and then always: the second answer is offered only after the first", async () => {
   const c = await open("B");
   advance(5000);
   tap(c.el, "word", "lights:garage"); frame(); advance(1000);
   assert.doesNotMatch(slot(c.el), /Always/);
-  press(c.el, "Fine tonight"); await flush(); advance(500);
+  press(c.el, "Snooze until 6 AM"); await flush(); advance(500);
   assert.equal(sentence(c.el), "The back door is still unlocked. For 1 h 20 min.");
-  assert.match(caption(c.el), /^Left until morning\.Always fine at night$/);
+  assert.match(caption(c.el), /^Garage lights snoozed until 6 AM\.$/, "what, and until when");
+  assert.match(slot(c.el), /<button class="go quiet" data-act="always" data-k="lights:garage">Always snooze at night<\/button>/, "a button like the first, not a word");
   tap(c.el, "always", "lights:garage"); await flush();
+  assert.ok(!c.made.hass.states["input_text.simple_status_normal"].state, "a second tap right where “Snooze” stood does not make it last");
+  advance(500); tap(c.el, "always", "lights:garage"); await flush();
+  assert.match(caption(c.el), /^Garage lights always snoozed at night, while someone is home\.$/);
   assert.ok(c.calls.every((x) => x[0] === "input_text"), "nothing is switched");
   assert.ok(c.made.hass.states["input_text.simple_status_normal"].state, "kept for every night");
   // What was called fine is found behind the reason, and can be flagged again.
   advance(10000); tap(c.el, "proof"); frame();
   assert.match(top(c.el), /data-act="word" data-k="lights:garage"/);
   tap(c.el, "word", "lights:garage"); frame(); advance(500);
-  press(c.el, "Flag it again"); await flush();
+  press(c.el, "End snooze"); await flush();
   assert.equal(c.made.hass.states["input_text.simple_status_normal"].state, "");
   c.done();
 });
@@ -287,11 +291,11 @@ test("sent is not done: a lock that does not lock is said", async () => {
   advance(5000);
   tap(c.el, "word", "lock.back_door"); frame(); advance(1000);
   press(c.el, "Lock"); advance(700); tap(c.el, "do", "0"); await flush();
-  assert.deepEqual(buttons(c.el), ["Locking…", "Fine tonight"], "the button says it is at it");
+  assert.deepEqual(buttons(c.el), ["Locking…", "Snooze until 6 AM"], "the button says it is at it");
   assert.equal(caption(c.el), "Back door unlocked since 9:30", "and no note says it for the button");
   advance(21000);
   assert.equal(caption(c.el), "Back door did not lock.");
-  assert.deepEqual(buttons(c.el), ["Lock", "Fine tonight"]);
+  assert.deepEqual(buttons(c.el), ["Lock", "Snooze until 6 AM"]);
   c.done();
 });
 
@@ -1055,7 +1059,7 @@ test("on a trip, a lock that dies unlocked is still said, as what it was, and ha
   assert.equal(slot(c.el), "", "no button, and no word about it");
   tap(c.el, "word", "lock.back_door"); frame(); advance(1000);
   assert.equal(caption(c.el), "Back door not answering since 2:50 PM; unlocked then");
-  assert.deepEqual(buttons(c.el), ["Fine today"]);
+  assert.deepEqual(buttons(c.el), ["Snooze until 5 PM"]);
   c.done();
 });
 
@@ -1247,7 +1251,7 @@ test("a lock whose call never returns does not hold the card: its patience over,
   advance(5000);
   tap(d.el, "word", "lock.back_door"); frame(); advance(1000);
   twice(d, "Lock"); await flush();
-  assert.deepEqual(buttons(d.el), ["Locking…", "Fine tonight"]);
+  assert.deepEqual(buttons(d.el), ["Locking…", "Snooze until 6 AM"]);
   advance(8000); d.set("lock.back_door", "locked"); advance(100);
   assert.equal(caption(d.el), "Back door locked, 10:50.");
   assert.equal(button(d.el), "Turn off the garage lights");

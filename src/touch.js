@@ -9,6 +9,8 @@ import { airs, known } from "./world.js";
 const DO = { lock: "Lock", close: "Close", off: "Turn off", pause: "Pause", play: "Play", stop: "Stop", dock: "Send home", shut: "Shut off" };
 const IS = { unlocked: "unlocked", open: "open", lit: "on", tv: "on", speaker: "playing", running: "running", heating: "heating", cooling: "cooling", cleaning: "cleaning", returning: "heading back" };
 const BAND = { n: "at night", d: "by day", e: "in the evening" };
+/** When a snooze ends: in the morning, or (by day) when the evening begins. */
+export const wakes = (night, h12) => (h12 ? (night ? "6 AM" : "5 PM") : night ? "06:00" : "17:00");
 export const isNight = (T, tz) => { const h = hourOf(T, tz); return h >= 17 || h < 6; };
 const bare = (n) => { const s = String(n).replace(/^the /, ""); return s.slice(0, 1).toUpperCase() + s.slice(1); };
 const call = (how, f, entity) => ({ how, key: f.u.key, entity, ask: how === "lock" || how === "close", name: f.u.label || f.u.name });
@@ -49,7 +51,7 @@ export const side = (step, value = step?.value) => (step?.side ? `${step.side ==
  * or null when there is nothing (any more) to touch by that name. keep: the side of a thermostat in Auto to stay on.
  */
 export function touch(w, said, k, T, hass, keep) {
-  const h12 = w.opts.h24 !== true, o = { h12 }, night = isNight(T, w.tz), own = (e) => (/^[a-z_]+\.[a-z0-9_]+$/.test(e) ? e : null);
+  const h12 = w.opts.h24 !== true, o = { h12 }, snooze = `Snooze until ${wakes(isNight(T, w.tz), h12)}`, own = (e) => (/^[a-z_]+\.[a-z0-9_]+$/.test(e) ? e : null);
   const from = (f) => (f.atLeast ? "" : ` since ${since(f.since, T, w.tz, { h12, ampm: false })}`);
   if (k === "package") {
     const p = said.package;
@@ -57,8 +59,8 @@ export function touch(w, said, k, T, hass, keep) {
   }
   const a = said.aside.find((x) => x.key === k);
   if (a) { // left as it is, called normal, or a danger that was silenced
-    const text = a.alarm ? (a.until ? `silenced until ${clock(a.until, w.tz, o)}` : "marked as handled") : a.how === "hush" ? (a.until ? `left as it is until ${clock(a.until, w.tz, o)}` : "left as it is until it ends") : "normal here at this hour";
-    return { title: bare(a.name), text, open: k, keys: [{ label: a.alarm ? "Show the alarm again" : "Flag it again", act: "flag", quiet: true }] };
+    const text = a.alarm ? (a.until ? `silenced until ${clock(a.until, w.tz, o)}` : "marked as handled") : a.how === "hush" ? (a.until ? `snoozed until ${clock(a.until, w.tz, o)}` : "snoozed until it ends") : "always snoozed at this hour";
+    return { title: bare(a.name), text, open: k, keys: [{ label: a.alarm ? "Show the alarm again" : "End snooze", act: "flag", quiet: true }] };
   }
   if (k === "lit") { // the lights that are on as usual, room by room: each name is that room's own word (see below)
     const l = said.lit || [], free = l.filter((u) => !(u.area && said.guarded?.has(u.area))), name = (u) => (u.place || u.label || u.name).replace(/^the /, ""), some = l.slice(0, 4), more = l.length > 4 ? ` and ${l.length - 4} more` : "";
@@ -78,7 +80,7 @@ export function touch(w, said, k, T, hass, keep) {
   const list = (l) => l.flatMap((i, n) => [...(n ? [", "] : []), { t: i.name, k: i.key }]); // each name is a word of its own: since when, and its page
   if (k === "silent") { const l = alone({ things: said.silent || [], out: w.quiets?.out }, T); return l.length ? { title: "Not answering", text: l.map((i) => i.name).join(", "), words: list(l), keys: [] } : null; }
   let f = said.facts.find((x) => x.u.key === k && x.tier !== "small");
-  if (f?.group === "power") return { title: bare(f.u.label), text: f.things.map((i) => i.name).join(", "), words: list(f.things), keys: [{ label: night ? "Fine tonight" : "Fine today", act: "fine", quiet: true, always: `Always fine ${BAND[band(hourOf(T, w.tz))]}` }] };
+  if (f?.group === "power") return { title: bare(f.u.label), text: f.things.map((i) => i.name).join(", "), words: list(f.things), keys: [{ label: snooze, act: "fine", quiet: true, what: bare(f.u.label), always: `Always snooze ${BAND[band(hourOf(T, w.tz))]}` }] };
   const u = w.byKey.get(k);
   if (u?.kind === "bed") { // a bed that is on: its number to step, and a quiet word that switches it off (link: at the end of its line, no button of its own). Its name opens all the rest of it.
     if (!f) return null;
@@ -87,7 +89,7 @@ export function touch(w, said, k, T, hass, keep) {
   }
   if (u?.kind === "climate") {
     const r = w.climateAt(u, T), guarded = u.area && said.guarded?.has(u.area), step = guarded ? null : stepper(hass, k, keep);
-    return { title: bare(u.name), text: known(r?.current) && Number.isFinite(+r.current) ? `${w.deg(r.current)}° now` : "", open: k, step, keys: f?.group === "cold" && f.tier === "loose" ? [{ label: night ? "Fine tonight" : "Fine today", act: "fine", quiet: true, link: true, always: "" }] : [] }; // (a workshop that is meant to be cold can be let off: a quiet word)
+    return { title: bare(u.name), text: known(r?.current) && Number.isFinite(+r.current) ? `${w.deg(r.current)}° now` : "", open: k, step, keys: f?.group === "cold" && f.tier === "loose" ? [{ label: snooze, act: "fine", quiet: true, link: true, what: bare(u.name), always: "" }] : [] }; // (a workshop that is meant to be cold can be let off: a quiet word)
   }
   // One room's lights that are on as usual: the same line as lights left on, its own "Turn off" in one tap, and
   // nothing to teach. In a guarded room the line, and no button.
@@ -119,7 +121,7 @@ export function touch(w, said, k, T, hass, keep) {
   } else if (f.fix) out.keys.push(key(f.fix[0], f, f.fix[1], lit ? { quiet: true } : undefined)); // (as usual: nothing is wrong, the button is a quiet one)
   if (f.tier === "loose") {
     if (!f.fix && !f.guarded && f.held === undefined) out.text += "; the house cannot do this one";
-    out.keys.push({ label: night ? "Fine tonight" : "Fine today", act: "fine", quiet: true, always: f.why === "away" ? "" : `Always fine ${BAND[band(hourOf(T, w.tz))]}` });
+    out.keys.push({ label: snooze, act: "fine", quiet: true, what: out.title, always: f.why === "away" ? "" : `Always snooze ${BAND[band(hourOf(T, w.tz))]}` });
   }
   return out;
 }

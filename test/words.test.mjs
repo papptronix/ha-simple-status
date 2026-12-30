@@ -107,7 +107,7 @@ test("unlocked when it fell silent: the name in what was checked leads to the sa
   assert.equal(text(s.hero), "The front door was unlocked when it stopped answering at 10:50 PM.");
   assert.deepEqual(words(row(s, "Secure").parts), [["front door", "lock.front"]]);
   const one = touch(m.world, s, "lock.front", NOW, { states: m.states });
-  assert.deepEqual([one.text, one.keys.map((k) => k.label)], ["not answering since 10:50 PM; unlocked then", ["Fine tonight"]], "never “is unlocked”, and no “Lock”");
+  assert.deepEqual([one.text, one.keys.map((k) => k.label)], ["not answering since 10:50 PM; unlocked then", ["Snooze until 6 AM"]], "never “is unlocked”, and no “Lock”");
 });
 
 test("a leak sensor that does not answer is a word too, and two silent things are two words", () => {

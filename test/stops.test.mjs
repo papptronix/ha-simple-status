@@ -115,7 +115,7 @@ test("a cold house can be called fine for the day", async () => {
   assert.equal(heading(c.el), "It’s only 39° inside.");
   assert.doesNotMatch(when(c.el), /39°/, "the degrees stand once");
   tap(c.el, "word", "climate.home"); frame(); advance(1000);
-  assert.deepEqual(buttons(c.el), ["Fine today"]); assert.match(slot(c.el), /data-act="more"/);
+  assert.deepEqual(buttons(c.el), ["Snooze until 5 PM"]); assert.match(slot(c.el), /data-act="more"/);
   tap(c.el, "do", "0"); await flush(); advance(1000);
   assert.notEqual(heading(c.el), "It’s only 39° inside.");
   assert.ok(c.calls.every(([d]) => d === "input_text"), "nothing in the house is touched");

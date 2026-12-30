@@ -482,5 +482,13 @@ def test_a_room_without_power_is_the_sentence_and_the_rest_is_under_what_was_che
     pg.evaluate("() => { card._view.sel = 'power:garage'; card._refresh(); }")
     pg.wait_for_timeout(400)
     words = pg.evaluate("() => card.shadowRoot.querySelector('.screen').textContent")
-    assert "Workbench outlet" in words and "Fine tonight" in words
+    assert "Workbench outlet" in words and "Snooze until 6 AM" in words
     assert pg.evaluate(OUT) == [] and pg.evaluate(CALLS) == []
+    # Snoozed: what and until when, and the further answer is a button with an edge, a finger high, all of it in sight.
+    pg.wait_for_timeout(600)
+    pg.locator("simple-status-card .slot button", has_text="Snooze until 6 AM").click()
+    pg.wait_for_timeout(700)
+    assert "Garage snoozed until 6 AM" in pg.evaluate("() => card.shadowRoot.querySelector('.screen').textContent").replace("\u00a0", " ")
+    b = pg.locator("simple-status-card .slot button[data-act=always]")
+    assert b.inner_text() == "Always snooze in the evening" and b.bounding_box()["height"] >= 44
+    assert b.evaluate("(e) => getComputedStyle(e).boxShadow") != "none" and pg.evaluate(OUT) == []

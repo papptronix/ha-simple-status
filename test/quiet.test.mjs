@@ -62,7 +62,7 @@ test("three rooms at once: much of the house, not one breaker", () => {
   const s = shop(gone, { more, room }).tell();
   assert.equal(text(s.hero), "Much of the house is not answering."); assert.equal(s.why, "9 things stopped answering at 11:20 PM.");
 });
-test("fine tonight, and always fine at night", () => {
+test("snoozed for tonight, and always at night", () => {
   const h = shop({ "media_player.set": 30, "switch.bench": 28, "media_player.box": 25 }), key = outKey(h.world.quiets.out[0]);
   assert.equal(h.said(NOW, { hush: { [key]: { at: NOW - 60, until: NOW + DAY / 4 } } }), "All is well.");
   assert.equal(h.said(NOW, { normal: { [key]: "n" } }), "All is well.");

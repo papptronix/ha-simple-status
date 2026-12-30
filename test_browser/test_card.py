@@ -592,7 +592,7 @@ def test_a_lock_that_fell_silent_unlocked_is_said_as_what_it_was_and_has_no_butt
     pg.locator("simple-status-card h1 [data-k='lock.back_door']").click()
     pg.wait_for_timeout(600)
     assert "not answering since 1:12 PM; unlocked then" in " ".join(pg.locator("simple-status-card .slot").inner_text().split())
-    assert [b.inner_text() for b in pg.locator("simple-status-card button.go").all()] == ["Fine today"] and calls(pg) == []
+    assert [b.inner_text() for b in pg.locator("simple-status-card button.go").all()] == ["Snooze until 5 PM"] and calls(pg) == []
 
 
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])

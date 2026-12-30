@@ -59,7 +59,7 @@ p.body b { font-weight: 500; color: var(--ink); }
 .cap .u { position: relative; } .cap .u::after { content: ""; position: absolute; inset: -10px 0; }
 /* A name in the line that is a word itself ("hall, kitchen"): as it was read, and a finger's height to hit. */
 .cap .n { font-weight: inherit; white-space: nowrap; line-height: 1.4; } .cap .n::after { inset: -4.5px -2px; } .cap.names { line-height: 2.2; } /* (lines of names stand as far apart as a name can be hit: one on the next line is not under the finger that meant this one) */
-.row { display: flex; gap: 8px; }
+.row { display: flex; gap: 8px; } .go { text-wrap: balance; }
 .go { flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 14px; border-radius: 19px; background: var(--btn); color: var(--btnink); font-weight: 600; font-size: 17px; line-height: 1.15; transition: transform .12s, opacity .2s; }
 button.go:active { transform: scale(.985); }
 .go.quiet { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--rule); }
