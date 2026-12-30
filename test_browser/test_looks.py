@@ -207,7 +207,7 @@ HINT = """() => { const r = card.shadowRoot, on = (e) => e.checkVisibility({ opa
 @pytest.mark.parametrize("size", ["small", "folded", "open", "sideways"])
 def test_one_line_hints_that_the_page_slides_and_nothing_moves_when_it_does(page, own, size):
     w, h = SIZES[size]
-    for moment, at in (("F", 100), ("E", 100), ("A", None), ("M", None), ("O", None)):
+    for moment, at in (("F", 100), ("E", 100), ("A", None), ("M", None), ("O", None), ("B", None), ("H", 100), ("R", None)):
         pg = page(moment, engine="webkit", width=w, height=h, own=own, look="one-line")
         pg.wait_for_timeout(700)
         rest = pg.evaluate(HINT)
@@ -225,9 +225,8 @@ def test_one_line_hints_that_the_page_slides_and_nothing_moves_when_it_does(page
         pg.context.close()
 
 
-@pytest.mark.parametrize("moment", ["B", "D", "H"])
-def test_one_line_has_no_hint_where_something_needs_a_hand(page, moment):
-    pg = page(moment, engine="webkit", width=370, height=560, own=True, look="one-line")
+def test_one_line_has_no_hint_in_danger(page):
+    pg = page("D", engine="webkit", width=370, height=560, own=True, look="one-line")
     pg.wait_for_timeout(600)
     assert not pg.evaluate(HINT)["dot"]
 

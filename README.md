@@ -3,7 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/papptronix/ha-simple-status?color=c8922a&label=release)](https://github.com/papptronix/ha-simple-status/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/papptronix/ha-simple-status/total?color=c8922a)](https://github.com/papptronix/ha-simple-status/releases)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-41BDF5?logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
-[![HACS default list](https://img.shields.io/github/pulls/detail/state/hacs/default/17102?label=HACS%20default%20list&logo=homeassistantcommunitystore&logoColor=white)](https://github.com/hacs/default/pull/17102)
+[![HACS](https://img.shields.io/badge/HACS-Default-41BDF5?logo=homeassistantcommunitystore&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=papptronix&repository=ha-simple-status&category=plugin)
 [![License: MIT](https://img.shields.io/github/license/papptronix/ha-simple-status?color=c8922a)](LICENSE)
 
 [![Tests](https://github.com/papptronix/ha-simple-status/actions/workflows/tests.yml/badge.svg)](https://github.com/papptronix/ha-simple-status/actions/workflows/tests.yml)
@@ -69,8 +69,8 @@ that is always up to date. Neither is an alarm system: keep your smoke and leak 
 ## Install (about 2 minutes)
 
 1. **Get it.** [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=papptronix&repository=ha-simple-status&category=plugin)
-   then **Download**. By hand: open HACS (Settings → Marketplace in Home Assistant 2026.11 and later), ⋮ → **Custom
-   repositories**, add `papptronix/ha-simple-status` as a **Dashboard**, then find **Simple Status** in the list.
+   then **Download**. By hand: open HACS (Settings → Marketplace in Home Assistant 2026.11 and later), search for
+   **Simple Status** and download it. It is in the HACS default list: no custom repository needed.
 2. **Reload the page**, so your browser loads the card.
 3. **Add the card.** Edit a dashboard → **Add card** → **Simple Status**. It is made to have a page of its own: turn on
    **This card has a page of its own**, and the frame goes.
