@@ -369,8 +369,17 @@ export function told(events, sure = true, tz, o) {
   const one = events.length === 1 ? events[0] : events.find((e) => e.going);
   // One thing that switched and is over: also until when, so that "was on" is not read as "is on" ("... for 1 h 25 min, until 4:54.").
   if (one) return `${words(one, tz, o)}${one.kind === "switch" && one.on && one.end !== null && one.end - one.t >= 60 ? `, until ${hour(one.end, tz, o)}` : ""}.`;
+  const bits = kinds(events, o), say = (l) => cap(l.map((b) => b.text).join(", "));
+  if (bits.length <= 3) return `${say(bits)}.`;
+  const first = foremost(bits); // the line shows them all
+  return `${say(first)}, ${events.length - first[0].n - first[1].n} more.`;
+}
+/** The two kinds that matter most, when not all can be said. */
+export const foremost = (bits) => [...bits].sort((a, b) => a.rank - b.rank).slice(0, 2);
+/** Several things by their kind, each kind counted in a few words: [{ text: "3 packages", list: those things, n, rank }]. */
+export function kinds(events, o) {
   const of = (...k) => events.filter((e) => k.includes(e.kind)), bits = [], times = (l) => (l.length > 1 ? ` ${l.length} times` : "");
-  const bit = (list, rank, text) => { if (list.length) bits.push({ n: list.length, rank, text: text(list) }); }; // rank: what matters most, when not all can be said
+  const bit = (list, rank, text) => { if (list.length) bits.push({ n: list.length, rank, text: text(list), list }); }; // rank: what matters most, when not all can be said
   bit(of("danger"), 0, (l) => (l.length > 1 ? `${l.length} alarms` : `${DANGER[l[0].cls].toLowerCase()} ${l[0].place}`));
   bit(of("entry"), 1, (l) => `someone came in${times(l)}`); // (how long: under its mark)
   bit(of("motion"), 2, (l) => `motion inside${times(l)}`);
@@ -389,10 +398,7 @@ export function told(events, sure = true, tz, o) {
     return `${e.lone ? `${e.place} ${e.what === "lights" ? "switched" : "on"}` : e.what === "music" ? `music ${e.place}` : `${e.what === "tv" ? "TV on" : "lights switched"} ${e.place}`}${times(l)}`;
   });
   bit(of("offline"), 6, (l) => `offline for ${l.some((g) => g.more) ? "more than " : ""}${span(l.reduce((sum, g) => sum + g.end - g.t, 0))}`);
-  const say = (l) => cap(l.map((b) => b.text).join(", "));
-  if (bits.length <= 3) return `${say(bits)}.`;
-  const first = [...bits].sort((a, b) => a.rank - b.rank).slice(0, 2); // the line shows them all
-  return `${say(first)}, ${events.length - first[0].n - first[1].n} more.`;
+  return bits;
 }
 /**
  * Under a picture: when (on a longer trip also the day: o.now; "before", for what was there already), and what the

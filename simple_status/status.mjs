@@ -1,4 +1,4 @@
-// Simple Status 0.15.1 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.15.2 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -1487,8 +1487,8 @@ function checked(w, T, x, going, past2, live) {
   rows.push({ name: "In order", ok: !loose.length, text: loose.length ? `${loose.length} ${loose.length === 1 ? "thing" : "things"} out of the ordinary` : !past2 ? "nothing left open or on that should not be" : learning ? `nothing left open or on that should not be; what is usual here is still being learned (${Math.max(0, days)} of ${ENOUGH} days)` : [...x.lit, ...going.filter((f) => f.group === "tv" || f.group === "speaker").map((f) => f.u)].some((u) => rare(daysLike(w, u, T))) ? "nothing that needs you" : "nothing on that is usually off", more: set });
   const watch = at2((u) => u.kind === "lock" || u.kind === "door" || u.kind === "bad" && ALARM.has(u.cls)).filter((i) => i.a.on !== null || i.a.since !== null && !i.u.quiet), blind = watch.filter((i) => i.a.on === null);
   const sort = (i) => i.u.kind === "bad" ? "safety" : i.u.cls === "window" ? "window" : "door", sorts = ["door", "window", "safety"].filter((k) => watch.some((i) => sort(i) === k));
-  const n = watch.length, kinds = `${words2(sorts)} ${n === 1 ? "sensor" : "sensors"}`;
-  if (n) rows.push({ name: "Seen", ok: !blind.length, blind: blind.length > 0, text: blind.length ? `${n - blind.length} of ${n} ${kinds} connected` : n === 1 ? `the one ${kinds} is connected` : `${n === 2 ? "both" : `all ${n}`} ${kinds} connected` });
+  const n = watch.length, kinds2 = `${words2(sorts)} ${n === 1 ? "sensor" : "sensors"}`;
+  if (n) rows.push({ name: "Seen", ok: !blind.length, blind: blind.length > 0, text: blind.length ? `${n - blind.length} of ${n} ${kinds2} connected` : n === 1 ? `the one ${kinds2} is connected` : `${n === 2 ? "both" : `all ${n}`} ${kinds2} connected` });
   const mute = live ? alone(w.quiets, T) : [], few = mute.length > 4 ? mute.slice(0, 3) : mute;
   if (mute.length) rows.push({ name: "Silent", ok: false, blind: true, parts: ["Not answering: ", ...and([...few.map((i) => [{ t: i.name, k: i.key, no: true }]), ...mute.length > few.length ? [[{ t: `${mute.length - few.length} more`, k: "silent", no: true }]] : []])], text: `not answering: ${words2(mute.map((i) => i.name))}` });
   const sum = [];
@@ -1956,9 +1956,16 @@ function told(events, sure = true, tz, o) {
   if (!events.length) return sure ? "All quiet." : "All seems quiet.";
   const one = events.length === 1 ? events[0] : events.find((e) => e.going);
   if (one) return `${words3(one, tz, o)}${one.kind === "switch" && one.on && one.end !== null && one.end - one.t >= 60 ? `, until ${hour(one.end, tz, o)}` : ""}.`;
+  const bits = kinds(events, o), say2 = (l) => cap(l.map((b) => b.text).join(", "));
+  if (bits.length <= 3) return `${say2(bits)}.`;
+  const first = foremost(bits);
+  return `${say2(first)}, ${events.length - first[0].n - first[1].n} more.`;
+}
+var foremost = (bits) => [...bits].sort((a, b) => a.rank - b.rank).slice(0, 2);
+function kinds(events, o) {
   const of2 = (...k) => events.filter((e) => k.includes(e.kind)), bits = [], times = (l) => l.length > 1 ? ` ${l.length} times` : "";
   const bit = (list2, rank, text2) => {
-    if (list2.length) bits.push({ n: list2.length, rank, text: text2(list2) });
+    if (list2.length) bits.push({ n: list2.length, rank, text: text2(list2), list: list2 });
   };
   bit(of2("danger"), 0, (l) => l.length > 1 ? `${l.length} alarms` : `${DANGER[l[0].cls].toLowerCase()} ${l[0].place}`);
   bit(of2("entry"), 1, (l) => `someone came in${times(l)}`);
@@ -1980,10 +1987,7 @@ function told(events, sure = true, tz, o) {
     return `${e.lone ? `${e.place} ${e.what === "lights" ? "switched" : "on"}` : e.what === "music" ? `music ${e.place}` : `${e.what === "tv" ? "TV on" : "lights switched"} ${e.place}`}${times(l)}`;
   });
   bit(of2("offline"), 6, (l) => `offline for ${l.some((g2) => g2.more) ? "more than " : ""}${span(l.reduce((sum, g2) => sum + g2.end - g2.t, 0))}`);
-  const say2 = (l) => cap(l.map((b) => b.text).join(", "));
-  if (bits.length <= 3) return `${say2(bits)}.`;
-  const first = [...bits].sort((a, b) => a.rank - b.rank).slice(0, 2);
-  return `${say2(first)}, ${events.length - first[0].n - first[1].n} more.`;
+  return bits;
 }
 function label(e, alone2, tz, o) {
   const other = o?.now && dayOf(e.t, tz, o.now), at2 = e.old ? `before ${other || hour(e.t, tz, o)}` : `${e.after ? "by " : ""}${hour(e.t, tz, o)}`, place2 = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
@@ -2783,7 +2787,7 @@ function lay(P) {
   } catch (_) {
   }
   const { _build, _render, _gone, _now, _earlier, _later, _slot, _set, _knob, _click } = P;
-  P._sub = { words: [], when: "", out: null, slid: false, page: null };
+  P._sub = { words: [], when: "", out: null, slid: false, page: null, sorts: [], run: null, nth: -1 };
   P._head = function(when2, words4, corner, opens) {
     this._sub.when = esc(when2);
     this._sub.words = words4.filter(Boolean).map((w) => Array.isArray(w) ? w[0] : esc(w));
@@ -2801,14 +2805,25 @@ function lay(P) {
   };
   const join = (l) => l.filter(Boolean).map((x, i) => i ? x.replace(/^(?:Every|No)(?=one\b|body\b)/, (w) => w.toLowerCase()) : x).join(", ");
   const came = (card, now, h12) => {
-    const at2 = card._said?.package?.since, l = card._trip ? [] : card._marks.filter((m) => !(at2 && Math.abs(m.box - at2) < 5)), was = card._with;
+    const at2 = card._said?.package?.since, l = card._trip ? [] : card._marks.filter((m) => !(at2 && Math.abs(m.box - at2) < 5)), o = { h12, now, each: true };
+    card._sub.sorts = [];
     if (!l.length) return "";
-    card._with = l.map((m) => m.key);
-    try {
-      return `<button class="u" data-act="fresh" data-k="${esc(l[l.length - 1].key)}">${esc(bare2(card._there(l[l.length - 1], now, { h12 }, false).t)).replace(/^A /, "a ").replace(/^(.*)$/, "$1 today")}</button>`;
-    } finally {
-      card._with = was;
+    const word = (list2, t) => {
+      const keys = list2.map((m) => m.key).reverse();
+      card._sub.sorts.push(keys);
+      return `<button class="u" data-act="fresh" data-k="${esc(keys[0])}">${esc(t)}</button>`;
+    };
+    if (l.length === 1) return word(l, `${bare2(card._there(l[0], now, { h12 }, true).t).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())} today`);
+    let bits = kinds(l, o);
+    if (bits.length > 3) {
+      const two2 = foremost(bits), rest = l.filter((m) => !two2.some((b) => b.list.includes(m)));
+      bits = [...two2, { text: `${rest.length} more`, list: rest }];
     }
+    return `${bits.map((b) => word(b.list, b.text)).join(", ")} today`;
+  };
+  const nth = (card, key2) => {
+    const l = card._sub.run, i = l && card._drag === null && l[card._sub.nth] === key2 ? card._sub.nth : -1;
+    return i < 0 || l.length < 2 ? "" : `<button class="u" data-act="before" data-k="${esc(l[(i + 1) % l.length])}" aria-label="${i + 1} of ${l.length}. Show ${i + 1 < l.length ? "the one before" : "the last one"}">${i + 1} of ${l.length}</button>`;
   };
   const lies = (card) => {
     const open = card._view.open;
@@ -2872,7 +2887,7 @@ function lay(P) {
         this._pick = pick;
       } else when2 = rest.match(/<b>(.*?)<\/b>/)[1];
     }
-    return [h1(h) + und(this, `${lead(when2)}${tell2}`, false), s && !s.shot && !s.keys.length ? null : s];
+    return [h1(h) + und(this, `${lead(when2)}${[tell2, nth(this, held?.key)].filter(Boolean).join(/[.!?]$/.test(tell2) ? " " : ", ")}`, false), s && !s.shot && !s.keys.length ? null : s];
   };
   P._later = function(nx, T, o) {
     const r = _later.call(this, nx, T, o);
@@ -2893,13 +2908,16 @@ function lay(P) {
   };
   P._click = function(e) {
     const { act, k } = e.composedPath().find((n) => n.dataset && n.dataset.act)?.dataset || {};
-    if (act === "fresh") {
+    if (act === "fresh" || act === "before") {
       const l = this._news;
       if (this._trip && l.length) this._choose(l[l.length - 1].key);
       else {
         const m = this._marks.find((x) => x.key === k);
         if (m) {
+          if (act === "fresh") this._sub.run = this._sub.sorts.find((s) => s[0] === k) || null;
+          this._sub.nth = (this._sub.run || []).indexOf(k);
           this._view.open = null;
+          this._with = null;
           this._scrub = m.on;
           this._held = m.key;
           this._letGo();
@@ -2976,6 +2994,7 @@ function lay(P) {
       const k = this.shadowRoot.querySelector(".knob").getBoundingClientRect(), l = row();
       g2.mode = "time";
       this._sub.slid = true;
+      this._sub.run = null;
       g2.abs = onLine(g2.y);
       g2.at = k.width ? Math.min(l.right, Math.max(l.left, k.left + k.width / 2)) : l.right;
       try {
@@ -3048,6 +3067,7 @@ function lay(P) {
     page.addEventListener("click", (e) => {
       if (!this._world || this._scrub === null && this._pick === null) return;
       if (onLine(e.clientY)) {
+        this._sub.run = null;
         this._stop = null;
         this._at = null;
         this._met = /* @__PURE__ */ new Set();
@@ -4855,7 +4875,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.15.1" : "dev";
+var VERSION = true ? "0.15.2" : "dev";
 var TAG = "simple-status-card";
 var esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;

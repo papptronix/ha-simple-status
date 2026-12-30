@@ -3,6 +3,7 @@
 // in the caret, which opens all that was checked. The one thing is the button that puts it right, else the picture of what is new, else nothing.
 // Of the day only a hint stands at the foot, except in danger: a point that is now, with the line fading away beside it. A
 // finger that slides sideways, anywhere on the page, draws the line out of it, and the full stop of the sentence comes down as its dot.
+import { foremost, kinds } from "../trip.js";
 import { carry, fresh, letGo, starts, still } from "./flick.js";
 export const STYLE = `
 :host([look="one-line"]) ha-card { --gold: #9A6C0C; --goldink: #1D1B18; --mark: var(--gold); --late: var(--gold); --rule: #DCD5C6; }
@@ -85,7 +86,7 @@ const short = (html) => { const s = bare(html.replace(/<\/?span[^>]*>/g, "")); r
 export function lay(P) {
   try { CSS.registerProperty({ name: "--hr", syntax: "<length>", inherits: true, initialValue: "46px" }); } catch (_) { /* had it, or draws at once */ }
   const { _build, _render, _gone, _now, _earlier, _later, _slot, _set, _knob, _click } = P;
-  P._sub = { words: [], when: "", out: null, slid: false, page: null }; // (words, when: what the line over the sentence would have said; out: the day is on the page; slid: this touch was no tap)
+  P._sub = { words: [], when: "", out: null, slid: false, page: null, sorts: [], run: null, nth: -1 }; // (sorts: who came by today, by kind; run, nth: the kind that was touched, and which of it is shown; words, when: what the line over the sentence would have said; out: the day is on the page; slid: this touch was no tap)
 
   // ---- what it writes ----------------------------------------------------------------------------------------------
   P._head = function (when, words, corner, opens) {
@@ -101,8 +102,19 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     return `<div class="und">${more && tail ? `${tail[1]}<span class="tail">${tail[2]}${more}</span>` : html + more}</div>`;
   };
   const join = (l) => l.filter(Boolean).map((x, i) => (i ? x.replace(/^(?:Every|No)(?=one\b|body\b)/, (w) => w.toLowerCase()) : x)).join(", ");
-  /** How many came by today, while somebody is home: a touch shows the last of them. (Not the package that lies at the door: the line has said it.) */
-  const came = (card, now, h12) => { const at = card._said?.package?.since, l = card._trip ? [] : card._marks.filter((m) => !(at && Math.abs(m.box - at) < 5)), was = card._with; if (!l.length) return ""; card._with = l.map((m) => m.key); try { return `<button class="u" data-act="fresh" data-k="${esc(l[l.length - 1].key)}">${esc(bare(card._there(l[l.length - 1], now, { h12 }, false).t)).replace(/^A /, "a ").replace(/^(.*)$/, "$1 today")}</button>`; } finally { card._with = was; } };
+  /**
+   * Who came by today, while somebody is home: "a visit, 3 packages today". Each kind is a word of its own, and a touch
+   * shows the last of them; "1 of 3" behind its hour leads to the one before it. (Not the package that lies at the door: the line has said it.)
+   */
+  const came = (card, now, h12) => {
+    const at = card._said?.package?.since, l = card._trip ? [] : card._marks.filter((m) => !(at && Math.abs(m.box - at) < 5)), o = { h12, now, each: true }; card._sub.sorts = []; if (!l.length) return "";
+    const word = (list, t) => { const keys = list.map((m) => m.key).reverse(); card._sub.sorts.push(keys); return `<button class="u" data-act="fresh" data-k="${esc(keys[0])}">${esc(t)}</button>`; };
+    if (l.length === 1) return word(l, `${bare(card._there(l[0], now, { h12 }, true).t).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())} today`);
+    let bits = kinds(l, o); if (bits.length > 3) { const two = foremost(bits), rest = l.filter((m) => !two.some((b) => b.list.includes(m))); bits = [...two, { text: `${rest.length} more`, list: rest }]; }
+    return `${bits.map((b) => word(b.list, b.text)).join(", ")} today`;
+  };
+  /** Behind a thing that was come to by its kind: which of them it is, and the way to the one before it. */
+  const nth = (card, key) => { const l = card._sub.run, i = l && card._drag === null && l[card._sub.nth] === key ? card._sub.nth : -1; return i < 0 || l.length < 2 ? "" : `<button class="u" data-act="before" data-k="${esc(l[(i + 1) % l.length])}" aria-label="${i + 1} of ${l.length}. Show ${i + 1 < l.length ? "the one before" : "the last one"}">${i + 1} of ${l.length}</button>`; };
   /** Whether the picture of a package comes back when this is closed. */
   const lies = (card) => { const open = card._view.open; card._view.open = null; try { return card._lies(); } finally { card._view.open = open; } };
   /** All there is to know, behind the caret: a line each, and none with a full stop of its own. What is on comes first: that is what a finger comes for. */
@@ -148,7 +160,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
       const e = this._events.find((v) => v.key === s.shot?.of) || at, pick = this._pick; tell = rest.replace(/<b>.*?<\/b> ?/, "");
       if (e) { this._pick = e.key; when = this._picked(now, o)?.when || when; this._pick = pick; } else when = rest.match(/<b>(.*?)<\/b>/)[1];
     }
-    return [h1(h) + und(this, `${lead(when)}${tell}`, false), s && !s.shot && !s.keys.length ? null : s];
+    return [h1(h) + und(this, `${lead(when)}${[tell, nth(this, held?.key)].filter(Boolean).join(/[.!?]$/.test(tell) ? " " : ", ")}`, false), s && !s.shot && !s.keys.length ? null : s];
   };
   P._later = function (nx, T, o) { const r = _later.call(this, nx, T, o); const b = of(r[0], "body") || of(r[0], "why"); return [h1(r[0]) + und(this, `${lead(this._sub.when)}${b ? bare(inner(b)) : ""}`, false), r[1]]; };
   P._slot = function (s, off) {
@@ -161,7 +173,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
   };
   P._click = function (e) {
     const { act, k } = e.composedPath().find((n) => n.dataset && n.dataset.act)?.dataset || {};
-    if (act === "fresh") { const l = this._news; if (this._trip && l.length) this._choose(l[l.length - 1].key); else { const m = this._marks.find((x) => x.key === k); if (m) { this._view.open = null; this._scrub = m.on; this._held = m.key; this._letGo(); this._refresh(); } } return; }
+    if (act === "fresh" || act === "before") { const l = this._news; if (this._trip && l.length) this._choose(l[l.length - 1].key); else { const m = this._marks.find((x) => x.key === k); if (m) { if (act === "fresh") this._sub.run = this._sub.sorts.find((s) => s[0] === k) || null; this._sub.nth = (this._sub.run || []).indexOf(k); this._view.open = null; this._with = null; this._scrub = m.on; this._held = m.key; this._letGo(); this._refresh(); } } return; }
     if (act === "seen" && this._view.open) { if (!this._settled(performance.now())) return; this._view.open = null; this._goAt -= 1000; } // (it stands where nothing stood: no second tap lands on it)
     return _click.call(this, e);
   };
@@ -213,7 +225,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     };
     const begin = (x, t) => {
       const k = this.shadowRoot.querySelector(".knob").getBoundingClientRect(), l = row();
-      g.mode = "time"; this._sub.slid = true; g.abs = onLine(g.y); g.at = k.width ? Math.min(l.right, Math.max(l.left, k.left + k.width / 2)) : l.right;
+      g.mode = "time"; this._sub.slid = true; this._sub.run = null; g.abs = onLine(g.y); g.at = k.width ? Math.min(l.right, Math.max(l.left, k.left + k.width / 2)) : l.right;
       try { page.setPointerCapture(g.id); } catch (_) { /* gone already */ }
       this._drag = g.id; this._stop = null; this._at = null; this._met = new Set(); this._rest = null;
       this._scrubTo(to(x), t); this._fetch();
@@ -244,7 +256,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     page.addEventListener("click", (e) => { if (this._sub.slid) { this._sub.slid = false; e.stopPropagation(); e.preventDefault(); } }, true); // (what ends a slide is no tap)
     page.addEventListener("click", (e) => { // a tap: on the line, what stands there; anywhere else (not on a button), back to now
       if (!this._world || (this._scrub === null && this._pick === null)) return;
-      if (onLine(e.clientY)) { this._stop = null; this._at = null; this._met = new Set(); this._scrubTo(e.clientX, performance.now()); this._letGo(); this._refresh(); return; }
+      if (onLine(e.clientY)) { this._sub.run = null; this._stop = null; this._at = null; this._met = new Set(); this._scrubTo(e.clientX, performance.now()); this._letGo(); this._refresh(); return; }
       if (!e.composedPath().some((n) => n.dataset && n.dataset.act)) this._letGo(0);
     });
     return r;

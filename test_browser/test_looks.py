@@ -331,6 +331,31 @@ def test_one_line_the_package_word_and_the_caret_beside_its_picture(page):
     assert pg.locator("simple-status-card .shot").count() == 0 and pg.get_by_role("button", name="See the package").count() == 1
 
 
+def test_one_line_visits_and_packages_are_words_of_their_own(page):
+    pg = page("Q", engine="webkit", width=370, height=560, own=True, look="one-line")
+    pg.evaluate("() => { const h = card._hass, id = 'binary_sensor.package', at = new Date(h.states[id].last_changed).getTime() + 6e4; card.hass = { ...h, states: { ...h.states, [id]: { ...h.states[id], state: 'off', last_changed: new Date(at).toISOString(), last_updated: new Date(at).toISOString() } } }; }")
+    pg.wait_for_timeout(900)
+    word = lambda t: pg.locator("simple-status-card .und button", has_text=t)
+    assert "3 visits, a package today" in said(pg)[1], "taken in: it is one of those that came today"
+    word("a package").click()
+    pg.wait_for_timeout(600)
+    head, line = said(pg)
+    assert "boxes" in head and line.startswith("8:55 PM") and word(" of ").count() == 0, "the only one: nothing to go on to"
+    pg.locator("simple-status-card h1").click(position={"x": 5, "y": 5})
+    pg.wait_for_timeout(600)
+    word("3 visits").click()
+    seen = []
+    for i in (1, 2, 3, 1):
+        pg.wait_for_timeout(600)
+        seen.append(said(pg)[0])
+        assert said(pg)[1].endswith(f"{i} of 3")
+        word(" of 3").click()
+    assert len(set(seen[:3])) == 3 and seen[3] == seen[0] and not any("boxes" in x for x in seen), "each visit in turn, from the last one back, and no package among them"
+    move(pg, (0.7, 0.45), (0.5, 0.45))
+    pg.wait_for_timeout(500)
+    assert word(" of ").count() == 0, "a finger on the day goes its own way"
+
+
 def test_one_line_a_slide_finds_who_brought_it(page):
     pg = page("Q", engine="webkit", width=370, height=560, own=True, look="one-line")
     pg.wait_for_timeout(600)
