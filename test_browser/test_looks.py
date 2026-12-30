@@ -42,7 +42,7 @@ def move(pg, *path, hold=0, lift=True):
 @pytest.mark.parametrize("size", SIZES)
 def test_all_that_is_said_is_in_sight(page, look, own, size):
     w, h = SIZES[size]
-    for moment in "ABDEFHIMOQS":
+    for moment in "ABDEFHIMOQRS":
         pg = page(moment, engine="webkit", width=w, height=h, own=own, look=look)
         pg.wait_for_timeout(500)
         assert pg.evaluate(OUT) == [], moment
@@ -446,3 +446,17 @@ def test_a_name_is_never_markup(page, browsers, look, monkeypatch):
         pg.context.close()
     assert wrong == []
     assert seen > 50, "the names were on the screen, as they are written"
+
+
+@ALL
+def test_a_room_without_power_is_the_sentence_and_the_rest_is_under_what_was_checked(page, look):
+    pg = page("R", engine="webkit", width=370, height=560, own=True, look=look)
+    pg.wait_for_timeout(500)
+    assert said(pg)[0].startswith("The garage may have lost power")
+    everything = pg.evaluate("() => card._checked(card._said).replace(/<[^>]*>/g, '')")
+    assert "Not answering: Bedroom fan" in everything and "Workbench" not in everything
+    pg.evaluate("() => { card._view.sel = 'power:garage'; card._refresh(); }")
+    pg.wait_for_timeout(400)
+    words = pg.evaluate("() => card.shadowRoot.querySelector('.screen').textContent")
+    assert "Workbench outlet" in words and "Fine tonight" in words
+    assert pg.evaluate(OUT) == [] and pg.evaluate(CALLS) == []

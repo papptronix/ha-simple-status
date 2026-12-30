@@ -1,4 +1,4 @@
-// Simple Status 0.14.3 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.15.0 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -258,237 +258,6 @@ function fit(items, from, to, gap = 14) {
     edge = left + m.width + gap;
   });
   return out;
-}
-
-// src/next.js
-var DAY = 86400;
-var EARLY = 4 * 3600;
-var NEAR = 75 * 60;
-var dayNo = (T, tz) => Math.round(midnight(T - EARLY, tz) / DAY);
-var timeOfDay = (T, tz) => (secondOfDay(T, tz) - EARLY + DAY) % DAY + EARLY;
-var apart = (a, b) => {
-  const d = Math.abs(a - b) % DAY;
-  return Math.min(d, DAY - d);
-};
-var median = (l) => {
-  const s = l.slice().sort((a, b) => a - b);
-  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
-};
-var inSentence = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
-function planned(schedule, states, T, tz, within = 24 * 3600) {
-  const out = [], sun = states["sun.sun"]?.attributes || {}, day = midnight(T, tz);
-  const onDay = (s, t) => !Array.isArray(s.days) || !s.days.length || s.days.includes(local(t, tz).weekday.slice(0, 3).toLowerCase());
-  for (const s of Array.isArray(schedule) ? schedule : []) {
-    if (!s || !s.say) continue;
-    if (s.entity && states[s.entity]?.state !== "on") continue;
-    if (s.when && states[s.when]?.state !== "on") continue;
-    const times = [];
-    if (s.at) {
-      const [h, m, sec] = String(s.at).split(":").map(Number);
-      if (Number.isFinite(h)) for (const d of [day, nextDay(day, tz)]) times.push(wall(d, h * 3600 + (m || 0) * 60 + (sec || 0), tz));
-    } else if (s.sun) {
-      const iso2 = sun[s.sun === "sunrise" ? "next_rising" : "next_setting"], t = Date.parse(iso2) / 1e3;
-      if (t) for (const k of [-1, 0, 1]) times.push(t + k * DAY + (+s.offset || 0));
-    }
-    for (const t of times) if (t > T && t <= T + within && onDay(s, t)) out.push({ t, say: String(s.say), entity: s.entity || null, kind: "set" });
-  }
-  out.sort((a, b) => a.t - b.t);
-  return out.filter((x, i) => !i || out[i - 1].say !== x.say || x.t - out[i - 1].t > 3600);
-}
-var byHand = (r) => r.context_event_type === "automation_triggered" ? /^state of event\./.test(r.context_source || "") : !!r.context_user_id;
-var STARTED = /* @__PURE__ */ new Set(["script", "scene", "button", "input_button"]);
-var BEGUN = { media_player: (s) => s === "playing" || s === "on", cover: (s) => s === "open" || s === "opening" };
-var begun = (d, s) => BEGUN[d] ? BEGUN[d](s) : s === "on";
-function moves(rows, tz, names = {}, skip = () => false, span2 = null, nameOf = () => null) {
-  const hand = /* @__PURE__ */ new Map(), runs = /* @__PURE__ */ new Map(), first = /* @__PURE__ */ new Map(), who = /* @__PURE__ */ new Map();
-  const list2 = (rows || []).filter((r) => r && r.entity_id && Number.isFinite(r.when)).sort((a, b) => a.when - b.when);
-  if (!list2.length) return [];
-  const from = Number.isFinite(span2?.from) ? span2.from : list2[0].when, to = Number.isFinite(span2?.to) ? span2.to : midnight(list2[list2.length - 1].when - EARLY, tz) + EARLY + DAY + 7200;
-  const today2 = dayNo(to, tz);
-  for (const r of list2) if (r.message === "started" && r.context_id && !first.has(r.context_id)) first.set(r.context_id, r);
-  const add = (m, e, t) => {
-    if (!m.has(e)) m.set(e, []);
-    m.get(e).push(t);
-  };
-  const later = /* @__PURE__ */ new Map(), slip = /* @__PURE__ */ new Set();
-  for (let i = list2.length - 1; i >= 0; i--) {
-    const r = list2[i], d = r.entity_id.split(".")[0], n = later.get(r.entity_id);
-    if (!STARTED.has(d) && begun(d, r.state) && n && !begun(d, n.state) && n.state !== "unavailable" && n.state !== "unknown" && n.when - r.when < 60) slip.add(r);
-    later.set(r.entity_id, r);
-  }
-  for (const r of list2) {
-    const e = r.entity_id, d = e.split(".")[0];
-    if (slip.has(r)) continue;
-    let started2, direct;
-    if (d === "script") {
-      started2 = r.message === "started";
-      direct = started2 && (!r.context_id || first.get(r.context_id) === r);
-    } else if (d === "scene") {
-      started2 = r.state !== void 0 && r.state !== "unavailable" && r.state !== "unknown";
-      direct = started2 && !!r.context_user_id && r.context_domain === "scene";
-    } else {
-      started2 = d === "button" || d === "input_button" ? r.state !== void 0 && r.state !== "unavailable" && r.state !== "unknown" : begun(d, r.state);
-      direct = started2 && !!r.context_user_id && (r.context_domain === d || r.context_domain === "homeassistant");
-    }
-    if (!started2 || skip(e)) continue;
-    add(runs, e, r.when);
-    if (direct && byHand(r)) {
-      add(hand, e, r.when);
-      if (r.context_user_id) {
-        if (!who.has(e)) who.set(e, {});
-        who.get(e)[r.context_user_id] = (who.get(e)[r.context_user_id] || 0) + 1;
-      }
-    }
-  }
-  const out = [];
-  for (const [entity, every] of hand) {
-    const tod = every.filter((t) => dayNo(t, tz) < today2).map((t) => [timeOfDay(t, tz), dayNo(t, tz)]);
-    const near = (s, c) => s + DAY * Math.round((c - s) / DAY), occasion = (s, day, c) => day - Math.round((c - s) / DAY);
-    let best = null;
-    for (const [c] of tod) {
-      const by = /* @__PURE__ */ new Map();
-      for (const [s, day] of tod) {
-        const n = near(s, c), o = occasion(s, day, c);
-        if (apart(s, c) <= NEAR && (!by.has(o) || Math.abs(n - c) < Math.abs(by.get(o) - c))) by.set(o, n);
-      }
-      const inside2 = tod.filter(([s]) => apart(s, c) <= NEAR).length;
-      if (!best || by.size > best.days || by.size === best.days && inside2 > best.inside) best = { days: by.size, inside: inside2, at: median([...by.values()]), c };
-    }
-    if (!best) continue;
-    best.at = ((best.at - EARLY) % DAY + DAY) % DAY + EARLY;
-    const could = /* @__PURE__ */ new Set();
-    for (let base = midnight(from - EARLY, tz), i = 0; i < 400 && Math.round(base / DAY) < today2; base = nextDay(base, tz), i++) if (wall(base, best.at, tz) >= from) could.add(Math.round(base / DAY));
-    const days = new Set(tod.filter(([s]) => apart(s, best.c) <= NEAR).map(([s, day]) => occasion(s, day, best.at)).filter((o) => could.has(o))).size, of2 = could.size;
-    if (days < 3 || days < 0.3 * of2 || best.inside < 0.6 * tod.length) continue;
-    const given = names[entity], name = (typeof given === "string" ? given : given?.say) || nameOf(entity) || rowName(list2, entity);
-    out.push({ entity, name: String(name), does: typeof given === "object" && given?.does || "", at: best.at, days, of: of2, runs: runs.get(entity) || [], by: who.get(entity) || {}, hands: every.length });
-  }
-  return out.sort((a, b) => a.at - b.at);
-}
-var rowName = (rows, entity) => rows.find((r) => r.entity_id === entity && r.name)?.name || entity.split(".")[1].replace(/_/g, " ");
-var mine = (found, me) => {
-  const all = found || [], own = (m) => m.by?.[me] || 0;
-  if (!me) return all;
-  return all.filter((m) => STARTED.has(m.entity.split(".")[0]) || own(m) >= 2 || Object.values(m.by || {}).reduce((a, b) => a + b, 0) - own(m) <= (m.hands || 0) / 2);
-};
-function usual(found, T, tz, { before = 3 * 3600, after = NEAR, skip = {}, on = () => false, me = null } = {}) {
-  const base = midnight(T - EARLY, tz), out = [];
-  for (const m of mine(found, me)) {
-    const t = wall(base, m.at, tz);
-    if (m.runs.some((r) => r >= wall(base, EARLY, tz) && r <= T)) continue;
-    if (skip[m.entity] === dayNo(T, tz)) continue;
-    if (on(m.entity)) continue;
-    if (t - T <= before && T - t <= after) out.push({ ...m, t, kind: "usual" });
-  }
-  return out.sort((a, b) => a.t - b.t);
-}
-var today = (T, tz) => dayNo(T, tz);
-function usualReturn(w, person2, T) {
-  const l = w.line(person2), day = midnight(T, w.tz), times = [];
-  for (let i = 1; i < l.length; i++) {
-    if (l[i][1] !== true || l[i - 1][1] !== false || l[i][0] >= day) continue;
-    const s = secondOfDay(l[i][0], w.tz);
-    if (s >= 14 * 3600 && s <= 22 * 3600) times.push(s);
-  }
-  if (times.length < 3) return null;
-  const mid = median(times), close = times.filter((s) => Math.abs(s - mid) <= 3600);
-  return close.length >= 3 && close.length >= 0.6 * times.length ? { t: wall(day, median(close), w.tz), days: close.length } : null;
-}
-var about = (t) => Math.round(t / 300) * 300;
-function when(t, T, tz, h12) {
-  const far = t - T > 11 * 3600, other = local(t, tz).d !== local(T, tz).d && t - T > 6 * 3600;
-  const c = clockWord(t, tz, { h12, ampm: far || other });
-  return other && !/midnight|noon/.test(c) ? `${c} tomorrow` : c;
-}
-function next(w, T, { schedule, found, skip, h12 = true, me = null, kept: kept2 = () => false } = {}) {
-  const on = (e) => {
-    const d = e.split(".")[0], s2 = w.states?.[e]?.state;
-    return !STARTED.has(d) && begun(d, s2) || kept2(e);
-  };
-  const set = planned(schedule, w.states, T, w.tz), hab = usual(found, T, w.tz, { skip, on, me });
-  const soon = [...set, ...hab.filter((m) => m.t > T).map((m) => ({ t: m.t, kind: "usual", say: inSentence(m.name), entity: m.entity, days: m.days, of: m.of }))];
-  for (const p of w.units.filter((u) => u.kind === "person" && w.active(u, T).on === false)) {
-    const r = usualReturn(w, p, T);
-    if (r && r.t > T - 1800 && r.t <= T + 8 * 3600) soon.push({ t: Math.max(r.t, T + 60), kind: "usual", say: `${p.name} is usually back`, entity: p.key, days: r.days });
-  }
-  soon.sort((a, b) => a.t - b.t);
-  const offer = hab.filter((m) => T >= m.t - 2400).sort((a, b) => Math.abs(a.t - T) - Math.abs(b.t - T))[0] || null;
-  const s = soon.find((x) => !offer || x.entity !== offer.entity);
-  return { soon, offer, first: s ? { say: s.say, at: s.kind === "set" ? when(s.t, T, w.tz, h12) : `around ${when(about(s.t), T, w.tz, h12)}`, entity: s.entity } : null };
-}
-
-// src/usual.js
-var DAY2 = 86400;
-function daysLike(w, u, T, n = 10, over = null) {
-  let days = 0, on = 0, near = false;
-  const marks2 = [], sec = secondOfDay(T, w.tz), read2 = over || ((a, b) => w.overlap(u, a, b));
-  const shifts = (to) => (sec - secondOfDay(to, w.tz)) % DAY2 !== 0;
-  const look2 = (mid, at2) => {
-    const o = read2(mid - 1800, mid + 1800);
-    let known2 = o.known, lit = o.on;
-    if (at2 !== void 0 && Math.abs(at2 - mid) > 60) {
-      const o2 = read2(at2 - 1800, at2 + 1800);
-      known2 = Math.max(known2, o2.known);
-      lit = Math.max(lit, o2.on);
-    }
-    if (known2 < 1800) return null;
-    days++;
-    const was = lit >= 600;
-    if (was) on++;
-    return was;
-  };
-  const back = [];
-  if (shifts(T - n * DAY2)) for (let k = 1, day = midnight(T, w.tz); k <= n; k++) {
-    day = dayBefore(day, w.tz);
-    back[k] = wall(day, sec, w.tz);
-  }
-  for (let k = n; k >= 1; k--) marks2.push(look2(T - k * DAY2, back[k]));
-  if (!over && days < ENOUGH) {
-    const lit = w.active(u, T).on === true;
-    for (let k = 1, day = midnight(T, w.tz); days < n && T + k * DAY2 + 1800 <= w.now; k++) {
-      const mid = T + k * DAY2, moved = shifts(mid);
-      day = nextDay(day, w.tz);
-      if (lit) {
-        const o = w.overlap(u, T, mid - 1800);
-        if (o.known - o.on < 600) continue;
-      }
-      if (look2(mid, moved ? wall(day, sec, w.tz) : void 0) !== null) near = true;
-    }
-  }
-  return { days, on, marks: marks2, near };
-}
-var emptyLike = (w, u, T, before = T, n = 10) => daysLike(w, u, T, n, (a, b) => {
-  const sum = { known: 0, on: 0 };
-  for (const s of homeBand(w, a, Math.min(b, before))) if (s.out) {
-    const o = w.overlap(u, s.from, s.to);
-    sum.known += o.known;
-    sum.on += o.on;
-  }
-  return sum;
-});
-var scans = /* @__PURE__ */ new WeakMap();
-function everRare(w, u, from, T, step = 900) {
-  let m = scans.get(w);
-  if (!m) scans.set(w, m = /* @__PURE__ */ new Map());
-  const k = `${u.key}|${from}`;
-  let s = m.get(k);
-  if (!s) m.set(k, s = { hit: Infinity, next: from });
-  for (; s.hit === Infinity && s.next < T; s.next += step) if (rare(daysLike(w, u, s.next))) s.hit = s.next;
-  return s.hit < T;
-}
-var ENOUGH = 7;
-var rare = (d) => d.days >= ENOUGH && d.on <= Math.floor(d.days * 0.1 + 1e-9);
-var uncommon = (d) => d.days >= ENOUGH && d.on <= d.days * 0.3;
-var common = (d) => d.days >= 3 && d.on >= d.days * 0.5;
-var mostly = (d, least = ENOUGH) => d.on >= least && d.on * 10 >= d.days * 7;
-function usualRun(w, u) {
-  if (u._run !== void 0 && u._runAt === w.raw) return u._run;
-  const l = w.line(u), runs = [], from = Math.max(w.start, l[0]?.[0] ?? w.now);
-  for (let i = 0; i + 1 < l.length; i++) if (l[i][1] === true && l[i][0] > w.start && l[i + 1][0] < w.now - DAY2) runs.push(l[i + 1][0] - l[i][0]);
-  runs.sort((a, b) => a - b);
-  u._run = runs.length >= 5 && w.now - from >= (ENOUGH - 0.1) * DAY2 ? runs[Math.floor(runs.length * 0.9)] : null;
-  u._runAt = w.raw;
-  return u._run;
 }
 
 // src/world.js
@@ -1076,6 +845,288 @@ var World = class {
   }
 };
 
+// src/quiet.js
+var SETTLE = 120;
+var TOGETHER = 1200;
+var LEAST = 3;
+var WORTH = 1800;
+var MAIN = ["media_player", "light", "switch", "climate", "cover", "lock", "vacuum", "fan", "humidifier", "valve", "siren", "alarm_control_panel", "camera", "water_heater", "lawn_mower", "remote", "event", "binary_sensor", "sensor"];
+function quietNow(home, w, now = w.now) {
+  const { states = {}, entities = {}, devices = {}, areas = {} } = home, by = /* @__PURE__ */ new Map();
+  let boot = Infinity;
+  for (const [e, s] of Object.entries(states)) {
+    const t = Date.parse(s.last_changed) / 1e3;
+    if (t < boot) boot = t;
+    const r = entities[e], d = r?.device_id, rank = MAIN.indexOf(e.split(".")[0]);
+    if (!d || rank < 0 || r.hidden || r.entity_category || !devices[d] || devices[d].entry_type === "service" || w.excluded(e)) continue;
+    if (!by.has(d)) by.set(d, []);
+    by.get(d).push({ e, t, rank, gone: s.state === "unavailable", platform: r.platform });
+  }
+  const things = [], names = /* @__PURE__ */ new Set();
+  for (const [d, l] of by) {
+    if (!l.every((x) => x.gone)) continue;
+    l.sort((a, b) => a.rank - b.rank || (a.e < b.e ? -1 : 1));
+    const main = l[0], since2 = Math.min(now, Math.max(...l.map((x) => x.t))), name = String(devices[d].name_by_user || devices[d].name || states[main.e].attributes?.friendly_name || main.e).trim();
+    const area = w.areaOf(main.e), same2 = `${area}|${norm(name)}`;
+    if (l.some((x) => w.quiet(x.e)) || !(now - since2 >= SETTLE) || names.has(same2)) continue;
+    names.add(same2);
+    const u = w.unitOf.get(main.e);
+    things.push({ key: main.e, name, area, since: since2, open: since2 - boot < 300, watched: main.e.startsWith("camera.") || !!u && SAFE(u), light: main.e.startsWith("light."), platform: main.platform });
+  }
+  things.sort((a, b) => b.since - a.since || (a.name < b.name ? -1 : 1));
+  const out = [], rooms = /* @__PURE__ */ new Map();
+  for (const x of things) if (x.area && areas[x.area] && !x.open) {
+    if (!rooms.has(x.area)) rooms.set(x.area, []);
+    rooms.get(x.area).unshift(x);
+  }
+  for (const [area, l] of rooms) {
+    let best = null;
+    for (let i = 0; i < l.length; i++) {
+      const g2 = l.slice(i).filter((x) => x.since - l[i].since <= TOGETHER);
+      if (g2.length >= LEAST && new Set(g2.map((x) => x.platform)).size > 1 && g2.filter((x) => !x.light).length > 1 && (!best || g2.length > best.length)) best = g2;
+    }
+    if (best) out.push({ area, place: the(norm(areas[area].name)), since: best[0].since, sure: best[LEAST - 1].since + SETTLE, things: best });
+  }
+  if (out.length > 2) return { things, out: [{ area: null, place: "much of the house", since: Math.min(...out.map((o) => o.since)), sure: Math.min(...out.map((o) => o.sure)), things: out.flatMap((o) => o.things) }] };
+  return { things, out };
+}
+var outKey = (o) => `power:${o.area || "home"}`;
+var alone = (q, now) => {
+  const said = new Set((q?.out || []).flatMap((o) => o.things.map((x) => x.key)));
+  return (q?.things || []).filter((x) => !x.watched && !said.has(x.key) && now - x.since >= WORTH);
+};
+
+// src/next.js
+var DAY = 86400;
+var EARLY = 4 * 3600;
+var NEAR = 75 * 60;
+var dayNo = (T, tz) => Math.round(midnight(T - EARLY, tz) / DAY);
+var timeOfDay = (T, tz) => (secondOfDay(T, tz) - EARLY + DAY) % DAY + EARLY;
+var apart = (a, b) => {
+  const d = Math.abs(a - b) % DAY;
+  return Math.min(d, DAY - d);
+};
+var median = (l) => {
+  const s = l.slice().sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+var inSentence = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
+function planned(schedule, states, T, tz, within = 24 * 3600) {
+  const out = [], sun = states["sun.sun"]?.attributes || {}, day = midnight(T, tz);
+  const onDay = (s, t) => !Array.isArray(s.days) || !s.days.length || s.days.includes(local(t, tz).weekday.slice(0, 3).toLowerCase());
+  for (const s of Array.isArray(schedule) ? schedule : []) {
+    if (!s || !s.say) continue;
+    if (s.entity && states[s.entity]?.state !== "on") continue;
+    if (s.when && states[s.when]?.state !== "on") continue;
+    const times = [];
+    if (s.at) {
+      const [h, m, sec] = String(s.at).split(":").map(Number);
+      if (Number.isFinite(h)) for (const d of [day, nextDay(day, tz)]) times.push(wall(d, h * 3600 + (m || 0) * 60 + (sec || 0), tz));
+    } else if (s.sun) {
+      const iso2 = sun[s.sun === "sunrise" ? "next_rising" : "next_setting"], t = Date.parse(iso2) / 1e3;
+      if (t) for (const k of [-1, 0, 1]) times.push(t + k * DAY + (+s.offset || 0));
+    }
+    for (const t of times) if (t > T && t <= T + within && onDay(s, t)) out.push({ t, say: String(s.say), entity: s.entity || null, kind: "set" });
+  }
+  out.sort((a, b) => a.t - b.t);
+  return out.filter((x, i) => !i || out[i - 1].say !== x.say || x.t - out[i - 1].t > 3600);
+}
+var byHand = (r) => r.context_event_type === "automation_triggered" ? /^state of event\./.test(r.context_source || "") : !!r.context_user_id;
+var STARTED = /* @__PURE__ */ new Set(["script", "scene", "button", "input_button"]);
+var BEGUN = { media_player: (s) => s === "playing" || s === "on", cover: (s) => s === "open" || s === "opening" };
+var begun = (d, s) => BEGUN[d] ? BEGUN[d](s) : s === "on";
+function moves(rows, tz, names = {}, skip = () => false, span2 = null, nameOf = () => null) {
+  const hand = /* @__PURE__ */ new Map(), runs = /* @__PURE__ */ new Map(), first = /* @__PURE__ */ new Map(), who = /* @__PURE__ */ new Map();
+  const list2 = (rows || []).filter((r) => r && r.entity_id && Number.isFinite(r.when)).sort((a, b) => a.when - b.when);
+  if (!list2.length) return [];
+  const from = Number.isFinite(span2?.from) ? span2.from : list2[0].when, to = Number.isFinite(span2?.to) ? span2.to : midnight(list2[list2.length - 1].when - EARLY, tz) + EARLY + DAY + 7200;
+  const today2 = dayNo(to, tz);
+  for (const r of list2) if (r.message === "started" && r.context_id && !first.has(r.context_id)) first.set(r.context_id, r);
+  const add = (m, e, t) => {
+    if (!m.has(e)) m.set(e, []);
+    m.get(e).push(t);
+  };
+  const later = /* @__PURE__ */ new Map(), slip = /* @__PURE__ */ new Set();
+  for (let i = list2.length - 1; i >= 0; i--) {
+    const r = list2[i], d = r.entity_id.split(".")[0], n = later.get(r.entity_id);
+    if (!STARTED.has(d) && begun(d, r.state) && n && !begun(d, n.state) && n.state !== "unavailable" && n.state !== "unknown" && n.when - r.when < 60) slip.add(r);
+    later.set(r.entity_id, r);
+  }
+  for (const r of list2) {
+    const e = r.entity_id, d = e.split(".")[0];
+    if (slip.has(r)) continue;
+    let started2, direct;
+    if (d === "script") {
+      started2 = r.message === "started";
+      direct = started2 && (!r.context_id || first.get(r.context_id) === r);
+    } else if (d === "scene") {
+      started2 = r.state !== void 0 && r.state !== "unavailable" && r.state !== "unknown";
+      direct = started2 && !!r.context_user_id && r.context_domain === "scene";
+    } else {
+      started2 = d === "button" || d === "input_button" ? r.state !== void 0 && r.state !== "unavailable" && r.state !== "unknown" : begun(d, r.state);
+      direct = started2 && !!r.context_user_id && (r.context_domain === d || r.context_domain === "homeassistant");
+    }
+    if (!started2 || skip(e)) continue;
+    add(runs, e, r.when);
+    if (direct && byHand(r)) {
+      add(hand, e, r.when);
+      if (r.context_user_id) {
+        if (!who.has(e)) who.set(e, {});
+        who.get(e)[r.context_user_id] = (who.get(e)[r.context_user_id] || 0) + 1;
+      }
+    }
+  }
+  const out = [];
+  for (const [entity, every] of hand) {
+    const tod = every.filter((t) => dayNo(t, tz) < today2).map((t) => [timeOfDay(t, tz), dayNo(t, tz)]);
+    const near = (s, c) => s + DAY * Math.round((c - s) / DAY), occasion = (s, day, c) => day - Math.round((c - s) / DAY);
+    let best = null;
+    for (const [c] of tod) {
+      const by = /* @__PURE__ */ new Map();
+      for (const [s, day] of tod) {
+        const n = near(s, c), o = occasion(s, day, c);
+        if (apart(s, c) <= NEAR && (!by.has(o) || Math.abs(n - c) < Math.abs(by.get(o) - c))) by.set(o, n);
+      }
+      const inside2 = tod.filter(([s]) => apart(s, c) <= NEAR).length;
+      if (!best || by.size > best.days || by.size === best.days && inside2 > best.inside) best = { days: by.size, inside: inside2, at: median([...by.values()]), c };
+    }
+    if (!best) continue;
+    best.at = ((best.at - EARLY) % DAY + DAY) % DAY + EARLY;
+    const could = /* @__PURE__ */ new Set();
+    for (let base = midnight(from - EARLY, tz), i = 0; i < 400 && Math.round(base / DAY) < today2; base = nextDay(base, tz), i++) if (wall(base, best.at, tz) >= from) could.add(Math.round(base / DAY));
+    const days = new Set(tod.filter(([s]) => apart(s, best.c) <= NEAR).map(([s, day]) => occasion(s, day, best.at)).filter((o) => could.has(o))).size, of2 = could.size;
+    if (days < 3 || days < 0.3 * of2 || best.inside < 0.6 * tod.length) continue;
+    const given = names[entity], name = (typeof given === "string" ? given : given?.say) || nameOf(entity) || rowName(list2, entity);
+    out.push({ entity, name: String(name), does: typeof given === "object" && given?.does || "", at: best.at, days, of: of2, runs: runs.get(entity) || [], by: who.get(entity) || {}, hands: every.length });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+var rowName = (rows, entity) => rows.find((r) => r.entity_id === entity && r.name)?.name || entity.split(".")[1].replace(/_/g, " ");
+var mine = (found, me) => {
+  const all = found || [], own = (m) => m.by?.[me] || 0;
+  if (!me) return all;
+  return all.filter((m) => STARTED.has(m.entity.split(".")[0]) || own(m) >= 2 || Object.values(m.by || {}).reduce((a, b) => a + b, 0) - own(m) <= (m.hands || 0) / 2);
+};
+function usual(found, T, tz, { before = 3 * 3600, after = NEAR, skip = {}, on = () => false, me = null } = {}) {
+  const base = midnight(T - EARLY, tz), out = [];
+  for (const m of mine(found, me)) {
+    const t = wall(base, m.at, tz);
+    if (m.runs.some((r) => r >= wall(base, EARLY, tz) && r <= T)) continue;
+    if (skip[m.entity] === dayNo(T, tz)) continue;
+    if (on(m.entity)) continue;
+    if (t - T <= before && T - t <= after) out.push({ ...m, t, kind: "usual" });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+var today = (T, tz) => dayNo(T, tz);
+function usualReturn(w, person2, T) {
+  const l = w.line(person2), day = midnight(T, w.tz), times = [];
+  for (let i = 1; i < l.length; i++) {
+    if (l[i][1] !== true || l[i - 1][1] !== false || l[i][0] >= day) continue;
+    const s = secondOfDay(l[i][0], w.tz);
+    if (s >= 14 * 3600 && s <= 22 * 3600) times.push(s);
+  }
+  if (times.length < 3) return null;
+  const mid = median(times), close = times.filter((s) => Math.abs(s - mid) <= 3600);
+  return close.length >= 3 && close.length >= 0.6 * times.length ? { t: wall(day, median(close), w.tz), days: close.length } : null;
+}
+var about = (t) => Math.round(t / 300) * 300;
+function when(t, T, tz, h12) {
+  const far = t - T > 11 * 3600, other = local(t, tz).d !== local(T, tz).d && t - T > 6 * 3600;
+  const c = clockWord(t, tz, { h12, ampm: far || other });
+  return other && !/midnight|noon/.test(c) ? `${c} tomorrow` : c;
+}
+function next(w, T, { schedule, found, skip, h12 = true, me = null, kept: kept2 = () => false } = {}) {
+  const on = (e) => {
+    const d = e.split(".")[0], s2 = w.states?.[e]?.state;
+    return !STARTED.has(d) && begun(d, s2) || kept2(e);
+  };
+  const set = planned(schedule, w.states, T, w.tz), hab = usual(found, T, w.tz, { skip, on, me });
+  const soon = [...set, ...hab.filter((m) => m.t > T).map((m) => ({ t: m.t, kind: "usual", say: inSentence(m.name), entity: m.entity, days: m.days, of: m.of }))];
+  for (const p of w.units.filter((u) => u.kind === "person" && w.active(u, T).on === false)) {
+    const r = usualReturn(w, p, T);
+    if (r && r.t > T - 1800 && r.t <= T + 8 * 3600) soon.push({ t: Math.max(r.t, T + 60), kind: "usual", say: `${p.name} is usually back`, entity: p.key, days: r.days });
+  }
+  soon.sort((a, b) => a.t - b.t);
+  const offer = hab.filter((m) => T >= m.t - 2400).sort((a, b) => Math.abs(a.t - T) - Math.abs(b.t - T))[0] || null;
+  const s = soon.find((x) => !offer || x.entity !== offer.entity);
+  return { soon, offer, first: s ? { say: s.say, at: s.kind === "set" ? when(s.t, T, w.tz, h12) : `around ${when(about(s.t), T, w.tz, h12)}`, entity: s.entity } : null };
+}
+
+// src/usual.js
+var DAY2 = 86400;
+function daysLike(w, u, T, n = 10, over = null) {
+  let days = 0, on = 0, near = false;
+  const marks2 = [], sec = secondOfDay(T, w.tz), read2 = over || ((a, b) => w.overlap(u, a, b));
+  const shifts = (to) => (sec - secondOfDay(to, w.tz)) % DAY2 !== 0;
+  const look2 = (mid, at2) => {
+    const o = read2(mid - 1800, mid + 1800);
+    let known2 = o.known, lit = o.on;
+    if (at2 !== void 0 && Math.abs(at2 - mid) > 60) {
+      const o2 = read2(at2 - 1800, at2 + 1800);
+      known2 = Math.max(known2, o2.known);
+      lit = Math.max(lit, o2.on);
+    }
+    if (known2 < 1800) return null;
+    days++;
+    const was = lit >= 600;
+    if (was) on++;
+    return was;
+  };
+  const back = [];
+  if (shifts(T - n * DAY2)) for (let k = 1, day = midnight(T, w.tz); k <= n; k++) {
+    day = dayBefore(day, w.tz);
+    back[k] = wall(day, sec, w.tz);
+  }
+  for (let k = n; k >= 1; k--) marks2.push(look2(T - k * DAY2, back[k]));
+  if (!over && days < ENOUGH) {
+    const lit = w.active(u, T).on === true;
+    for (let k = 1, day = midnight(T, w.tz); days < n && T + k * DAY2 + 1800 <= w.now; k++) {
+      const mid = T + k * DAY2, moved = shifts(mid);
+      day = nextDay(day, w.tz);
+      if (lit) {
+        const o = w.overlap(u, T, mid - 1800);
+        if (o.known - o.on < 600) continue;
+      }
+      if (look2(mid, moved ? wall(day, sec, w.tz) : void 0) !== null) near = true;
+    }
+  }
+  return { days, on, marks: marks2, near };
+}
+var emptyLike = (w, u, T, before = T, n = 10) => daysLike(w, u, T, n, (a, b) => {
+  const sum = { known: 0, on: 0 };
+  for (const s of homeBand(w, a, Math.min(b, before))) if (s.out) {
+    const o = w.overlap(u, s.from, s.to);
+    sum.known += o.known;
+    sum.on += o.on;
+  }
+  return sum;
+});
+var scans = /* @__PURE__ */ new WeakMap();
+function everRare(w, u, from, T, step = 900) {
+  let m = scans.get(w);
+  if (!m) scans.set(w, m = /* @__PURE__ */ new Map());
+  const k = `${u.key}|${from}`;
+  let s = m.get(k);
+  if (!s) m.set(k, s = { hit: Infinity, next: from });
+  for (; s.hit === Infinity && s.next < T; s.next += step) if (rare(daysLike(w, u, s.next))) s.hit = s.next;
+  return s.hit < T;
+}
+var ENOUGH = 7;
+var rare = (d) => d.days >= ENOUGH && d.on <= Math.floor(d.days * 0.1 + 1e-9);
+var uncommon = (d) => d.days >= ENOUGH && d.on <= d.days * 0.3;
+var common = (d) => d.days >= 3 && d.on >= d.days * 0.5;
+var mostly = (d, least = ENOUGH) => d.on >= least && d.on * 10 >= d.days * 7;
+function usualRun(w, u) {
+  if (u._run !== void 0 && u._runAt === w.raw) return u._run;
+  const l = w.line(u), runs = [], from = Math.max(w.start, l[0]?.[0] ?? w.now);
+  for (let i = 0; i + 1 < l.length; i++) if (l[i][1] === true && l[i][0] > w.start && l[i + 1][0] < w.now - DAY2) runs.push(l[i + 1][0] - l[i][0]);
+  runs.sort((a, b) => a - b);
+  u._run = runs.length >= 5 && w.now - from >= (ENOUGH - 0.1) * DAY2 ? runs[Math.floor(runs.length * 0.9)] : null;
+  u._runAt = w.raw;
+  return u._run;
+}
+
 // src/facts.js
 var band = (h) => h >= 22 || h < 6 ? "n" : h < 17 ? "d" : "e";
 function facts(w, T, { live = false, teach = {} } = {}) {
@@ -1137,8 +1188,8 @@ function facts(w, T, { live = false, teach = {} } = {}) {
       if (rare(d())) return lasted >= minLast;
       return uncommon(d()) && everRare(w, u, a.since + minLast, T);
     };
-    const begun2 = keeps && w.resumed(u, a.since) || a.since, gone = away2 && T - Math.max(begun2, sinceAway ?? begun2) >= 300;
-    const empty = (minLast) => gone && d().days < ENOUGH && T - Math.max(a.since, sinceAway ?? a.since) >= minLast;
+    const begun2 = keeps && w.resumed(u, a.since) || a.since, gone2 = away2 && T - Math.max(begun2, sinceAway ?? begun2) >= 300;
+    const empty = (minLast) => gone2 && d().days < ENOUGH && T - Math.max(a.since, sinceAway ?? a.since) >= minLast;
     const run2 = usualRun(w, u), long = run2 !== null && lasted > Math.max(2 * run2, 900);
     const add = (tier, group, more) => {
       Object.assign(fact, { tier, group }, more);
@@ -1170,8 +1221,8 @@ function facts(w, T, { live = false, teach = {} } = {}) {
         passing.add(u.key);
         continue;
       }
-      const wont = !!u.plain && (gone ? a.since <= sinceAway + 300 && mostly(emptyLike(w, u, T, sinceAway), 3) : night && mostly(d()));
-      const why = gone && !wont ? "away" : away2 && T - begun2 < 300 ? "" : night && !wont ? "night" : stays(1800) ? "rare" : long ? "long" : "";
+      const wont = !!u.plain && (gone2 ? a.since <= sinceAway + 300 && mostly(emptyLike(w, u, T, sinceAway), 3) : night && mostly(d()));
+      const why = gone2 && !wont ? "away" : away2 && T - begun2 < 300 ? "" : night && !wont ? "night" : stays(1800) ? "rare" : long ? "long" : "";
       const raw = k === "lock" && u.key.startsWith("lock.") ? w.stateAt(u.key, held === void 0 ? T : held - 1e-3)[0] : null;
       const how = raw === "jammed" ? "jammed" : ["locking", "unlocking", "opening"].includes(raw) ? "not locked" : "";
       add(why ? "loose" : "going", k === "lock" ? "unlocked" : "open", { why, fix: held !== void 0 ? null : k === "lock" ? can.lock(u) : can.door(u), run: run2, ...how ? { how } : {}, ...wont && !why ? { wont } : {} });
@@ -1184,8 +1235,8 @@ function facts(w, T, { live = false, teach = {} } = {}) {
       if (k === "speaker" && tvRooms.has(u.area)) continue;
       const seen2 = u.area ? w.sinceSeen(u.area, T) : null;
       const house = k === "tv" || u.area || u.cls;
-      const odd = house && ((gone || night && (seen2 === null || seen2 >= 1800)) && stays(900) || empty(900));
-      add(odd ? "loose" : "going", k, { why: odd ? gone ? "away" : "night" : "", fix: can[k](u), seen: seen2 });
+      const odd = house && ((gone2 || night && (seen2 === null || seen2 >= 1800)) && stays(900) || empty(900));
+      add(odd ? "loose" : "going", k, { why: odd ? gone2 ? "away" : "night" : "", fix: can[k](u), seen: seen2 });
     } else if (k === "climate") {
       const r = w.climateAt(u, T), gap = r && known(r.target) && known(r.current) ? r.target - r.current : NaN, least = w.celsius ? 0.5 : 1;
       if (r && (r.action === "heating" && gap >= least || r.action === "cooling" && gap <= -least)) out.push({ ...fact, tier: "going", group: r.action, target: Math.round(r.target * 10) / 10, current: w.deg(r.current) });
@@ -1199,6 +1250,14 @@ function facts(w, T, { live = false, teach = {} } = {}) {
       if (run2 === null && lasted > 6 * 3600) continue;
       add(long ? "loose" : "going", "running", { why: long ? "long" : "", fix: can.valve(u), run: run2 });
     }
+  }
+  for (const o of w.quiets?.out || []) {
+    if (T < o.sure) continue;
+    const u = { key: outKey(o), kind: "power", name: o.place, label: o.place, place: o.place, area: o.area, ents: [] };
+    const f = { u, tier: "loose", group: "power", why: "power", fix: null, since: o.since, lasted: T - o.since, things: o.things, usual: { days: 0, on: 0 } };
+    if (hushed(u, f, "power")) aside.push({ ...f, aside: "hush", until: teach.hush[u.key].until });
+    else if (normal(u)) aside.push({ ...f, aside: "normal" });
+    else out.push(f);
   }
   const wide = new Set(out.filter((f) => f.group === "open").map((f) => f.u.label));
   const kept2 = out.filter((f) => !(f.group === "unlocked" && wide.has(f.u.label)));
@@ -1221,7 +1280,7 @@ function upkeep(home, found, opts = {}) {
 }
 
 // src/say.js
-var ORDER = ["cold", "unlocked", "open", "running", "lit", "bed", "tv", "speaker", "heating", "cooling", "cleaning", "returning"];
+var ORDER = ["cold", "unlocked", "open", "power", "running", "lit", "bed", "tv", "speaker", "heating", "cooling", "cleaning", "returning"];
 var BED2 = { heat: "warming", cool: "cooling", dry: "drying", fan_only: "airing" };
 var STATE = { unlocked: ["unlocked", "locked"], open: ["open", "closed"], lit: ["on", "off"], tv: ["on", "off"], speaker: ["playing", "off"], running: ["running", "off"] };
 var VERB = { lock: "Lock", close: "Close", off: "Turn off", pause: "Pause", stop: "Stop", dock: "Send home" };
@@ -1264,7 +1323,7 @@ function last(fs, m) {
   return [...and(fs.map((x) => named(x.u, m))), ` were ${state} when they stopped answering`];
 }
 function lasting(fs) {
-  if (fs.length > 2 || !fs.every((f) => f.lasted >= 60 && f.held === void 0 && f.group !== "cold")) return "";
+  if (fs.length > 2 || !fs.every((f) => f.lasted >= 60 && f.held === void 0 && f.group !== "cold" && f.group !== "power")) return "";
   const t = fs.map((f) => `${f.atLeast ? "more than " : ""}${span(f.lasted)}`);
   return `${t[1] && t[0] === t[1] ? "Both for" : "For"} ${[...new Set(t)].join(" and ")}.`;
 }
@@ -1292,6 +1351,7 @@ function clause(w, group, fs, m) {
     return [...and(fs.map((f) => named(f.u, m))), ` ${n === 1 && fs[0].u.kind === "light" && !several(fs[0].u) ? "is" : "are"}${still2} on`];
   }
   if (group === "cold") return [`it\u2019s only `, X(`${fs[0].current}\xB0`, fs[0]), ` ${w.units.filter((u) => u.kind === "climate").length > 1 && fs[0].u.place ? `in ${fs[0].u.place}` : "inside"}`];
+  if (group === "power") return fs[0].u.area ? [...and(fs.map((f) => named(f.u, m))), " may have lost power"] : [X(fs[0].u.label, fs[0]), " is not answering"];
   if (group === "bed") {
     if (n > 2) return [X(`${n} beds`), " are on"];
     const l = fs.slice().sort((a2, b2) => w.mine(b2.u) - w.mine(a2.u)), own = (f) => w.mine(f.u) ? "your bed" : f.u.label || f.u.name;
@@ -1337,9 +1397,11 @@ function clauses(w, fs, m) {
 }
 var chill = (f) => `set to ${f.target}\xB0${f.lasted >= 60 ? `, and under ${f.least}\xB0 for ${f.atLeast ? "more than " : ""}${span(f.lasted)}` : ""}`;
 var outOf = (d) => d.near ? `${d.days}` : `the last ${d.days}`;
+var gone = (f, T, w) => `${f.things.length} things${f.u.area ? " there" : ""} stopped answering ${whenAt(f.since, T, w.tz, { h12: w.opts.h24 !== true })}`;
 function reason(w, T, f, many, inside2) {
   const st = STATE[f.group] || ["on", "off"], h = local(T, w.tz).h, nights = h >= 18 || h < 6 ? "nights" : "days", it = f.u.kind === "lights" || several(f.u) ? "they were" : "it was";
   if (f.group === "cold") return `${f.current}\xB0, ${chill(f)}.`;
+  if (f.group === "power") return `${gone(f, T, w)}: ${words2(f.things.map((i) => i.name))}.`;
   const first = f.held !== void 0 ? `${f.how || st[0]} when it stopped answering ${f.when}` : `${f.how || st[0]} ${f.atLeast ? "for more than" : "for"} ${span(f.lasted)}`;
   const d = f.usual || (f.why === "night" ? daysLike(w, f.u, T) : null);
   let ev = "";
@@ -1355,6 +1417,7 @@ function because(w, T, told2, brief = false) {
   for (const f of told2) {
     const st = STATE[f.group] || ["on", "off"], d = f.usual || (f.why === "night" ? daysLike(w, f.u, T) : null);
     if (f.why === "cold") ev.push({ f, text: chill(f) });
+    else if (f.why === "power") ev.push({ f, text: gone(f, T, w) });
     else if (f.why === "long") ev.push({ f, text: `usually ${st[0]} for under ${span(f.run)}${f.seen >= 1200 ? `, and nobody seen there for ${span(f.seen)}` : ""}` });
     else if (f.why === "rare" && d || f.why === "night" && d?.days >= 3) {
       const as = d.on * 2 <= d.days;
@@ -1384,7 +1447,7 @@ function button(fix) {
   const once = fix.filter((f, i) => fix.findIndex((g2) => g2.fix[1] === f.fix[1]) === i);
   return { label: label2, count: once.length, calls: once.map((f) => ({ how: f.fix[0], key: f.u.key, entity: f.fix[1], ask: f.fix[0] === "lock" || f.fix[0] === "close", name: f.u.label || f.u.name })) };
 }
-function checked(w, T, x, going, past2) {
+function checked(w, T, x, going, past2, live) {
   const grace = w.dark() ? 0 : void 0;
   const at2 = (pred) => w.units.filter(pred).map((u) => {
     const a = w.active(u, T), s = a.on !== null ? w.silence(u, T, grace) : 0;
@@ -1426,6 +1489,8 @@ function checked(w, T, x, going, past2) {
   const sort = (i) => i.u.kind === "bad" ? "safety" : i.u.cls === "window" ? "window" : "door", sorts = ["door", "window", "safety"].filter((k) => watch.some((i) => sort(i) === k));
   const n = watch.length, kinds = `${words2(sorts)} ${n === 1 ? "sensor" : "sensors"}`;
   if (n) rows.push({ name: "Seen", ok: !blind.length, blind: blind.length > 0, text: blind.length ? `${n - blind.length} of ${n} ${kinds} connected` : n === 1 ? `the one ${kinds} is connected` : `${n === 2 ? "both" : `all ${n}`} ${kinds} connected` });
+  const mute = live ? alone(w.quiets, T) : [], few = mute.length > 4 ? mute.slice(0, 3) : mute;
+  if (mute.length) rows.push({ name: "Silent", ok: false, blind: true, parts: ["Not answering: ", ...and([...few.map((i) => [{ t: i.name, k: i.key, no: true }]), ...mute.length > few.length ? [[{ t: `${mute.length - few.length} more`, k: "silent", no: true }]] : []])], text: `not answering: ${words2(mute.map((i) => i.name))}` });
   const sum = [];
   if (x.lit.length) sum.push(`${x.lit.length} ${x.lit.length === 1 ? "room" : "rooms"} lit`);
   for (const c of clauses(w, going.filter((f) => ["tv", "speaker", "heating", "cooling", "cleaning", "returning"].includes(f.group)), false)) sum.push(text(c.parts).replace(/^the house is (warming|cooling) to .*$/, (m, v) => `the ${v === "warming" ? "heating" : "cooling"} on`).replace(/ is(?: still)? (on|playing)/, " $1").replace(/ are (on|playing)/, " $1"));
@@ -1459,7 +1524,7 @@ function whereabouts(w, T, x, h12) {
   }
   return out.length === 1 ? `${out[0]} out` : home.length === 1 ? `${home[0]} home` : `${home.length} of ${n} home`;
 }
-function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone = false, inside: inside2 = false, doubt = "", past: past2 = true, warm = true } = {}) {
+function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone: alone2 = false, inside: inside2 = false, doubt = "", past: past2 = true, warm = true } = {}) {
   const single = w.units.filter((u) => u.kind === "climate" && !u.quiet).length === 1;
   const x = facts(w, T, { live, teach }), tier = (t) => x.facts.filter((f) => f.tier === t);
   const alarm = tier("alarm").sort(worst), loose = tier("loose"), going = tier("going"), small = tier("small");
@@ -1470,7 +1535,7 @@ function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone = false, i
   const mute = (a) => a.held === void 0 ? "" : `The sensor has not answered ${silentFor(a.held, T, w.tz, { h12 })}.`;
   const silent = small.filter((f) => f.group === "silent");
   const parcel2 = w.opts.package?.entity ? w.stateAt(w.opts.package.entity, T) : null, pack = parcel2?.[0] === "on" ? { ...w.opts.package, since: parcel2[1] } : null;
-  const look2 = checked(w, T, x, going, past2);
+  const look2 = checked(w, T, x, going, past2, live);
   let tone, hero, why = "", evidence = "", odd = "";
   const where = (a) => a.u.place && a.u.label === a.u.place ? ` in ${a.u.place}` : ` at ${a.u.label || a.u.name}`;
   const quieted = x.aside.filter((f) => f.tier === "alarm").sort(worst);
@@ -1488,7 +1553,7 @@ function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone = false, i
   } else if (loose.length) {
     tone = "note";
     const cl = clauses(w, loose, true), shown = cl.slice(0, 2), more = cl.slice(2).reduce((s, c) => s + c.facts.length, 0);
-    const end = [...more ? [", and ", { t: `${more} more`, k: "group:more", m: true }] : [], x.away && inside2 ? ", and someone is inside." : x.away && !alone ? ", and nobody\u2019s home." : "."];
+    const end = [...more ? [", and ", { t: `${more} more`, k: "group:more", m: true }] : [], x.away && inside2 ? ", and someone is inside." : x.away && !alone2 ? ", and nobody\u2019s home." : "."];
     hero = capParts([...and(shown.map((c) => c.parts), ", and "), ...end]);
     const named3 = shown.flatMap((c) => c.facts);
     evidence = because(w, T, named3);
@@ -1509,10 +1574,10 @@ function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone = false, i
     if (x.unsure.length && who) body.push(who);
     if (quieted.length && loose.length) body.push(body.length ? " " : "", "Also, ", ...and(clauses(w, loose, false).slice(0, 2).map((c) => c.parts), ", and "), ".");
     const run2 = clauses(w, warm || !single ? going : going.filter((f) => f.group !== "heating" && f.group !== "cooling"), false).slice(0, 3);
-    if (alone) body.push(...busy);
+    if (alone2) body.push(...busy);
     else if (run2.length) body.push(body.length ? " " : "", ...capParts(and(run2.map((c) => c.parts), ", and ")), ".");
-    if (pack && !alone) body.push(body.length ? " " : "", "A ", { t: "package", k: "package" }, ` has been ${pack.where || "at the door"} since ${since(pack.since, T, w.tz, { h12, ampm: false })}.`);
-    if (tone === "calm" && !look2.none && !alone) {
+    if (pack && !alone2) body.push(body.length ? " " : "", "A ", { t: "package", k: "package" }, ` has been ${pack.where || "at the door"} since ${since(pack.since, T, w.tz, { h12, ampm: false })}.`);
+    if (tone === "calm" && !look2.none && !alone2) {
       const bits = [], n = x.lit.length, at2 = [...new Set(x.lit.map((u) => u.place).filter(Boolean))];
       if (n) bits.push(n < 3 && at2.length === n ? ["lights are on in ", ...and(x.lit.map(room))] : ["lights are on in ", { t: x.lit.every((u) => u.kind === "lights") ? `${n} ${n === 1 ? "room" : "rooms"}` : `${n} ${n === 1 ? "place" : "places"}`, k: "lit" }]);
       if (warm && look2.heat && !going.some((f) => f.group === "heating" || f.group === "cooling")) bits.push([bits.length ? "it\u2019s " : "It\u2019s ", { t: `${w.deg(look2.heat.current)}\xB0`, k: look2.heat.key }, " inside"]);
@@ -1554,6 +1619,7 @@ function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone = false, i
     later: text(wait),
     wait,
     upkeep: upkeep2,
+    silent: live ? w.quiets?.things || [] : [],
     loose: loose.map((f) => ({ key: f.u.key, name: f.u.label || f.u.name, group: f.group, why: f.why, since: f.since, lasted: f.lasted, atLeast: !!f.atLeast, held: f.held, fix: f.fix, reason: reason(w, T, f, false, inside2), usual: f.usual || daysLike(w, f.u, T) })),
     alarm: alarm.map((f) => ({ key: f.u.key, name: f.u.label || f.u.name, group: f.group, since: f.since, held: f.held })),
     aside: x.aside.map((f) => ({ key: f.u.key, name: f.u.label || f.u.name, how: f.aside, alarm: f.tier === "alarm", group: f.group, until: f.until || 0, since: f.since })),
@@ -1566,7 +1632,7 @@ function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone = false, i
 
 // src/trip.js
 var LEFT = 300;
-var WORTH = 900;
+var WORTH2 = 900;
 var TOLD = 3600;
 var LONGEST = 12 * 3600;
 var GOING = 120;
@@ -1574,7 +1640,7 @@ var COMING = 300;
 var SAME = 300;
 var PARCEL = 600;
 var STILL = 900;
-var SETTLE = 300;
+var SETTLE2 = 300;
 var AGAIN = 3600;
 var ENTER = 600;
 var LAG = 60;
@@ -1604,7 +1670,7 @@ function trip(w, now, tells = () => true) {
   if (last2.out && now - last2.from >= LEFT) return of2(last2, true);
   if (!last2.out && !people2.some((u) => w.active(u, now).on === true)) return null;
   for (let i = bands.length - (last2.out ? 3 : 2); i >= 0 && now - bands[i].to < LONGEST; i -= 2) {
-    if (bands[i].to - bands[i].from < WORTH) continue;
+    if (bands[i].to - bands[i].from < WORTH2) continue;
     const was = of2(bands[i], false);
     if (now - was.to < (was.far ? LONGEST : Math.min(LONGEST, Math.max(TOLD, (was.to - was.from) / 24))) && tells(was)) return was;
   }
@@ -1683,10 +1749,10 @@ function comings(doors, hits, till) {
 }
 var and2 = (l) => l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}`;
 function movement(w, tr) {
-  const from = tr.from + SETTLE, to = tr.out ? tr.to : tr.to - COMING, robots = w.units.filter((u) => u.kind === "vacuum").map((u) => w.line(u));
+  const from = tr.from + SETTLE2, to = tr.out ? tr.to : tr.to - COMING, robots = w.units.filter((u) => u.kind === "vacuum").map((u) => w.line(u));
   const robot = (t) => robots.some((l) => l.some(([a, on], i) => {
     const n = l[i + 1];
-    return on && t >= a - 60 && t < (!n ? Infinity : n[1] === null ? n[0] + GRACE : n[0]) + SETTLE;
+    return on && t >= a - 60 && t < (!n ? Infinity : n[1] === null ? n[0] + GRACE : n[0]) + SETTLE2;
   }));
   const hits = (l, spans) => {
     const out = [];
@@ -1698,7 +1764,7 @@ function movement(w, tr) {
     });
     return out;
   };
-  const today2 = midnight(Math.floor(to), w.tz), empty = homeBand(w, w.start, to).filter((s) => s.out).map((s) => [s.from + SETTLE, s.to >= to ? to : s.to - COMING]);
+  const today2 = midnight(Math.floor(to), w.tz), empty = homeBand(w, w.start, to).filter((s) => s.out).map((s) => [s.from + SETTLE2, s.to >= to ? to : s.to - COMING]);
   const rooms = /* @__PURE__ */ new Map(), tell2 = [], usual2 = [], often = [], ask = [];
   for (const [e, place2] of w.inside || []) rooms.set(place2, [...rooms.get(place2) || [], e]);
   const opened = () => w.units.filter(way).flatMap((u) => w.line(u).filter(([t, on], i, l) => on && i && l[i - 1][1] === false && empty.some(([a, b]) => t >= a && t <= b)).map(([t]) => ({ t }))).sort((a, b) => a.t - b.t);
@@ -1732,7 +1798,7 @@ function movement(w, tr) {
   return { hits: tell2.sort((a, b) => a.t - b.t), notes, ask };
 }
 function switches(w, tr) {
-  const from = tr.from + SETTLE, to = tr.out ? tr.to : tr.to - COMING, out = [];
+  const from = tr.from + SETTLE2, to = tr.out ? tr.to : tr.to - COMING, out = [];
   for (const u of w.units) {
     if (!SWITCHED.has(u.kind)) continue;
     const lit = u.kind === "lights" || u.kind === "light";
@@ -1851,7 +1917,7 @@ function happened(w, tr, moved = movement(w, tr), own = switched(w, tr), cut2 = 
   }
   doors.sort((a, b) => a.t - b.t);
   const part = /* @__PURE__ */ new Set(), entries = [];
-  for (const c of comings(doors.filter((d) => d.t >= tr.from + SETTLE && d.way), moved.hits, to)) {
+  for (const c of comings(doors.filter((d) => d.t >= tr.from + SETTLE2 && d.way), moved.hits, to)) {
     const lasts = to - c.end < STILL;
     if (!tr.out && lasts && to - c.t < STILL) continue;
     const by = (e, a) => e.end >= a - SEEN2 && e.t <= a + SEEN2, later = (e) => w.indoors(e.place) && e.t > c.t && e.t <= (lasts ? to : c.end + SEEN2) || c.doors.slice(1).some((d) => by(e, d.t)) || !lasts && e.end >= c.end && e.t <= c.end + SEEN2;
@@ -1919,10 +1985,10 @@ function told(events, sure = true, tz, o) {
   const first = [...bits].sort((a, b) => a.rank - b.rank).slice(0, 2);
   return `${say2(first)}, ${events.length - first[0].n - first[1].n} more.`;
 }
-function label(e, alone, tz, o) {
+function label(e, alone2, tz, o) {
   const other = o?.now && dayOf(e.t, tz, o.now), at2 = e.old ? `before ${other || hour(e.t, tz, o)}` : `${e.after ? "by " : ""}${hour(e.t, tz, o)}`, place2 = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
-  if (e.kind === "entry") return [at2 + (!alone && stay(e) ? ` \xB7 ${stay(e)}` : ""), e.words && cap(e.words) || place2];
-  return [at2, alone && !(e.kind === "package" && e.words) ? place2 : e.words && cap(e.words) || e.kind === "seen" && place2 || words3(e)];
+  if (e.kind === "entry") return [at2 + (!alone2 && stay(e) ? ` \xB7 ${stay(e)}` : ""), e.words && cap(e.words) || place2];
+  return [at2, alone2 && !(e.kind === "package" && e.words) ? place2 : e.words && cap(e.words) || e.kind === "seen" && place2 || words3(e)];
 }
 function ends(tr, tz, o) {
   const long = tr.to - tr.from > 20 * 3600, now = o?.now ?? tr.to, day = (t) => dayOf(t, tz, now) || local(t, tz).weekday.slice(0, 3), week = /\d/.test(day(tr.from)), at2 = (t) => `${long ? `${day(t)} ` : ""}${clock(t, tz, { ...o, ampm: false })}`;
@@ -3458,13 +3524,13 @@ function lay2(P) {
     const h = _head.call(this, when2, words4, corner, opens);
     return opens && this._view.open === "checked" ? h.replace(/(<button class="corner"|<\/div>$)/, '<button class="more up" data-act="proof" aria-expanded="true" aria-label="Close what was checked"></button>$1') : h;
   };
-  P._shot = function(e, alone, tz, o) {
-    const r = _shot.call(this, e, alone, tz, o);
+  P._shot = function(e, alone2, tz, o) {
+    const r = _shot.call(this, e, alone2, tz, o);
     if (this._pick !== null) return r;
     this._pick = e.key;
     const at2 = this._picked(this._clock(), o)?.when.replace(/^(\d+:\d+) [AP]M$/, "$1");
     this._pick = null;
-    if (!at2 || alone && r.shot && !r.shot.line && this._said?.busy.length) return r;
+    if (!at2 || alone2 && r.shot && !r.shot.line && this._said?.busy.length) return r;
     const b = `<b>${at2}</b> `;
     if (r.shot) r.shot.line = b + (r.shot.line || "");
     else r.say = b + (r.say || "");
@@ -4717,7 +4783,13 @@ function touch(w, said, k, T, hass, keep) {
     const how = fix[0]?.fix[0], same2 = fix.filter((f2) => f2.fix[0] === how);
     return { title: g2 === "speaker" ? "Music" : g2 === "tv" ? "TVs" : bare3(g2), text: fs.map((f2) => f2.u.place.replace(/^the /, "") || f2.u.name).join(", "), keys: same2.length ? [{ label: `${DO[how]}${how === "dock" ? "" : " all"}`, calls: same2.map((f2) => call(how, f2, f2.fix[1])), ask: how === "lock" || how === "close" }] : [] };
   }
+  const list2 = (l) => l.flatMap((i, n) => [...n ? [", "] : [], { t: i.name, k: i.key }]);
+  if (k === "silent") {
+    const l = alone({ things: said.silent || [], out: w.quiets?.out }, T);
+    return l.length ? { title: "Not answering", text: l.map((i) => i.name).join(", "), words: list2(l), keys: [] } : null;
+  }
   let f = said.facts.find((x) => x.u.key === k && x.tier !== "small");
+  if (f?.group === "power") return { title: bare3(f.u.label), text: f.things.map((i) => i.name).join(", "), words: list2(f.things), keys: [{ label: night ? "Fine tonight" : "Fine today", act: "fine", quiet: true, always: `Always fine ${BAND[band(hourOf(T, w.tz))]}` }] };
   const u = w.byKey.get(k);
   if (u?.kind === "bed") {
     if (!f) return null;
@@ -4737,6 +4809,8 @@ function touch(w, said, k, T, hass, keep) {
     const b = (said.look?.blind || []).find((i2) => i2.u.key === k);
     if (b) return { title: `${bare3(b.u.label || b.u.name)}${b.u.kind === "bad" ? " sensor" : ""}`, text: `not answering ${silentFor(b.a.since, T, w.tz, o)}`, open: own(k), keys: [] };
     const i = (said.upkeep || []).find((x) => x.entity === k);
+    const q = !i && (said.silent || []).find((x) => x.key === k);
+    if (q) return { title: bare3(q.name), text: q.open ? "not answering since Home Assistant started" : `not answering ${silentFor(q.since, T, w.tz, o)}`, open: own(k), keys: [] };
     return i ? { title: i.name, text: `${i.what}${i.since ? ` since ${since(i.since, T, w.tz, o)}` : ""}`, open: own(k), keys: [] } : null;
   }
   const is = f.held !== void 0 ? `not answering ${silentFor(f.held, T, w.tz, o)}; ${f.how || IS[f.group]} then` : `${f.how || IS[f.group] || "on"}${from(f)}`;
@@ -4781,14 +4855,14 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.14.3" : "dev";
+var VERSION = true ? "0.15.0" : "dev";
 var TAG = "simple-status-card";
 var esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 var bare4 = (name) => cap(String(name).replace(/^the /, ""));
 var tied = (html) => html.replace(/(\d) h (\d+) min/g, "$1&nbsp;h&nbsp;$2&nbsp;min").replace(/(\d) (h|min|sec|%|AM|PM)(?![a-z])/g, "$1&nbsp;$2");
 var isEntity = (k) => typeof k === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(k);
-var SETTLE2 = 400;
+var SETTLE3 = 400;
 var CONFIRM = 550;
 var SNAP = 900;
 var ours = (p) => typeof p === "string" && /^\/(?![\/\\])/.test(p);
@@ -4799,7 +4873,7 @@ var HIDDEN = 300;
 var RETRY = [30, 120, 600];
 var starting = (h) => h?.config?.state === "NOT_RUNNING" || h?.config?.state === "STARTING";
 var PULL = 16;
-var LEAST = 8;
+var LEAST2 = 8;
 var PIC = 34;
 var DOT = 9;
 var CLEAR = 11.5;
@@ -5698,7 +5772,7 @@ var SimpleStatusCard = class extends HTMLElement {
       this._far = shown !== null && (this._drag === null || Math.abs(shown - at2) > PULL);
     }
     if (Math.abs(d) > PULL) this._far = true;
-    const reach = Math.max(LEAST, Math.min(PULL, gap / 2));
+    const reach = Math.max(LEAST2, Math.min(PULL, gap / 2));
     if (!this._homed) {
       if (this._far && Math.abs(d) <= reach) {
         this._homed = true;
@@ -5707,7 +5781,7 @@ var SimpleStatusCard = class extends HTMLElement {
       return this._homed;
     }
     const past2 = d * this._side < 0;
-    if (Math.abs(d) > (past2 ? LEAST : reach + STILL2)) {
+    if (Math.abs(d) > (past2 ? LEAST2 : reach + STILL2)) {
       this._homed = false;
       if (past2) this._far = Math.abs(d) > PULL;
     }
@@ -6016,10 +6090,19 @@ var SimpleStatusCard = class extends HTMLElement {
       finger = false;
     }
     if (!finger) this._outing(now);
+    if (!finger && !st && hass.connected !== false) {
+      w.quiets = quietNow(homeOf(hass), w, now);
+      const outs = w.quiets.out.map((o2) => `${outKey(o2)} ${o2.since}`).join();
+      if (outs !== (this._outs || "")) {
+        this._outs = outs;
+        this._trail = null;
+        this._teachStamp = null;
+      }
+    }
     const stamp = this._store.stamp(hass);
     if (stamp !== this._teachStamp) {
       this._teachStamp = stamp;
-      this._teach = this._store.read(hass, [...w.units.map((u) => u.key), ...(this._moves || []).map((m) => m.entity)]);
+      this._teach = this._store.read(hass, [...w.units.map((u) => u.key), ...(w.quiets?.out || []).map(outKey), ...(this._moves || []).map((m) => m.entity)]);
       if (stamp !== this._trailOf) {
         this._trailOf = stamp;
         this._trail = null;
@@ -6226,9 +6309,9 @@ var SimpleStatusCard = class extends HTMLElement {
     return [h, e ? this._shot(e, news.length === 1 && !e.cleared, tz, o) : null];
   }
   /** The picture, and what the camera saw as the line under the sentence, where the sentence is not that itself. When it was stands under the picture on the line, or over the sentence while a finger is on it. */
-  _shot(e, alone, tz, o) {
-    const [at2, what] = label(e, alone, tz, { ...o, now: this._clock() }), stay2 = at2.split(" \xB7 ")[1], say2 = `${what}${stay2 ? ` \xB7 ${stay2}` : ""}`, pic = this._picOf(e);
-    const rest = alone ? here([e], !!pic, tz, { ...o, now: this._clock() })[1] : !pic || e.words || stay2 ? say2 : "";
+  _shot(e, alone2, tz, o) {
+    const [at2, what] = label(e, alone2, tz, { ...o, now: this._clock() }), stay2 = at2.split(" \xB7 ")[1], say2 = `${what}${stay2 ? ` \xB7 ${stay2}` : ""}`, pic = this._picOf(e);
+    const rest = alone2 ? here([e], !!pic, tz, { ...o, now: this._clock() })[1] : !pic || e.words || stay2 ? say2 : "";
     return pic ? { say: "", keys: [], shot: { ...pic, what: say2, line: esc4(rest), open: ours(e.path) } } : { say: esc4(rest), keys: [] };
   }
   /** What the home will do, or what the people here usually do, at about the time under the finger. */
@@ -6888,7 +6971,7 @@ var SimpleStatusCard = class extends HTMLElement {
   }
   /** Has the screen held still long enough for a tap to mean what it now shows. */
   _settled(t) {
-    return t - this._goAt >= SETTLE2;
+    return t - this._goAt >= SETTLE3;
   }
   _id(k) {
     return JSON.stringify([k.label, k.calls || k.move || k.act]);
@@ -7056,7 +7139,7 @@ async function options(link, want = "") {
 // app/house.js
 var READS = /* @__PURE__ */ new Set(["history/history_during_period", "logbook/get_events", "media_source/browse_media", "best_nest/captions"]);
 var BATCH = 250;
-var SETTLE3 = 1e3;
+var SETTLE4 = 1e3;
 function entitiesOf(r) {
   const out = {}, cats = r?.entity_categories || {};
   for (const e of r?.entities || []) out[e.ei] = { entity_id: e.ei, device_id: e.di, area_id: e.ai, labels: e.lb || [], translation_key: e.tk, platform: e.pl, entity_category: e.ec !== void 0 ? cats[e.ec] : void 0, name: e.en, hidden: e.hb, has_entity_name: e.hn, display_precision: e.dp, icon: e.ic };
@@ -7108,7 +7191,7 @@ var House = class {
         this.changed();
       }, () => {
       });
-    }, SETTLE3);
+    }, SETTLE4);
   }
   /** A Home Assistant that is still starting says so in its settings: looked at again until it has finished. */
   _started() {
@@ -7306,11 +7389,11 @@ import { fileURLToPath } from "node:url";
 var ICON = { calm: "mdi:check-circle-outline", note: "mdi:alert-circle-outline", alarm: "mdi:alert" };
 var NAME = "Simple Status now";
 var AGAIN3 = [5, 10, 20, 40, 60];
-var SETTLE4 = 2e3;
+var SETTLE5 = 2e3;
 var short2 = (s, n = 255) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
 function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "", dir = null, dry = false, log = () => {
 }, said = () => {
-}, Socket = globalThis.WebSocket, fetch = globalThis.fetch, again = AGAIN3, settle = SETTLE4 } = {}) {
+}, Socket = globalThis.WebSocket, fetch = globalThis.fetch, again = AGAIN3, settle = SETTLE5 } = {}) {
   const file = dir ? path.join(dir, "kept.json") : null;
   let had = {};
   if (file) try {
@@ -7484,7 +7567,7 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
     /** Resolves when Home Assistant refused the token and nothing more is tried. */
     refused,
     /** Stop. gone: also say that the sensor no longer speaks (a sentence nobody keeps true must not stand). */
-    async stop(gone = true) {
+    async stop(gone2 = true) {
       if (stopped && !link) return;
       stopped = true;
       clearTimeout(timer);
@@ -7497,7 +7580,7 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
       }
       if (flight) await flight.catch(() => {
       });
-      if (gone && !dry && sent && link?.open) try {
+      if (gone2 && !dry && sent && link?.open) try {
         await post(JSON.stringify({ state: "unavailable", attributes: { friendly_name: NAME, icon: ICON.calm } }), 3e3);
       } catch (_) {
       }

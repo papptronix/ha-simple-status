@@ -2,6 +2,7 @@
 // for buttons; this is what stands there while a word is touched.
 import { clock, hourOf, silentFor, since } from "./clock.js";
 import { band } from "./facts.js";
+import { alone } from "./quiet.js";
 import { BED } from "./say.js";
 import { airs, known } from "./world.js";
 
@@ -74,7 +75,10 @@ export function touch(w, said, k, T, hass, keep) {
     const how = fix[0]?.fix[0], same = fix.filter((f) => f.fix[0] === how);
     return { title: g === "speaker" ? "Music" : g === "tv" ? "TVs" : bare(g), text: fs.map((f) => f.u.place.replace(/^the /, "") || f.u.name).join(", "), keys: same.length ? [{ label: `${DO[how]}${how === "dock" ? "" : " all"}`, calls: same.map((f) => call(how, f, f.fix[1])), ask: how === "lock" || how === "close" }] : [] };
   }
+  const list = (l) => l.flatMap((i, n) => [...(n ? [", "] : []), { t: i.name, k: i.key }]); // each name is a word of its own: since when, and its page
+  if (k === "silent") { const l = alone({ things: said.silent || [], out: w.quiets?.out }, T); return l.length ? { title: "Not answering", text: l.map((i) => i.name).join(", "), words: list(l), keys: [] } : null; }
   let f = said.facts.find((x) => x.u.key === k && x.tier !== "small");
+  if (f?.group === "power") return { title: bare(f.u.label), text: f.things.map((i) => i.name).join(", "), words: list(f.things), keys: [{ label: night ? "Fine tonight" : "Fine today", act: "fine", quiet: true, always: `Always fine ${BAND[band(hourOf(T, w.tz))]}` }] };
   const u = w.byKey.get(k);
   if (u?.kind === "bed") { // a bed that is on: its number to step, and a quiet word that switches it off (link: at the end of its line, no button of its own). Its name opens all the rest of it.
     if (!f) return null;
@@ -96,6 +100,8 @@ export function touch(w, said, k, T, hass, keep) {
     if (b) return { title: `${bare(b.u.label || b.u.name)}${b.u.kind === "bad" ? " sensor" : ""}`, text: `not answering ${silentFor(b.a.since, T, w.tz, o)}`, open: own(k), keys: [] };
     // What can wait: a low battery, a camera that is offline.
     const i = (said.upkeep || []).find((x) => x.entity === k);
+    const q = !i && (said.silent || []).find((x) => x.key === k);
+    if (q) return { title: bare(q.name), text: q.open ? "not answering since Home Assistant started" : `not answering ${silentFor(q.since, T, w.tz, o)}`, open: own(k), keys: [] };
     return i ? { title: i.name, text: `${i.what}${i.since ? ` since ${since(i.since, T, w.tz, o)}` : ""}`, open: own(k), keys: [] } : null;
   }
   // (A door or lock that fell silent: when, and what it said last. Nothing is known of it since.)

@@ -2,6 +2,7 @@
 // attention now), going (in progress, as usual), small (upkeep). What is usual and idle is never mentioned.
 import { hourOf } from "./clock.js";
 import { common, daysLike, emptyLike, ENOUGH, everRare, mostly, rare, uncommon, usualRun } from "./usual.js";
+import { outKey } from "./quiet.js";
 import { ALARM, known, SAFE } from "./world.js";
 
 export const band = (h) => (h >= 22 || h < 6 ? "n" : h < 17 ? "d" : "e"); // the stretch of the day "this is normal here" is said for
@@ -128,6 +129,15 @@ export function facts(w, T, { live = false, teach = {} } = {}) {
       out.push({ ...fact, tier: "going", group: "bed", why: "", fix: off ? ["off", u.key] : null, ...w.bedAt(u, T) });
     } else if (k === "vacuum") { const back = w.stateAt(u.key, T)[0] === "returning"; add("going", back ? "returning" : "cleaning", { why: "", fix: back ? null : can.vacuum(u) }); }
     else if (k === "valve") { if (run === null && lasted > 6 * 3600) continue; add(long ? "loose" : "going", "running", { why: long ? "long" : "", fix: can.valve(u), run }); } // open for hours and never seen closing: simply open
+  }
+  // Several things in one room fell silent together (see quiet): said while it is so, and of every moment since it could be told.
+  for (const o of w.quiets?.out || []) {
+    if (T < o.sure) continue;
+    const u = { key: outKey(o), kind: "power", name: o.place, label: o.place, place: o.place, area: o.area, ents: [] };
+    const f = { u, tier: "loose", group: "power", why: "power", fix: null, since: o.since, lasted: T - o.since, things: o.things, usual: { days: 0, on: 0 } };
+    if (hushed(u, f, "power")) aside.push({ ...f, aside: "hush", until: teach.hush[u.key].until });
+    else if (normal(u)) aside.push({ ...f, aside: "normal" });
+    else out.push(f);
   }
   // An open door is not also "unlocked".
   const wide = new Set(out.filter((f) => f.group === "open").map((f) => f.u.label));

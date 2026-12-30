@@ -5,6 +5,7 @@
 // the browser from those (engine: world, usual, facts, say, next).
 import { clock, clockWord, hourOf, hoursOn, hourOn, local, midnight, nextDay, since, wall } from "./clock.js";
 import { dayStart, fit, homeBand } from "./day.js";
+import { outKey, quietNow } from "./quiet.js";
 import { causes, daysBefore, homeOf, keepUp, learnMoves, load, look, lookBack, noteRuns, present, recordings, shape, watched } from "./data.js";
 import { band, upkeep } from "./facts.js";
 import { about, next, today } from "./next.js";
@@ -797,8 +798,14 @@ class SimpleStatusCard extends HTMLElement {
     this._box = line.getBoundingClientRect(); // (before anything is written: the page is laid out once a frame)
     if (now - w.now > 1) { w.tick(now); finger = false; }
     if (!finger) this._outing(now);
+    // What does not answer. Where the power may be gone is amber on the line too, so that is read anew when it changes.
+    if (!finger && !st && hass.connected !== false) {
+      w.quiets = quietNow(homeOf(hass), w, now);
+      const outs = w.quiets.out.map((o) => `${outKey(o)} ${o.since}`).join();
+      if (outs !== (this._outs || "")) { this._outs = outs; this._trail = null; this._teachStamp = null; }
+    }
     const stamp = this._store.stamp(hass);
-    if (stamp !== this._teachStamp) { this._teachStamp = stamp; this._teach = this._store.read(hass, [...w.units.map((u) => u.key), ...(this._moves || []).map((m) => m.entity)]); if (stamp !== this._trailOf) { this._trailOf = stamp; this._trail = null; } }
+    if (stamp !== this._teachStamp) { this._teachStamp = stamp; this._teach = this._store.read(hass, [...w.units.map((u) => u.key), ...(w.quiets?.out || []).map(outKey), ...(this._moves || []).map((m) => m.entity)]); if (stamp !== this._trailOf) { this._trailOf = stamp; this._trail = null; } }
     // A danger that comes up while an earlier moment is still on the screen does not wait for it (nor for a finger that has left the line).
     if (this._scrub !== null && this._drag === null) { const d = say(w, now, { live: true, alone: !!this._trip?.out, teach: this._teach }); if (d.tone === "alarm" && d.key !== this._said?.key) { clearTimeout(this._back); this._scrub = null; this._held = null; } }
     const live = this._scrub === null, T = live ? now : this._scrub, off = hass.connected === false || !!st;

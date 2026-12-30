@@ -24,6 +24,7 @@ export const MOMENTS = {
   O: { now: at("2026-02-11T12:41:00Z"), title: "A weekday morning", dark: false },             // Wednesday 6:41 AM
   P: { now: at("2026-02-11T12:41:00Z"), title: "The morning after: somebody rang at 2:40", dark: false },
   Q: { now: at("2026-02-12T03:10:00Z"), title: "Home: a package at the door", dark: true },    // Wednesday 9:10 PM
+  R: { now: at("2026-02-12T03:10:00Z"), title: "Home: a room without power", dark: true },     // Wednesday 9:10 PM
   S: { now: at("2026-02-11T17:20:00Z"), title: "Out: the heating failed", dark: false },
   T: { now: at("2026-02-11T20:50:00Z"), title: "Out: a door open since 1 PM", dark: false },
   W: { now: at("2026-02-12T03:00:00Z"), title: "Out: lights, and a camera offline", dark: true },
@@ -65,7 +66,9 @@ const THINGS = {
 };
 // What only one moment has: a window that only a sensor sees, and a dishwasher that tells of its door.
 const BED = { supported_features: 409, hvac_modes: ["off", "heat", "cool", "dry"], fan_modes: Array.from({ length: 20 }, (_, i) => `${5 * i + 5}%`), fan_mode: "40%", temperature: 88, current_temperature: 72, min_temp: 66, max_temp: 104, target_temp_step: 1 };
-const EXTRA = { N: { "climate.sams_bed": ["Sam’s bed", "bedroom", BED, "off"], "climate.alexs_bed": ["Alex’s bed", "bedroom", { ...BED, temperature: 84 }, "off"] }, K: { "binary_sensor.bedroom_window": ["Bedroom window", "bedroom", { device_class: "window" }, "off"], "binary_sensor.dishwasher_door": ["Dishwasher door", "kitchen", { device_class: "door" }, "off"] } };
+// A garage of things that came by three integrations, and a fan of its own: what each device is known by.
+const KIT = { "media_player.garage_radio": "sonos", "switch.garage_bench": "matter", "light.garage": "hue", "fan.bedroom": "esphome" };
+const EXTRA = { R: { "media_player.garage_radio": ["Garage radio", "garage", { device_class: "speaker" }, "idle"], "switch.garage_bench": ["Workbench outlet", "garage", {}, "on"], "fan.bedroom": ["Bedroom fan", "bedroom", {}, "off"] }, N: { "climate.sams_bed": ["Sam’s bed", "bedroom", BED, "off"], "climate.alexs_bed": ["Alex’s bed", "bedroom", { ...BED, temperature: 84 }, "off"] }, K: { "binary_sensor.bedroom_window": ["Bedroom window", "bedroom", { device_class: "window" }, "off"], "binary_sensor.dishwasher_door": ["Dishwasher door", "kitchen", { device_class: "door" }, "off"] } };
 /** The card's options for this home. */
 export const OPTIONS = {
   type: "custom:simple-status-card",
@@ -208,6 +211,7 @@ function moment(key, now, ev, log) {
     ev["binary_sensor.garage_motion"].push([t(1, 11.3), "on"], [t(1, 11.35), "off"]);
     ev["sensor.camera_timeline"] = [[t(2, 15.9), "1", { entries: [{ t: t(2, 15.9), k: ["person"], n: "Garden", c: "Gardener raking by the fence", picture: "/demo/garden.svg", path: "/demo/?clip=4" }] }]];
   }
+  if (key === "R") { put("media_player.garage_radio", now - 26 * 60, "unavailable"); put("switch.garage_bench", now - 24 * 60, "unavailable"); put("light.garage", now - 15 * 60, "unavailable"); put("fan.bedroom", now - 5 * H, "unavailable"); }
   if (key === "T") put("lock.back_door", t0(now) + 13.4 * H, "unlocked");
   if (key === "W") { put("light.kitchen", now - 11000, "on"); put("light.living_room", now - 11000, "on"); put("light.hall", now - 11000, "on"); put("camera.side", now - 7000, "unavailable"); }
   if (key === "H" || key === "J") put("lock.back_door", t0(now) + 8.9 * H, "unlocked");
@@ -231,14 +235,14 @@ export function makeHome(key = "A") {
   for (const [e, [name, area, attrs, before]] of Object.entries(things)) {
     const rows = ev[e] || [], last = rows[rows.length - 1];
     states[e] = { entity_id: e, state: last ? last[1] : before, attributes: { friendly_name: name, ...attrs, ...(last?.[2] || {}) }, last_changed: new Date((last ? last[0] : start - DAY) * 1000).toISOString(), last_updated: new Date((last ? last[0] : start - DAY) * 1000).toISOString() };
-    entities[e] = { entity_id: e, area_id: area, device_id: /robot/.test(e) ? "robot" : null, labels: [], hidden: false, entity_category: null, name: null, platform: ev.seen && e === "sensor.camera_timeline" ? "best_nest" : "demo" };
+    entities[e] = { entity_id: e, area_id: area, device_id: /robot/.test(e) ? "robot" : key === "R" && KIT[e] ? e : null, labels: [], hidden: false, entity_category: null, name: null, platform: ev.seen && e === "sensor.camera_timeline" ? "best_nest" : (key === "R" && KIT[e]) || "demo" };
   }
   const noon = midnight(now, TZ) + 12 * H, rise = noon - 5.3 * H, set = noon + 5.4 * H;
   states["sun.sun"].attributes = { friendly_name: "Sun", next_rising: new Date((rise > now ? rise : rise + DAY) * 1000).toISOString(), next_setting: new Date((set > now ? set : set + DAY) * 1000).toISOString() };
   if (key === "C") states["binary_sensor.package"].attributes.seen_at = new Date((now - 20 * 60) * 1000).toISOString();
 
   const hass = {
-    states, entities, devices: {}, areas, connected: true, user: { id: "u-sam", name: "Sam" }, config: { time_zone: TZ }, locale: { language: "en", time_format: "12" }, themes: { darkMode: dark }, calls: [],
+    states, entities, devices: key === "R" ? Object.fromEntries(Object.keys(KIT).map((e) => [e, { id: e, name: things[e][0] }])) : {}, areas, connected: true, user: { id: "u-sam", name: "Sam" }, config: { time_zone: TZ }, locale: { language: "en", time_format: "12" }, themes: { darkMode: dark }, calls: [],
     async callWS(msg) {
       if (msg.type === "history/history_during_period") {
         const from = Date.parse(msg.start_time) / 1000, to = Date.parse(msg.end_time) / 1000, out = {};

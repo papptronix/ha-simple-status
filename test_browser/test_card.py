@@ -25,7 +25,7 @@ SCREENS = {"phone": (390, 844), "folded": (466, 678), "unfolded": (669, 951), "u
 
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
 @pytest.mark.parametrize("screen", SCREENS)
-@pytest.mark.parametrize("moment", "ABCDEFGHIJKLMNOPSTWX")
+@pytest.mark.parametrize("moment", "ABCDEFGHIJKLMNOPRSTWX")
 def test_nothing_is_cut_off_or_overlaps_on_any_screen(page, engine, screen, moment):
     w, h = SCREENS[screen]
     pg = page(moment, engine=engine, width=w, height=h)

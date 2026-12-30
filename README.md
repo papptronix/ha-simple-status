@@ -117,6 +117,14 @@ A room with its lights on is a word of its own: "the bedroom and the garage" are
 the line over **Turn all off** is one. So is a door, lock or sensor that does not answer, a low battery and a camera
 that is offline: touched, each says what is known of it, and its name then opens its own page in Home Assistant.
 
+A room whose power may be gone is the sentence too: "The garage may have lost power.", and under it "3 things there
+stopped answering at 6:40 PM". It is said when three devices or more in one room fall silent within twenty minutes, by two
+integrations or more, and at least two of them are no lamps: a switch on the wall, or one integration that broke, is not
+that. Three rooms at once is "Much of the house is not answering.", since that may as well be the network. Touch the room
+for the names; **Fine tonight** lets it be. Any other device that has not answered for half an hour is named only under
+what was checked: "Not answering: Bedroom fan". Give a thing that is meant to be off at times a label, and name that label
+in `may_be_offline`: then it is never said.
+
 ### The day
 
 In One line, slide a finger sideways anywhere on the page: the day comes up at its foot, and its dot goes from now as your
@@ -365,7 +373,8 @@ moves:
   silent stays on red, with its button, until the sensor answers clear or you tap **It's handled** (and for as long as
   the ten days that are read still hold what it last said). A door or lock is
   said as what it was: "The front door was unlocked when it stopped answering at 11:31 PM." A light, TV, speaker or
-  robot that stops answering just leaves the sentence: it was most likely switched off.
+  robot that stops answering just leaves the sentence: it was most likely switched off. (After half an hour it is named
+  under what was checked, and several in one room at once are the sentence.)
 - **What switched by itself** is what nobody asked Home Assistant for: a switch on the wall, a remote, the thing's
   own app or timer, a TV woken by its streaming box. The logbook is asked whose doing each change was, once, in a
   question of half a minute; a logbook that cannot be read tells nothing. A TV and the speaker under it are one, a
