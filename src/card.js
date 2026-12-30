@@ -37,6 +37,7 @@ const WARN = 3000, SLOW = 8000, SOON = 10000, HIDDEN = 300, RETRY = [30, 120, 60
 const starting = (h) => h?.config?.state === "NOT_RUNNING" || h?.config?.state === "STARTING"; // Home Assistant has not finished starting
 
 const PULL = 16, LEAST = 8; // px: from how far now draws in a finger that comes back to it (see _isNow)
+const LOUD = 150; // ms: after now was felt nothing else is, so that it stands out of the ticks of a fast finger
 const PIC = 34, DOT = 9, CLEAR = 11.5, NEAR = 10; // px: a picture on the line, a dot, how far from now the edge of a dot stays (the knob, its ring and a hair), and how near a stretch of amber a finger finds it
 // A finger that rests on the line stretches it (see _expand). ms, px: how long it has to rest, within how much, and how
 // long the line takes. The line shows this share of itself then, but never less than MIN or more than MAX seconds; the
@@ -107,7 +108,7 @@ class SimpleStatusCard extends HTMLElement {
     this._keys = []; this._scrub = null; this._pick = null; this._pics = new Map(); this._ready = new Map(); this._trip = null; this._events = []; this._sig = null; this._goAt = 0; this._armedAt = 0;
     // marks: what the day line holds behind now (who came by, what each time out told); held: the one under the finger.
     this._drag = null; this._x = 0; this._zoom = toScale(); this._map = null; this._rest = null; this._knobWas = null; this._swelled = null; // drag: the finger on the line, x: where it is; zoom: the line stretched under it, map: the line as it is drawn, rest: where the finger came to rest (see _expand); knobWas: where the knob was drawn last (see _knob); swelled: what is drawn larger (see _swell)
-    this._marks = []; this._dots = []; this._held = null; this._with = null; this._stop = null; this._at = null; this._met = new Set(); this._ago = 0; this._turning = 0; this._due = 0; this._drawn = null; this._listedAt = 0; // (dots: where each mark is drawn, in px)
+    this._marks = []; this._dots = []; this._held = null; this._with = null; this._stop = null; this._at = null; this._met = new Set(); this._off = false; this._in = false; this._loud = 0; this._t = 0; this._ago = 0; this._turning = 0; this._due = 0; this._drawn = null; this._listedAt = 0; // (dots: where each mark is drawn, in px)
     // stale: { T, since }: the screen stands at T, when the house was last heard, until it has been read again (since: ms, when that began).
     // epoch: counts what makes a reading that is under way worthless (the connection went and came, the screen slept).
     this._stale = null; this._epoch = 0; this._fails = 0; this._tried = 0;
@@ -513,7 +514,7 @@ class SimpleStatusCard extends HTMLElement {
     const z = this._zoom, px = x - r.left; this._x = x;
     this._turnAt(px, r.width);
     if (z.on && ((z.a > start && px <= ENDS && px < z.x - SLIP) || (!z.last && px >= r.width - ENDS && px > z.x + SLIP))) this._shrink(true);
-    const moved = this._drag !== null && !z.on && (this._rest === null || Math.abs(x - this._rest) > STILL), wait = (ms) => { clearTimeout(this._dwell); this._dwell = setTimeout(() => this._expand(), ms); };
+    this._t = t; const moved = this._drag !== null && !z.on && (this._rest === null || Math.abs(x - this._rest) > STILL), wait = (ms) => { clearTimeout(this._dwell); this._dwell = setTimeout(() => this._expand(), ms); };
     if (moved) { this._rest = x; wait(HOVER); }
     // While the line still moves under a finger that rests, what the finger holds stays.
     if ((z.on ? z.k < 1 : z.k > 0) && this._at !== null && Math.abs(px - this._at) < STILL) return;
@@ -532,7 +533,7 @@ class SimpleStatusCard extends HTMLElement {
       // All of it is held a moment, so nothing is gone the instant the finger is past it (see _catch).
       const all = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, r: reach.get(s.key), key: s.key, dot: s.dot })), ...late.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), r: NEAR, late: l }))];
       const under = at ? all.find((s) => s.key === at.key) : hit ? all.find((s) => s.late === hit) : null;
-      const home = !under && this._trip.out && edge, stop = this._catch(px, t, under, all, home);
+      const home = !under && this._trip.out && edge; if (this._trip.out) this._reach(this._at, px, r.width, home || last); const stop = this._catch(px, t, under, all, home);
       if (stop && stop.key !== undefined) { if (moved && stop.dot) wait(SOONER); return this._choose(stop.key, stop.dot); }
       this._pick = null;
       const T = stop ? Math.min(stop.late[3], Math.max(stop.late[2], there)) : roundTo(there, shown / r.width, start, end, this._world.tz);
@@ -550,6 +551,7 @@ class SimpleStatusCard extends HTMLElement {
     const amber = (t) => late.some(([a, b]) => t >= a && t <= b);
     const from = this._at, stood = this._stop?.id, dots = (this._dots || []).filter((d) => !(amber(at) && !amber(d.t))), under = dots.filter((d) => Math.abs(d.x - px) <= reach).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
     const home = now >= start && now <= end ? this._isNow(px, X(now), this._scrub === null ? null : X(this._scrub), [...dots.map((d) => d.x), ...(this._next?.soon || []).map((s) => X(s.t))]) : (this._homed = false);
+    if (now >= start && now <= end) this._reach(from, px, X(now), home); else { this._in = false; this._off = true; }
     const all = dots.map((d) => ({ id: d.key, a: d.x, b: d.x, r: reach, dot: d })), dot = this._catch(px, t, under && !home ? all.find((s) => s.dot === under) : null, all, home || (!under && Math.abs(T - now) < 300))?.dot; // (a dot passed stays a moment: see _catch)
     const near = [...(this._next?.soon || []).map((s) => ({ t: s.t })), ...(lone ? [{ t: box }] : [])].filter((c) => c.t >= start && c.t <= start + 86400 && Math.abs(c.t - T) <= snap).sort((a, b) => Math.abs(a.t - at) - Math.abs(b.t - at))[0];
     this._scrub = dot ? dot.t : home || Math.abs(T - now) < 300 ? null : near?.t ?? T;
@@ -679,8 +681,8 @@ class SimpleStatusCard extends HTMLElement {
   }
   /**
    * The line is felt under the finger, where the Home Assistant app can give a tick: one firm tick as the finger comes to
-   * a thing on it, or passes one. Nothing else is felt (no hours, not now, not the line that stretches), so a tick
-   * always means that something is there. What is caught ticks when it is caught (see _catch); this is for the rest of
+   * a thing on it, or passes one. No hours are felt, nor the line that stretches, so a tick
+   * always means that something is there; and now has a feel of its own (see _reach). What is caught ticks when it is caught (see _catch); this is for the rest of
    * what stands on the day line. from, a: where the finger was and is, px; felt: it has ticked already for this move.
    */
   _meet(from, a, felt, things) {
@@ -688,7 +690,21 @@ class SimpleStatusCard extends HTMLElement {
     if (!felt && met.some((s) => !had.has(s.id))) this._feel();
     this._met = new Set(things.filter((s) => (had.has(s.id) || met.includes(s)) && s.a - a <= STILL && a - s.b <= STILL).map((s) => s.id)); // (left only a few pixels on: a finger that rests at its edge does not tick to and fro)
   }
-  _feel() { try { this.dispatchEvent(new CustomEvent("haptic", { detail: "medium", bubbles: true, composed: true })); } catch (_) { /* a page that cannot */ } }
+  /**
+   * Now is felt as two beats, unlike the one tick of a thing: as the finger comes back to it, and as it flies past it in
+   * one move, however fast. Not when the finger comes down there or sets out from it: only once it has been well away.
+   * from, a: where the finger was and is, at: where now is, px; home: it is drawn in by now.
+   */
+  _reach(from, a, at, home) {
+    if (from !== null && this._off && !this._in && (home || (from - at) * (a - at) < 0)) { this._feel(true); this._off = false; }
+    if (from === null) this._off = false;
+    if (Math.abs(a - at) > PULL) this._off = true;
+    this._in = home;
+  }
+  _feel(now = false) {
+    const t = this._drag !== null ? this._t : performance.now();
+    if (now) this._loud = t + LOUD; else if (t < this._loud) return;
+    try { this.dispatchEvent(new CustomEvent("haptic", { detail: now ? "success" : "medium", bubbles: true, composed: true })); } catch (_) { /* a page that cannot */ } }
   /** Back to now, a minute after the finger (or a key) was last on the line: time to look at what was found there. */
   /** The finger has left the line. */
   _lift() { this._drag = null; this._turning = 0; clearTimeout(this._turnT); clearTimeout(this._dwell); this._land(); this._shrink(); this._letGo(); this._refresh(); }

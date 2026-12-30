@@ -109,7 +109,7 @@ export function lay(P) {
     const a = g.to ? g.x - dir * g.wide : g.x, to = g.to && !go ? -dir * g.wide : 0, time = still() ? 1 : Math.min(420, Math.max(240, (Math.abs(to - a) / Math.max(1, Math.abs(speed) * 1000)) * 2600)), how = { duration: time, easing: "cubic-bezier(.2,.85,.25,1)", fill: "forwards" };
     g.mode = "rest"; g.go = go;
     if (go) {
-      c._feel();
+      c._feel(!!g.to.now);
       try { localStorage.setItem(LEARNT, "1"); } catch (_) { /* told again */ }
       if (c._scrub === null && c._pick === null) c._due = 0; else c._letGo();
     } else if (c._due) c._letGo();

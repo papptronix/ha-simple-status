@@ -158,8 +158,8 @@ the next one, and for a minute after you let go.
 **Back to now** takes no aim. Slide back: now stays on the line as a small bright point, and draws the dot in when it comes
 near. Or tap: in One line anywhere that is no button, in Pages the last dot, in One thing and Margin **Back**.
 
-In the Home Assistant app on a phone you feel one firm tick for each thing you pass and nothing else, so a tick always means that something is there. A
-finger on the line moves only the line: the page behind it holds still.
+In the Home Assistant app on a phone you feel one firm tick for each thing you pass, so a tick always means that something is there, and two beats as you come
+back to now or fly past it, however fast. A finger on the line moves only the line: the page behind it holds still.
 
 **Where things stand close together, hold still for a moment and the line stretches**, as a film does when you trim it on a
 phone: a few hours of the day fill it, what you hold stays under your finger, and a small move is a few minutes. Move off its end, or

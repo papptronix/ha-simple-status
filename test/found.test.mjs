@@ -74,7 +74,7 @@ test("one visit that left a package: the sentence says that a package came, and 
   c.done();
 });
 test("each thing that is set to come is felt once as the finger passes it, not at every pixel", async () => {
-  const c = await open("A"), line = c.el.shadowRoot.parts[".line"], ticks = () => c.el.events.filter((e) => e.type === "haptic").length;
+  const c = await open("A"), line = c.el.shadowRoot.parts[".line"], ticks = () => c.el.events.filter((e) => e.type === "haptic" && e.detail === "medium").length;
   let t = clock.perf; line.on.pointerdown({ pointerId: 1, clientX: 226, button: 0, timeStamp: t }); frame(); const from = ticks();
   for (let x = 226; x >= 172; x--) { t += 16.7; advance(16.7); line.on.pointermove({ pointerId: 1, clientX: x, timeStamp: t }); frame(); }
   assert.equal(c.el._next.soon.length, 3, "good night, the lights dim, lights out");

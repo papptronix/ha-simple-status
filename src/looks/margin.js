@@ -121,6 +121,7 @@ export function lay(P) {
     const now = this._clock(), tr = this._trip, live = !tr || tr.out, from = this._at;
     const slow = rate < 0.6, all = (pl.stops || []).map((s) => ({ ...s, r: slow ? Math.max(2, s.r * rate) : s.r, a: s.x, b: s.x })), near = all.map((s) => ({ s, d: Math.abs(s.x - p) })).filter((c) => c.d <= c.s.r).sort((m, n) => m.d - n.d)[0]?.s;
     const home = live && !near && Math.abs(p - pl.now) <= (tr ? REACH : 7) * (slow ? rate : 1), v = this._view;
+    this._t = t; if (live) this._reach(from, p, pl.now, home);
     // Slow, nothing holds on: the minutes beside a thing are looked for. Else it is caught in passing (see _catch).
     const held = this._stop?.id, got = slow ? near || null : this._catch(p, t, near, all, home);
     if (slow) { if (got && got.id !== held) this._feel(); this._stop = got ? { id: got.id, since: t, rest: null, off: false } : null; this._at = p; }

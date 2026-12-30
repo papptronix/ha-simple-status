@@ -1,4 +1,4 @@
-// Simple Status 0.15.3 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.15.4 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -3261,7 +3261,7 @@ function lay2(P) {
     g2.mode = "rest";
     g2.go = go;
     if (go) {
-      c._feel();
+      c._feel(!!g2.to.now);
       try {
         localStorage.setItem(LEARNT, "1");
       } catch (_) {
@@ -4228,6 +4228,8 @@ function lay4(P) {
     const now = this._clock(), tr = this._trip, live = !tr || tr.out, from = this._at;
     const slow = rate < 0.6, all = (pl.stops || []).map((s) => ({ ...s, r: slow ? Math.max(2, s.r * rate) : s.r, a: s.x, b: s.x })), near = all.map((s) => ({ s, d: Math.abs(s.x - p) })).filter((c) => c.d <= c.s.r).sort((m, n) => m.d - n.d)[0]?.s;
     const home = live && !near && Math.abs(p - pl.now) <= (tr ? REACH : 7) * (slow ? rate : 1), v = this._view;
+    this._t = t;
+    if (live) this._reach(from, p, pl.now, home);
     const held = this._stop?.id, got = slow ? near || null : this._catch(p, t, near, all, home);
     if (slow) {
       if (got && got.id !== held) this._feel();
@@ -4877,7 +4879,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.15.3" : "dev";
+var VERSION = true ? "0.15.4" : "dev";
 var TAG = "simple-status-card";
 var esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -4896,6 +4898,7 @@ var RETRY = [30, 120, 600];
 var starting = (h) => h?.config?.state === "NOT_RUNNING" || h?.config?.state === "STARTING";
 var PULL = 16;
 var LEAST2 = 8;
+var LOUD = 150;
 var PIC = 34;
 var DOT = 9;
 var CLEAR = 11.5;
@@ -4995,6 +4998,10 @@ var SimpleStatusCard = class extends HTMLElement {
     this._stop = null;
     this._at = null;
     this._met = /* @__PURE__ */ new Set();
+    this._off = false;
+    this._in = false;
+    this._loud = 0;
+    this._t = 0;
     this._ago = 0;
     this._turning = 0;
     this._due = 0;
@@ -5727,6 +5734,7 @@ var SimpleStatusCard = class extends HTMLElement {
     this._x = x;
     this._turnAt(px, r.width);
     if (z.on && (z.a > start && px <= ENDS && px < z.x - SLIP || !z.last && px >= r.width - ENDS && px > z.x + SLIP)) this._shrink(true);
+    this._t = t;
     const moved = this._drag !== null && !z.on && (this._rest === null || Math.abs(x - this._rest) > STILL2), wait = (ms) => {
       clearTimeout(this._dwell);
       this._dwell = setTimeout(() => this._expand(), ms);
@@ -5747,7 +5755,9 @@ var SimpleStatusCard = class extends HTMLElement {
       const hit = at3 || this._trip.out && last2 && !on ? null : on || late2.filter(([a, b]) => px >= X(a) - NEAR3 && px <= X(b) + NEAR3).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px) - Math.abs(X((q[2] + q[3]) / 2) - px))[0];
       const all2 = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, r: reach2.get(s.key), key: s.key, dot: s.dot })), ...late2.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), r: NEAR3, late: l }))];
       const under2 = at3 ? all2.find((s) => s.key === at3.key) : hit ? all2.find((s) => s.late === hit) : null;
-      const home2 = !under2 && this._trip.out && edge, stop = this._catch(px, t, under2, all2, home2);
+      const home2 = !under2 && this._trip.out && edge;
+      if (this._trip.out) this._reach(this._at, px, r.width, home2 || last2);
+      const stop = this._catch(px, t, under2, all2, home2);
       if (stop && stop.key !== void 0) {
         if (moved && stop.dot) wait(SOONER);
         return this._choose(stop.key, stop.dot);
@@ -5766,6 +5776,11 @@ var SimpleStatusCard = class extends HTMLElement {
     const amber = (t2) => late.some(([a, b]) => t2 >= a && t2 <= b);
     const from = this._at, stood = this._stop?.id, dots = (this._dots || []).filter((d) => !(amber(at2) && !amber(d.t))), under = dots.filter((d) => Math.abs(d.x - px) <= reach).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
     const home = now >= start && now <= end ? this._isNow(px, X(now), this._scrub === null ? null : X(this._scrub), [...dots.map((d) => d.x), ...(this._next?.soon || []).map((s) => X(s.t))]) : this._homed = false;
+    if (now >= start && now <= end) this._reach(from, px, X(now), home);
+    else {
+      this._in = false;
+      this._off = true;
+    }
     const all = dots.map((d) => ({ id: d.key, a: d.x, b: d.x, r: reach, dot: d })), dot = this._catch(px, t, under && !home ? all.find((s) => s.dot === under) : null, all, home || !under && Math.abs(T - now) < 300)?.dot;
     const near = [...(this._next?.soon || []).map((s) => ({ t: s.t })), ...lone ? [{ t: box }] : []].filter((c) => c.t >= start && c.t <= start + 86400 && Math.abs(c.t - T) <= snap).sort((a, b) => Math.abs(a.t - at2) - Math.abs(b.t - at2))[0];
     this._scrub = dot ? dot.t : home || Math.abs(T - now) < 300 ? null : near?.t ?? T;
@@ -5937,8 +5952,8 @@ var SimpleStatusCard = class extends HTMLElement {
   }
   /**
    * The line is felt under the finger, where the Home Assistant app can give a tick: one firm tick as the finger comes to
-   * a thing on it, or passes one. Nothing else is felt (no hours, not now, not the line that stretches), so a tick
-   * always means that something is there. What is caught ticks when it is caught (see _catch); this is for the rest of
+   * a thing on it, or passes one. No hours are felt, nor the line that stretches, so a tick
+   * always means that something is there; and now has a feel of its own (see _reach). What is caught ticks when it is caught (see _catch); this is for the rest of
    * what stands on the day line. from, a: where the finger was and is, px; felt: it has ticked already for this move.
    */
   _meet(from, a, felt, things) {
@@ -5946,9 +5961,26 @@ var SimpleStatusCard = class extends HTMLElement {
     if (!felt && met.some((s) => !had.has(s.id))) this._feel();
     this._met = new Set(things.filter((s) => (had.has(s.id) || met.includes(s)) && s.a - a <= STILL2 && a - s.b <= STILL2).map((s) => s.id));
   }
-  _feel() {
+  /**
+   * Now is felt as two beats, unlike the one tick of a thing: as the finger comes back to it, and as it flies past it in
+   * one move, however fast. Not when the finger comes down there or sets out from it: only once it has been well away.
+   * from, a: where the finger was and is, at: where now is, px; home: it is drawn in by now.
+   */
+  _reach(from, a, at2, home) {
+    if (from !== null && this._off && !this._in && (home || (from - at2) * (a - at2) < 0)) {
+      this._feel(true);
+      this._off = false;
+    }
+    if (from === null) this._off = false;
+    if (Math.abs(a - at2) > PULL) this._off = true;
+    this._in = home;
+  }
+  _feel(now = false) {
+    const t = this._drag !== null ? this._t : performance.now();
+    if (now) this._loud = t + LOUD;
+    else if (t < this._loud) return;
     try {
-      this.dispatchEvent(new CustomEvent("haptic", { detail: "medium", bubbles: true, composed: true }));
+      this.dispatchEvent(new CustomEvent("haptic", { detail: now ? "success" : "medium", bubbles: true, composed: true }));
     } catch (_) {
     }
   }
