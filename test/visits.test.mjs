@@ -70,17 +70,27 @@ test("while somebody is home the household itself is left out: a door of the hou
     "person.b": [[NOW - 5 * DAY, "home"], [ago(4), "not_home"], [ago(3), "home"]], // Ben goes out for an hour: Ana is home
   };
   const m = house({ areas: { hall: "Hall", garage: "Garage", bed: "Bedroom", den: "Den" }, things, history, rec: rec([
-    file(10.02, "front_door", "person"),            // a minute before the front door is unlocked: one of them
+    file(10.01, "front_door", "person"),            // half a minute before the front door is unlocked: one of them, walking in
     file(9.5, "front_door", "person"),              // half an hour later: someone else
-    file(8.03, "driveway", "person"),               // the garage door opens
+    file(7.97, "driveway", "person"),               // the garage door has just opened
     file(7, "driveway", "person,open"),             // recorded because a door opened
     file(6.01, "side", "person"),                   // a bedroom's door is no way out of the house
     file(5.01, "yard", "person"),                   // nor is a window
-    file(4.02, "driveway", "person"), file(3.01, "driveway", "person"), // Ben leaving, and coming back
+    file(3.98, "driveway", "person"), file(3.01, "driveway", "person"), // Ben leaving, and coming back
     file(2, "doorbell", "ring,person,unlock"),      // rung: whoever opens
     file(1, "front_door", "ring"),
   ]) });
   assert.deepEqual(m.list(), [[ago(9.5), "seen", "Front door"], [ago(6.01), "seen", "Side"], [ago(5.01), "seen", "Yard"], [ago(2), "ring", "Doorbell"], [ago(1), "ring", "Front door"]]);
+});
+
+test("who stood outside a while before a door opened, or before one of them left, is a visitor: what they brought is fetched a minute later", () => {
+  const m = house({ areas: { hall: "Hall" }, things: { "lock.front": lock("Front door", used(6, 5.9)) }, history: { "lock.front": used(6, 5.9), "person.b": [[NOW - 5 * DAY, "home"], [ago(3), "not_home"], [ago(1), "home"]] }, rec: rec([
+    file(6.02, "front_door", "person"),  // 72 s before the door is unlocked
+    file(5.96, "front_yard", "person"),  // two minutes after it: one of them, come out
+    file(3.04, "front_door", "person"),  // Ben's phone goes two and a half minutes later
+    file(2.97, "driveway", "person"),    // and this is Ben
+  ]) });
+  assert.deepEqual(m.list(), [[ago(6.02), "seen", "Front door"], [ago(3.04), "seen", "Front door"]]);
 });
 
 test("one camera, again within ten minutes, is one visit: the caption that says something leads, and a ring makes it a ring", () => {
@@ -252,7 +262,7 @@ const parcel = ({ h = 2, till = null, said = [], files = [], opened = [], words 
 const pic = (...a) => `/media/local/bestnest/${NAME}/${file(...a)}`, brief = (m) => m.marks().map((e) => [e.t, e.kind, e.words]);
 
 test("a package that came while somebody was home: whoever was at the door's camera just before it brought it, also when the household opens a door right after", () => {
-  const m = parcel({ h: 2, said: [[2, "two boxes by the door"]], opened: [1.99], files: [file(2.03, "porch", "person"), file(2.02, "street_side", "person", "Street"), file(2.01, "garden", "person")] });
+  const m = parcel({ h: 2, said: [[2, "two boxes by the door"]], opened: [1.99], files: [file(2.03, "porch", "person"), file(2.02, "street_side", "person", "Street"), file(2, "garden", "person")] });
   const [a, ...rest] = m.marks();
   assert.deepEqual(rest, []);
   assert.deepEqual([a.t, a.end, a.box, a.kind, a.words, a.place], [ago(2.03), ago(2), ago(2), "package", "two boxes by the door", "Porch"]);

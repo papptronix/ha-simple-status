@@ -1,4 +1,4 @@
-// Simple Status 0.15.4 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.15.5 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -2077,6 +2077,7 @@ function slide(x, notches) {
 
 // src/visits.js
 var NEAR2 = 180;
+var ENTER2 = 45;
 var AGAIN2 = 600;
 var TWIN = 120;
 var STREET = /(?:^| )(?:street|side ?walk|pavement|road|neighbou?r)/;
@@ -2103,14 +2104,16 @@ function outdoors(w) {
 }
 function household(w) {
   const ways = w.units.filter(way);
-  return [...ways.flatMap((u) => w.line(u).filter(([, on], i, l) => on && i && l[i - 1][1] === false)), ...w.units.filter((u) => u.kind === "person").flatMap((u) => w.line(u).filter((r) => r[1] !== null).filter((r, i, l) => i && l[i - 1][1] !== r[1]))].map((r) => r[0]);
+  const moves2 = w.units.filter((u) => u.kind === "person").flatMap((u) => w.line(u).filter((r) => r[1] !== null).filter((r, i, l) => i && l[i - 1][1] !== r[1]));
+  return { opened: ways.flatMap((u) => w.line(u).filter(([, on], i, l) => on && i && l[i - 1][1] === false)).map((r) => r[0]), came: moves2.filter((r) => r[1]).map((r) => r[0]), went: moves2.filter((r) => !r[1]).map((r) => r[0]) };
 }
+var theirs = ({ opened, came, went }, t) => opened.some((x) => t - x <= NEAR2 && x - t <= ENTER2) || went.some((x) => t >= x && t - x <= NEAR2) || came.some((x) => Math.abs(x - t) <= NEAR2);
 function visits(w, from, now, trs = trips(w, from, now), { seen: seen2, free } = outdoors(w)) {
   const part = (t) => {
     const tr = trs.find((x) => t >= x.from && t <= x.to);
     return !tr ? "home" : t < tr.from + GOING ? "going" : !tr.out && t > tr.to - COMING ? "coming" : "out";
   };
-  const own = household(w), ours2 = (t) => own.some((x) => Math.abs(x - t) <= NEAR2);
+  const own = household(w), ours2 = (t) => theirs(own, t);
   const groups = [], last2 = /* @__PURE__ */ new Map();
   for (const x of seen2.filter((s) => s.t >= from && s.t <= now).sort((a, b) => a.t - b.t)) {
     const g2 = last2.get(x.cam);
@@ -2159,7 +2162,7 @@ function parcels(w, from, now, told2, rest, seen2) {
   const p = w.opts.package;
   if (!p?.entity) return;
   const said = w.parcels || [], came = w.series(p.entity).filter(([, s], i, l) => s === "on" && i > 0 && l[i - 1][1] === "off").map(([t]) => ({ t, what: "" }));
-  const all = [...said, ...came.filter((c) => !said.some((x) => Math.abs(x.t - c.t) < TWIN))].sort((a, b) => a.t - b.t), newest = all[all.length - 1], own = household(w), about2 = (a, b) => own.some((x) => x >= a && x <= b), door = /[?&]camera=([a-z0-9_]+)/i.exec(p.path || "")?.[1] || "";
+  const all = [...said, ...came.filter((c) => !said.some((x) => Math.abs(x.t - c.t) < TWIN))].sort((a, b) => a.t - b.t), newest = all[all.length - 1], own = Object.values(household(w)).flat(), about2 = (a, b) => own.some((x) => x >= a && x <= b), door = /[?&]camera=([a-z0-9_]+)/i.exec(p.path || "")?.[1] || "";
   for (const c of all) {
     if (c.t < from || c.t > now) continue;
     const near = (m) => c.t - (m.end ?? m.t) <= PARCEL && m.t - c.t <= TWIN, list2 = [...told2, ...rest].filter(near), had = list2.find((m) => m.kind === "package");
@@ -4879,7 +4882,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.15.4" : "dev";
+var VERSION = true ? "0.15.5" : "dev";
 var TAG = "simple-status-card";
 var esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;

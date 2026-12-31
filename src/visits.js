@@ -8,7 +8,8 @@ import { bare, brought, COMING, GOING, happened, headline, label, NOBODY, noted,
 import { cap } from "./say.js";
 import { inside, norm } from "./world.js";
 
-const NEAR = 180;  // seen this close to a door of the house opening, or to one of them coming or going: the household
+const NEAR = 180;  // seen this soon after a door of the house opened or one of them went, or this close to one of them coming: the household
+const ENTER = 45;  // seen this soon before a door opened: one of them, walking in. Later than that the door was opened to whoever stood there, or to fetch what they left
 const AGAIN = 600; // one camera, again within this: the same visit
 const TWIN = 120;  // a timeline's entry and a recording of one camera this close: one mark
 // A zone of a camera's picture that is not the home's own ground, by its name: who walks there is passing by.
@@ -50,24 +51,29 @@ function outdoors(w) {
   return { seen: (w.sightings || []).filter((x) => x.kind === "ring" || !indoors(x.place)).map((x) => ({ ...x, cam: x.place })), free: false };
 }
 
-/** When the household itself was at a door: one of the house that opened, a lock, one of them coming or going. */
+/** When the household itself was at a door: { opened: one of the house, or a lock, came: one of them got home, went }. */
 function household(w) {
   const ways = w.units.filter(way); // (a room's own door is no way out: who opens it is not on the way to a camera outside)
-  return [...ways.flatMap((u) => w.line(u).filter(([, on], i, l) => on && i && l[i - 1][1] === false)), ...w.units.filter((u) => u.kind === "person").flatMap((u) => w.line(u).filter((r) => r[1] !== null).filter((r, i, l) => i && l[i - 1][1] !== r[1]))].map((r) => r[0]);
+  const moves = w.units.filter((u) => u.kind === "person").flatMap((u) => w.line(u).filter((r) => r[1] !== null).filter((r, i, l) => i && l[i - 1][1] !== r[1]));
+  return { opened: ways.flatMap((u) => w.line(u).filter(([, on], i, l) => on && i && l[i - 1][1] === false)).map((r) => r[0]), came: moves.filter((r) => r[1]).map((r) => r[0]), went: moves.filter((r) => !r[1]).map((r) => r[0]) };
 }
+/** Whether someone seen outside at t was one of them, as far as their doors and phones tell: come out, gone, or on the way in. */
+const theirs = ({ opened, came, went }, t) => opened.some((x) => t - x <= NEAR && x - t <= ENTER) || went.some((x) => t >= x && t - x <= NEAR) || came.some((x) => Math.abs(x - t) <= NEAR);
 
 /**
  * Who came by between `from` and now, beside what the trips tell (trs: trips()):
  * [{ t, end, kind: "seen" | "ring", place, words, pics, path, open: a camera to open, of: what it was put together from }].
  * A person at a camera outside, or a ring (see outdoors). One camera again within ten minutes is the same visit. While
- * somebody is home the household is left out: a visit that began within three minutes of a door of the house, a lock or
- * the garage opening, or of one of them coming or going, and a recording made because a door opened. A ring always
- * counts, and so does who brought a package (see parcels).
+ * somebody is home the household is left out: a visit that began in the three minutes after a door of the house, a lock or
+ * the garage opened or one of them went, just before a door opened (they walk in), or within three minutes of one of them
+ * coming home, and a recording made because a door opened. Who stood there a while before a door opened, or before one of
+ * them left, is a visitor: a courier's box is fetched a minute later. A ring always counts, and so does who brought a
+ * package (see parcels).
  */
 export function visits(w, from, now, trs = trips(w, from, now), { seen, free } = outdoors(w)) {
   // The house stood empty ("out"), the household was just leaving it or about to be back (as a trip takes it), or somebody was home.
   const part = (t) => { const tr = trs.find((x) => t >= x.from && t <= x.to); return !tr ? "home" : t < tr.from + GOING ? "going" : !tr.out && t > tr.to - COMING ? "coming" : "out"; };
-  const own = household(w), ours = (t) => own.some((x) => Math.abs(x - t) <= NEAR);
+  const own = household(w), ours = (t) => theirs(own, t);
   const groups = [], last = new Map();
   for (const x of seen.filter((s) => s.t >= from && s.t <= now).sort((a, b) => a.t - b.t)) {
     const g = last.get(x.cam);
@@ -121,7 +127,7 @@ export function marks(w, from, now) {
 function parcels(w, from, now, told, rest, seen) {
   const p = w.opts.package; if (!p?.entity) return;
   const said = w.parcels || [], came = w.series(p.entity).filter(([, s], i, l) => s === "on" && i > 0 && l[i - 1][1] === "off").map(([t]) => ({ t, what: "" }));
-  const all = [...said, ...came.filter((c) => !said.some((x) => Math.abs(x.t - c.t) < TWIN))].sort((a, b) => a.t - b.t), newest = all[all.length - 1], own = household(w), about = (a, b) => own.some((x) => x >= a && x <= b), door = /[?&]camera=([a-z0-9_]+)/i.exec(p.path || "")?.[1] || "";
+  const all = [...said, ...came.filter((c) => !said.some((x) => Math.abs(x.t - c.t) < TWIN))].sort((a, b) => a.t - b.t), newest = all[all.length - 1], own = Object.values(household(w)).flat(), about = (a, b) => own.some((x) => x >= a && x <= b), door = /[?&]camera=([a-z0-9_]+)/i.exec(p.path || "")?.[1] || "";
   for (const c of all) {
     if (c.t < from || c.t > now) continue;
     const near = (m) => c.t - (m.end ?? m.t) <= PARCEL && m.t - c.t <= TWIN, list = [...told, ...rest].filter(near), had = list.find((m) => m.kind === "package");

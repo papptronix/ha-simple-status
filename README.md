@@ -182,7 +182,7 @@ someone is home** for the outside cameras in its options.
 With a package sensor under `package`, its picture stands under a calm sentence for as long as the package lies there; touch
 it and the page you chose opens. The line keeps every delivery of the day, also those that came while you were home: who
 brought it, with their picture where your cameras have one (Best Nest Camera), else the package itself. The household is
-usually left out of who came by, by the doors that open. A courier is not, also when you open the door right after them.
+usually left out of who came by, by the doors that open. A courier is not, also when you open the door a minute after them.
 A sensor whose attributes say when the newest package was seen (`seen_at`) and what it is (`what`) is told in those words,
 and one more beside the first is a delivery of its own.
 
