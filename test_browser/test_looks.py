@@ -23,6 +23,10 @@ def said(pg):
     return pg.evaluate(SAID)
 
 
+def read(pg):
+    return [" ".join(x.split()) for x in said(pg)]
+
+
 def move(pg, *path, hold=0, lift=True):
     """A finger, from one place to the next, in shares of the page."""
     size = pg.viewport_size
@@ -42,7 +46,7 @@ def move(pg, *path, hold=0, lift=True):
 @pytest.mark.parametrize("size", SIZES)
 def test_all_that_is_said_is_in_sight(page, look, own, size):
     w, h = SIZES[size]
-    for moment in "ABDEFHIMOQRS":
+    for moment in "ABDEFHIMOQRSTX":
         pg = page(moment, engine="webkit", width=w, height=h, own=own, look=look)
         pg.wait_for_timeout(500)
         assert pg.evaluate(OUT) == [], moment
@@ -211,7 +215,7 @@ def test_one_line_hints_that_the_page_slides_and_nothing_moves_when_it_does(page
         pg = page(moment, engine="webkit", width=w, height=h, own=own, look="one-line")
         pg.wait_for_timeout(700)
         rest = pg.evaluate(HINT)
-        assert rest["dot"] and rest["marks"] == 1 and rest["size"] < 10, (moment, rest)  # a point, and only the line itself beside it
+        assert rest["dot"] and rest["size"] < 10 and (rest["marks"] > 3 if moment in "EH" else rest["marks"] == 1), (moment, rest)  # a point, and only the line itself beside it; with news of a time out, all that stands on it
         assert at is None or rest["at"] == at, (moment, rest)
         assert rest["slot"] is None or rest["slot"][1] < rest["y"], "nothing lies on it"
         if moment == "E":
@@ -492,3 +496,101 @@ def test_a_room_without_power_is_the_sentence_and_the_rest_is_under_what_was_che
     b = pg.locator("simple-status-card .slot button[data-act=always]")
     assert b.inner_text() == "Always snooze in the evening" and b.bounding_box()["height"] >= 44
     assert b.evaluate("(e) => getComputedStyle(e).boxShadow") != "none" and pg.evaluate(OUT) == []
+
+
+AWAY = """() => { const r = card.shadowRoot, on = (e) => !!e && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }), box = (q) => { const e = r.querySelector(q), b = on(e) && e.getBoundingClientRect(); return b ? [b.left, b.top, b.right, b.bottom].map(Math.round) : null; };
+  return { shot: box('.slot .shot'), go: box('.slot .go'), line: box('.line .track'), und: box('.und'), pics: [...r.querySelectorAll('.marks .ev')].filter(on).map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)]; }) }; }"""
+
+
+@OWN
+@pytest.mark.parametrize("size", SIZES)
+def test_one_line_away_shows_who_came_also_over_what_was_left(page, own, size):
+    """A door left unlocked does not push the visits off the screen: the newest large, all of them on the line, the button in its place."""
+    w, h = SIZES[size]
+    pg = page("H", engine="webkit", width=w, height=h, own=own, look="one-line")
+    pg.wait_for_timeout(700)
+    rest = pg.evaluate(AWAY)
+    head, line = read(pg)
+    assert head == "The back door is still unlocked" and line.startswith("For 5 h 55 min. 2:12") and "raking" in line
+    assert len(rest["pics"]) == 3 and rest["shot"] and rest["go"], rest
+    (l, t, r, b), go = rest["shot"], rest["go"]
+    assert min(r - l, b - t) >= (80 if size == "zoomed" else 100) and t >= rest["und"][3] - (999 if size == "sideways" else 0), "the picture is one, and lies on no word"
+    assert go[3] <= rest["line"][1] - 10 and (go[1] >= b or go[0] >= r) and go[3] - go[1] >= 44, "the button lies on nothing"
+    # A finger that slides finds each of them, and what stands there stays as large as it was.
+    move(pg, (0.6, 0.55), (0.45, 0.55), lift=False)
+    pg.wait_for_timeout(500)
+    then = pg.evaluate(AWAY)
+    assert then["line"] == rest["line"] and then["go"] is None
+    if then["shot"]:
+        assert then["shot"][2] - then["shot"][0] == r - l and then["shot"][3] == b, (rest, then)
+    pg.mouse.up()
+    pg.wait_for_timeout(300)
+    assert pg.evaluate(CALLS) == []
+
+
+def test_one_line_away_a_touch_on_the_line_shows_what_stands_there(page):
+    pg = page("H", engine="webkit", width=370, height=700, own=True, look="one-line")
+    pg.wait_for_timeout(700)
+    pics = pg.evaluate(AWAY)["pics"]
+    pg.mouse.click((pics[0][0] + pics[1][0]) / 2, pics[0][1])
+    pg.wait_for_timeout(400)
+    assert read(pg)[0].startswith("The back door"), "between them a touch means nothing"
+    pg.mouse.click(*pics[0])
+    pg.wait_for_timeout(500)
+    first = read(pg)
+    assert first[1].startswith("10:24 AM Someone walking a dog past")
+    pg.mouse.click(*pics[1])
+    pg.wait_for_timeout(500)
+    assert read(pg)[1].startswith("12:41")
+    pg.mouse.click(60, 20)
+    pg.wait_for_timeout(500)
+    assert read(pg)[0].startswith("The back door") and pg.evaluate(CALLS) == []
+
+
+@pytest.mark.parametrize("pictures", [True, False])
+def test_one_line_away_a_flick_puts_the_news_away_and_not_what_was_left(page, pictures):
+    pg = page("H", engine="webkit", width=370, height=700, own=True, look="one-line")
+    if not pictures:
+        pg.evaluate("() => { card._picOf = () => null; card._refresh(); }")
+    pg.wait_for_timeout(700)
+    was = pg.evaluate(AWAY)
+    x1, y1, x2, y2 = was["shot"] or was["und"]
+    x, y = (x1 + x2) / 2 / 370, (y1 + y2) / 2 / 700
+    assert bool(was["shot"]) == pictures
+    move(pg, (was["go"][0] / 370 + 0.05, (was["go"][1] + 9) / 700), (0.5, 0.05))
+    assert pg.evaluate(AWAY)["shot"] == was["shot"] and pg.evaluate(CALLS) == [], "from the button up is no flick"
+    move(pg, (x, y), (x, 0.01))
+    pg.wait_for_timeout(600)
+    now = pg.evaluate(AWAY)
+    assert read(pg) == ["The back door is still unlocked", "For 5 h 55 min"] and now["shot"] is None and now["go"] and now["pics"] == []
+    assert pg.evaluate(CALLS) == ["set_value"]
+    pg.wait_for_timeout(1000)
+    pg.get_by_role("button", name="Lock the back door").click()
+    pg.wait_for_timeout(900)
+    pg.get_by_role("button", name="Tap again to lock the back door").click()
+    pg.wait_for_timeout(300)
+    assert pg.evaluate(CALLS) == ["set_value", "lock"]
+
+
+def test_one_line_away_the_news_is_cleared_by_a_word_where_the_card_shares_its_page(page):
+    pg = page("H", engine="webkit", width=370, height=700, look="one-line")
+    pg.wait_for_timeout(700)
+    pg.get_by_role("button", name="Clear", exact=True).click()
+    pg.wait_for_timeout(600)
+    assert read(pg)[0].startswith("The back door") and pg.evaluate(AWAY)["shot"] is None and pg.evaluate(CALLS) == ["set_value"]
+    pg = page("H", engine="webkit", width=370, height=700, own=True, look="one-line")
+    pg.wait_for_timeout(700)
+    assert pg.get_by_role("button", name="Clear", exact=True).count() == 0
+    pg.locator("simple-status-card .more").click()
+    pg.wait_for_timeout(600)
+    assert pg.evaluate(AWAY)["shot"] is None and pg.get_by_role("button", name="2 visits, a package").count() == 1
+    pg.get_by_role("button", name="Clear what is new").click()
+    pg.wait_for_timeout(600)
+    assert pg.evaluate(AWAY)["shot"] is None and pg.evaluate(CALLS) == ["set_value"]
+
+
+def test_one_line_away_and_nothing_new_stays_empty(page):
+    pg = page("F", engine="webkit", width=370, height=700, own=True, look="one-line")
+    pg.wait_for_timeout(700)
+    now = pg.evaluate(AWAY)
+    assert now["shot"] is None and now["go"] is None and now["pics"] == [] and pg.evaluate(HINT)["marks"] == 1

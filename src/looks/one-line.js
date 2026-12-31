@@ -3,13 +3,15 @@
 // in the caret, which opens all that was checked. The one thing is the button that puts it right, else the picture of what is new, else nothing.
 // Of the day only a hint stands at the foot, except in danger: a point that is now, with the line fading away beside it. A
 // finger that slides sideways, anywhere on the page, draws the line out of it, and the full stop of the sentence comes down as its dot.
+// While there is news of a time out (the attribute trail) nothing of it has to be looked for: its line stands there with its pictures,
+// and the newest one large, also over the button of what was left to put right.
 import { foremost, kinds } from "../trip.js";
 import { carry, fresh, letGo, starts, still } from "./flick.js";
 export const STYLE = `
 :host([look="one-line"]) ha-card { --gold: #9A6C0C; --goldink: #1D1B18; --mark: var(--gold); --late: var(--gold); --rule: #DCD5C6; }
 :host([look="one-line"]) ha-card.night { --gold: #E9B949; --goldink: #F1ECE2; --rule: #303134; }
 :host([look="one-line"]) ha-card.alarm { --gold: #FFF6EE; --goldink: #FFF6EE; }
-:host([look="one-line"]) .screen { height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); min-height: 340px; } :host([look="one-line"]) .wide { min-height: 0; } :host([look="one-line"]:not([open])) .screen:not(:has(.slot.fill)) { height: auto; min-height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); } :host([look="one-line"]:not([open])) .screen:not(:has(.slot.fill)) .wide { flex: 1 0 auto; } /* (large letters on a small screen: the page is as long as what it says) */ :host([look="one-line"]:not([own])) .screen { padding-bottom: 22px; } :host([look="one-line"]:not([own])) .line { margin-bottom: 10px; }
+:host([look="one-line"]) .screen { height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); min-height: 340px; } :host([look="one-line"]) .wide { min-height: 0; } :host([look="one-line"]:not([open])) .screen:not(:has(.slot.fill)) { height: auto; min-height: max(340px, var(--simple-status-height, min(560px, calc(100dvh - 190px)))); } :host([look="one-line"]:not([open])) .screen:not(:has(.slot.fill)) .wide { flex: 1 0 auto; } /* (large letters on a small screen: the page is as long as what it says) */ :host([look="one-line"]:not([own])) .screen { padding-bottom: 22px; } :host([look="one-line"]:not([own])) .line { margin-bottom: 10px; }
 /* One typeface, two sizes: the sentence, and all the rest. */
 :host([look="one-line"]) .screen { --s: min(12.2cqi, 9vh); --r: clamp(17px, 3.4cqi, 20px); padding-top: 22px; padding-bottom: 10px; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: default; }
 :host([look="one-line"]) :is(.hr, .why, .saw, p.body, .also, .list li, .cap, .does, .cap button, .list .pick span) { font: 400 var(--r)/1.38 ui-serif, "New York", "Iowan Old Style", Georgia, serif; letter-spacing: -.003em; color: var(--soft); }
@@ -40,14 +42,22 @@ export const STYLE = `
 :host([look="one-line"]) .cap b { font-weight: 400; } :host([look="one-line"]) .does { margin-top: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 20px; }
 /* The day: there while it is measured, in the place of the one thing. */
 :host([look="one-line"]) .line { position: absolute; left: var(--side); right: var(--side); bottom: 2px; pointer-events: none; }
-:host([look="one-line"]) .line .marks { --hr: 46px; opacity: 0; transition: opacity .22s, --hr .36s cubic-bezier(.3,.7,.3,1); } :host([look="one-line"][day]) .line .marks { --hr: 1500px; } :host([look="one-line"]:not([tone="alarm"])) .line .marks { opacity: 1; }
+:host([look="one-line"]) .line .marks { --hr: 46px; opacity: 0; transition: opacity .22s, --hr .36s cubic-bezier(.3,.7,.3,1); } :host([look="one-line"]:is([day], [trail])) .line .marks { --hr: 1500px; } :host([look="one-line"]:not([tone="alarm"])) .line .marks { opacity: 1; }
 :host([look="one-line"]) .line .marks:not(.wide) { --a: calc(var(--hx, 100%) - var(--hr)); --b: calc(var(--hx, 100%) + var(--hr)); -webkit-mask-image: linear-gradient(90deg, transparent var(--a), #000 calc(var(--a) + 44px), #000 calc(var(--b) - 44px), transparent var(--b)); mask-image: linear-gradient(90deg, transparent var(--a), #000 calc(var(--a) + 44px), #000 calc(var(--b) - 44px), transparent var(--b)); margin: 0 -18px; border: solid transparent; border-width: 0 18px; }
-:host([look="one-line"]) .marks > * { transition: opacity .22s; } :host([look="one-line"]:not([tone="alarm"]):not([day])) .marks > :not(.track) { opacity: 0; } :host([look="one-line"]:not([tone="alarm"]):not([day])) .track { background: var(--soft); opacity: .8; }
+:host([look="one-line"]) .marks > * { transition: opacity .22s; } :host([look="one-line"]:not([tone="alarm"], [day], [trail])) .marks > :not(.track) { opacity: 0; } :host([look="one-line"]:not([tone="alarm"], [day], [trail])) .track { background: var(--soft); opacity: .8; }
 :host([look="one-line"]) .knob { visibility: hidden; transition: width .14s, height .14s, margin .14s, top .14s, box-shadow .14s; }
 :host([look="one-line"][day]) .line .marks { opacity: 1; }
 :host([look="one-line"][day]) .knob { visibility: visible; } :host([look="one-line"]:not([tone="alarm"]):not([day])) .knob, :host([look="one-line"]:not([tone="alarm"]):not([day])) .knob.lens { visibility: visible; top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; background: var(--soft); box-shadow: none; }
 :host([look="one-line"]) :is(.hours, .name) { display: none; }
 :host([look="one-line"][day]) .wide, :host([look="one-line"]:not([tone="alarm"])) .wide { padding-bottom: 66px; } /* (the line has its room at rest already: nothing moves when it comes) */ :host([look="one-line"][touch]:not([past])) .slot:not(.fill) { visibility: hidden; } /* (a finger at now: the button waits for it to be lifted) */
+/* A picture and a button: the button stays at the foot, and the picture is as large under a finger as it was at rest. */
+:host([look="one-line"][hand]) .slot.fill { flex: 1 1 auto; margin-bottom: 0; } :host([look="one-line"][hand]) .slot.fill .shot { flex: 0 1 104cqi; } :host([look="one-line"][hand]) .slot.fill .row { margin-top: auto; padding-top: 14px; } :host([look="one-line"][hand]) .slot.fill .cap + .row { padding-top: 0; }
+:host([look="one-line"][hand]) .slot.fill:not(:has(.row)) { padding-bottom: var(--hand, 72px); } :host([look="one-line"][touch]:not([past])) .slot.fill :is(.row, .cap) { visibility: hidden; }
+/* On a low screen the picture would be a strip with nobody's face in it: there the button stands beside it. */
+@media (max-height: 760px) and (max-aspect-ratio: 1/1) {
+  :host([look="one-line"][hand]) .slot.fill { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) clamp(92px, 35%, 116px); column-gap: 12px; padding-bottom: 0 !important; min-height: 84px; } :host([look="one-line"][hand]) .slot.fill .shot { grid-area: 1 / 1 / 3 / 2; height: 100%; width: 100%; }
+  :host([look="one-line"][hand]) .slot.fill:has(.row) .row { grid-area: 2 / 2; padding: 0; } :host([look="one-line"][hand]) .slot.fill .cap { grid-area: 1 / 2; align-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin: 0 4px 16px; font-size: 15px; text-align: right; } :host([look="one-line"][hand]) .slot.fill .go { font-size: 17px; padding: 8px 10px; min-height: 64px; }
+}
 :host([look="one-line"]) .ev.sel { box-shadow: 0 0 0 2.5px var(--bg); }
 :host([look="one-line"]) .track { height: 1px; } :host([look="one-line"]) .seg.in, :host([look="one-line"]) .seg.out { top: 35.5px; height: 1px; border-radius: 0; background: var(--soft); } :host([look="one-line"]) .seg.late { top: 34.5px; height: 3px; background: var(--ink); } :host([look="one-line"]) .line .ev.bad { background: var(--ink); }
 :host([look="one-line"]) .knob, :host([look="one-line"]) .knob.lens, :host([look="one-line"]) .knob.lens.small { background: var(--gold); top: 28px; width: 16px; height: 16px; margin-left: -8px; box-shadow: 0 0 0 4px var(--bg); }
@@ -123,7 +133,15 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     const why = said.tone === "note" ? plain(of(html, "why")).split(/(?<=\.) /).slice(1) : [], body = lines(html), on_ = card._sub.words.filter((w) => !/^Out |^since /.test(plain(w)));
     const rows = card._checked(said).replace(/^<ul class="list">|<\/ul>$/g, "").replace(/ · /g, ", ").replace(/\.<\/span><\/li>/g, "</span></li>");
     const next = n && !trip?.out && said.tone === "calm" ? `${esc(cap(n.say))} ${/^around /.test(n.at) ? "" : "at "}${n.at}` : "", put = trip && news.length && said.tone === "calm" ? `<button class="u" data-act="seen">Clear what is new</button>` : lies(card) ? `<button class="u" data-act="seen">Put the picture of the package away</button>` : trip && news.length ? `<button class="u" data-act="fresh">${bare(plain(card._tripTitle(said, now, { h12: true })))}</button>` : "";
-    return `<ul class="list">${[...why, ...body, body.length || said.tone === "note" ? cap(join(on_)) : ""].map((x) => li(bare(x))).join("")}${rows}${li(next)}${li(put)}</ul>`;
+    const away = put && said.tone === "note" && trip && !news.some((e) => e.going) ? `<button class="u" data-act="seen">Clear what is new</button>` : "";
+    return `<ul class="list">${[...why, ...body, body.length || said.tone === "note" ? cap(join(on_)) : ""].map((x) => li(bare(x))).join("")}${rows}${li(next)}${li(put)}${li(away)}</ul>`;
+  };
+  /** The newest thing of a time out, as it is shown at rest: its hour and what the camera saw, for the grey line, and its picture. */
+  const last = (card, now, o) => {
+    const e = card._events[card._chosen()], pick = card._pick; if (!e || e.cleared) return null;
+    card._pick = e.key; const at = card._picked(now, o)?.when || ""; card._pick = pick;
+    const s = card._shot(e, false, card._world.tz, o), shot = s.shot ? { ...s.shot, line: "", of: e.key } : null;
+    return { grey: `${lead(at.replace(/^(\d+:\d+) [AP]M$/, "$1"))}${shot ? esc(shot.what) : s.say}`, shot };
   };
   P._gone = function (said, nx, now, o) {
     const open = this._view.open, [h, s] = _gone.call(this, said, nx, now, o), x = this._sub, v = this._view, news = this._news;
@@ -137,14 +155,19 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     }
     if (v.note) grey = esc(v.note.replace(/\.$/, ""));
     const head = h1(h) + und(this, grey);
+    if (v.note && !v.open && !v.sel && s && !s.shot && !s.keys?.length && !s.step) { const l = news.length ? last(this, now, o) : null; if (l?.shot) return [head, { ...s, shot: l.shot }]; } // (a word about what was just done takes no picture away)
     if (v.open !== "checked") return [head, news.length && !this.hasAttribute("own") && !this._stale && !news.some((e) => e.going) && !s?.keys?.length && !s?.step ? { say: "", keys: [], ...s, link: ["seen", "Clear"] } : s]; // (where no flick is: the word)
     return [head + all(this, said, now, h), s?.keys?.length || s?.step ? s : null];
   };
   P._now = function (said, nx, now, o) {
-    const [h, s] = _now.call(this, said, nx, now, o), v = this._view, x = this._sub, held = !!x.when;
+    const was = _now.call(this, said, nx, now, o), h = was[0], v = this._view, x = this._sub, held = !!x.when; let s = was[1];
+    x.both = false;
     if (said.tone === "alarm") return [h1(h) + und(this, bare(plain(of(h, "body"))), false), s];
     const temp = x.words[x.words.length - 1], busy = lines(h).map(short), who = x.words[0], some = x.words.slice(1, -1).filter((w) => /offline/.test(plain(w)));
     let grey = held ? `${lead(x.when)}${temp || ""}` : said.tone === "note" ? bare(plain(of(h, "why")).split(/(?<=\.) (?=[A-Z])/)[0] || "") || join(x.words) : join([...busy, came(this, now, o.h12), ...(busy.length ? [] : [who]), ...some, x.words.length > 1 ? temp : ""]);
+    // Something was left to put right, and there is news of the time out: both. How long it has been so, then who came last.
+    const live = !this._stale && this._hass.connected !== false, l = said.tone === "note" && live && !held && this._trip && this._news.length && !v.open && !v.sel ? last(this, now, o) : null;
+    if (l) { const why = bare(plain(of(h, "why")).split(/(?<=\.) (?=[A-Z])/)[0] || ""); x.both = true; grey = `${why ? `${why}. ` : ""}${l.grey}`; if (l.shot) s = { say: "", keys: [], ...s, shot: l.shot }; if (!this.hasAttribute("own") && !this._news.some((e) => e.going) && !s?.link) s = { say: "", keys: [], ...s, link: ["seen", "Clear"] }; }
     if (v.note) grey = esc(v.note.replace(/\.$/, ""));
     const head = h1(h) + und(this, first(grey), !this._stale && !held);
     if (v.open === "list") return [head + this._list(said), s];
@@ -199,6 +222,9 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     // The page opens with the day for a moment, and its dot becomes the full stop: that is where it is found again.
     if (!x.met && q(".fs")) { x.met = true; if (!still() && !q(".go")) { x.hello = true; setTimeout(() => { x.hello = false; this._refresh(); }, 380); } }
     const out = this._drag !== null || this._scrub !== null || this._pick !== null || !!x.hello;
+    // News of a time out: its line stands there at rest too. And how much room the button under the picture has: kept while a finger is on the line.
+    this.toggleAttribute("trail", !!this._trip && !!this._news?.length && this._said?.tone !== "alarm" && !this._stale);
+    if (this._drag === null && this._scrub === null && this._pick === null) { const row = q(".slot.fill .row"), hand = !!row && !!q(".slot.fill .shot"); this.toggleAttribute("hand", hand); if (hand) q(".slot").style.setProperty("--hand", `${(row.offsetHeight + (q(".slot .cap")?.offsetHeight || 0)).toFixed(0)}px`); }
     if (out !== x.out) { const first = x.out === null; x.out = out; this.toggleAttribute("day", out); if (!first) fly(q(out ? ".knob" : ".fs"), from, out ? 260 : 380); }
     return r;
   };
@@ -211,7 +237,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     if (this._sub.page === page) return r;
     this._sub.page = page;
     let g = null;
-    const row = () => this.shadowRoot.querySelector(".line").getBoundingClientRect(), onLine = (y) => this.hasAttribute("day") && !this._sub.hello && y > row().top - 6;
+    const row = () => this.shadowRoot.querySelector(".line").getBoundingClientRect(), shows = () => this.hasAttribute("day") || this.hasAttribute("trail"), onLine = (y) => shows() && !this._sub.hello && y > row().top - 6;
     // The first few pixels only make it a slide: the dot sets out from where it stands, without a jump, and has soon made up for them. So a
     // finger that comes back to where it came down has the dot back where it was.
     const went = (d) => { const m = Math.abs(d); return m <= 9 ? 0 : d - Math.sign(d) * 9 * Math.exp((9 - m) / 24); };
@@ -255,7 +281,12 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     page.addEventListener("touchmove", (e) => { if (g && (g.mode === "time" || g.mode === "away") && e.cancelable) e.preventDefault(); }, { passive: false }); // (a finger that has the day has only the day)
     page.addEventListener("click", (e) => { if (this._sub.slid) { this._sub.slid = false; e.stopPropagation(); e.preventDefault(); } }, true); // (what ends a slide is no tap)
     page.addEventListener("click", (e) => { // a tap: on the line, what stands there; anywhere else (not on a button), back to now
-      if (!this._world || (this._scrub === null && this._pick === null)) return;
+      if (!this._world) return;
+      if (this._scrub === null && this._pick === null) { // at rest: only on a thing that stands there, never on the line between them
+        const x = e.clientX - row().left, s = this.hasAttribute("trail") && onLine(e.clientY) && !this._stale ? [...(this._spots || [])].sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0] : null;
+        if (s && Math.abs(s.x - x) <= 24) { this._stop = null; this._at = null; this._sub.run = null; this._choose(s.key, s.dot || null); }
+        return;
+      }
       if (onLine(e.clientY)) { this._sub.run = null; this._stop = null; this._at = null; this._met = new Set(); this._scrubTo(e.clientX, performance.now()); this._letGo(); this._refresh(); return; }
       if (!e.composedPath().some((n) => n.dataset && n.dataset.act)) this._letGo(0);
     });

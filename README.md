@@ -33,7 +33,7 @@
 
 <p align="center"><img src="docs/screens.png" alt="Simple Status on three phones: a calm evening with “68° → 70°” touched and the thermostat's minus and plus in the button's place; bedtime, “The back door is still unlocked, and the garage lights are still on”, with one button, “Lock up, lights off”; and water at the kitchen sink on red, with “Shut off the water”" width="800"></p>
 
-<p align="center"><img src="docs/away.png" alt="Simple Status while nobody is home, on three phones: “All quiet.” on a quiet morning; “2 visits, a package.”, “2:12 Gardener raking by the fence” and the picture; and back home in the evening, the same by night" width="800"></p>
+<p align="center"><img src="docs/away.png" alt="Simple Status while nobody is home, on three phones: “All quiet.” on a quiet morning; “2 visits, a package.”, the picture of the last visit, and all three of them on the line at the foot; and the same with the back door left unlocked: the sentence says so, the picture stays, and the button to lock it stands under it" width="800"></p>
 
 <p align="center"><img src="docs/foldable.png" alt="Simple Status on a foldable phone. Open on its side: the sentence on the left, and on the right “Back door unlocked since 9:30” with the buttons Lock and Snooze. Closed: nobody home, “2 visits, a package.”, and the picture of a driver leaving a box" width="800"></p>
 
@@ -45,7 +45,7 @@ What the card knows and says is the same in all of them. Choose under **Look** i
 
 | Look | What you see | What a finger does |
 |---|---|---|
-| **One line** (the default) | A sentence, one grey line with the most useful facts, and one thing under it: a button, a picture, or nothing. At the foot a dot with a bit of line that fades away: now, and a hint that the page slides | Slide sideways anywhere for the day; the gold full stop becomes its dot. Flick the picture up to put it away |
+| **One line** (the default) | A sentence, one grey line with the most useful facts, and one thing under it: a button, a picture, or nothing. At the foot a dot with a bit of line that fades away: now, and a hint that the page slides. While you are out and something happened, the whole line, with its pictures | Slide sideways anywhere for the day; the gold full stop becomes its dot. Flick the picture up to put it away |
 | **Pages** | The sentence, and a small dot for each thing that happened | Swipe right for the thing before, left to come back. Slide along the dots for the day. Flick the picture up to put it away |
 | **One thing** | Large words, a picture or a button, in the middle | Flick a picture to the side: the next one is behind it. Drag the dot at the foot for the day |
 | **Margin** | The hours of the day down the right edge | Slide a thumb along the edge; draw it inwards to go slower. The six days before today are at its top |
@@ -204,7 +204,9 @@ package, and any door that opened, and a dot for the small things. What is new s
   a scene did is left out, and so is what you did from the Home Assistant app.
 - **A leak or an alarm** that came and went, and the hours Home Assistant itself was not running, when that began within the days that are read.
 
-A door left unlocked, a house that gets cold or a danger still comes first. A flick (or **Clear**) puts away what you have
+A door left unlocked, lights left on or a house that gets cold still comes first: that is the sentence. In One line it does not
+push away who came by: the newest picture stands under it with its hour, the button that puts things right is there too, and
+all of the trip is on the line at the foot, to touch or to slide along. A danger has the screen to itself. A flick (or **Clear**) puts away what you have
 seen: the sentence then tells only what is new ("All quiet."), and the line keeps the rest as small dots that are still told
 when touched. With the two helpers under `store`, what is cleared or closed on one device is so on all of them, and for the
 sensor; without them, on that device alone. Back home, what happened stays for an hour, longer after a longer trip (about

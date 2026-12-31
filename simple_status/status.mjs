@@ -1,4 +1,4 @@
-// Simple Status 0.15.5 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.16.0 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -1412,9 +1412,9 @@ function reason(w, T, f, many, inside2) {
   const lead = many ? `${cap((f.u.label || f.u.name).replace(/^the /, ""))}: ${first}` : cap(first);
   return `${lead}${ev ? `; ${ev}` : ""}.`;
 }
-function because(w, T, told2, brief = false) {
+function because(w, T, told3, brief = false) {
   const h = local(T, w.tz).h, nights = h >= 18 || h < 6 ? "nights" : "days", ev = [];
-  for (const f of told2) {
+  for (const f of told3) {
     const st = STATE[f.group] || ["on", "off"], d = f.usual || (f.why === "night" ? daysLike(w, f.u, T) : null);
     if (f.why === "cold") ev.push({ f, text: chill(f) });
     else if (f.why === "power") ev.push({ f, text: gone(f, T, w) });
@@ -1426,14 +1426,14 @@ function because(w, T, told2, brief = false) {
   }
   if (!ev.length) return "";
   const most = (e) => e.n && e.k >= 0.7 * e.n;
-  if (brief && ev.every(most)) return `${told2.length > ev.length ? `${cap((ev[0].f.u.label || ev[0].f.u.name).replace(/^the /, ""))}: usually` : "Usually"} ${[...new Set(ev.map((e) => e.word))].join(" and ")} at this hour.`;
+  if (brief && ev.every(most)) return `${told3.length > ev.length ? `${cap((ev[0].f.u.label || ev[0].f.u.name).replace(/^the /, ""))}: usually` : "Usually"} ${[...new Set(ev.map((e) => e.word))].join(" and ")} at this hour.`;
   const [a, b] = ev, on = (e) => `${e.k} of ${e.of} ${nights}`;
-  if (told2.length === 2 && ev.length === 2 && a.n && a.n === b.n) {
+  if (told3.length === 2 && ev.length === 2 && a.n && a.n === b.n) {
     if (a.k === b.k) return `${cap(a.word === b.word ? a.word : `${a.word} and ${b.word}`)} at this hour on ${on(a)}.`;
     return `At this hour ${a.word} on ${a.k} and ${b.word} on ${on(b)}.`;
   }
   const line = a.n ? `${a.word} at this hour on ${on(a)}` : a.text;
-  return `${told2.length > 1 ? `${cap((a.f.u.label || a.f.u.name).replace(/^the /, ""))}: ${line}` : cap(line)}.`;
+  return `${told3.length > 1 ? `${cap((a.f.u.label || a.f.u.name).replace(/^the /, ""))}: ${line}` : cap(line)}.`;
 }
 function button(fix) {
   if (!fix.length) return null;
@@ -1511,8 +1511,8 @@ function people(w, T, x, h12) {
     return `Nobody\u2019s been home since ${days <= 0 ? clock(x.sinceAway, w.tz, { h12, ampm: false }) : since(x.sinceAway, T, w.tz, { h12 })}.`;
   }
   if (!home.length && !out.length) return "Who is home cannot be told.";
-  const told2 = [home.length && `${words2(home)} ${is(home)} home`, out.length && `${words2(out)} ${is(out)} out`].filter(Boolean).join(", ");
-  return `${told2}${unsure.length ? `; where ${words2(unsure)} ${is(unsure)} cannot be told` : ""}.`;
+  const told3 = [home.length && `${words2(home)} ${is(home)} home`, out.length && `${words2(out)} ${is(out)} out`].filter(Boolean).join(", ");
+  return `${told3}${unsure.length ? `; where ${words2(unsure)} ${is(unsure)} cannot be told` : ""}.`;
 }
 function whereabouts(w, T, x, h12) {
   const n = x.people.length, home = x.home.map((u) => u.name), out = x.out.map((u) => u.name);
@@ -2082,12 +2082,12 @@ var AGAIN2 = 600;
 var TWIN = 120;
 var STREET = /(?:^| )(?:street|side ?walk|pavement|road|neighbou?r)/;
 var FILE = /^(\d{2})(\d{2})(\d{2})\.([a-z0-9_]+)\.([a-z,]+)\.([A-Za-z0-9,_-]+)\.\d+\.\d+\.m[01]\.(jpg|webp|mp4)$/;
-function recorded(titles, day, t0, tz, told2 = {}) {
+function recorded(titles, day, t0, tz, told3 = {}) {
   const by = /* @__PURE__ */ new Map();
   for (const title of titles || []) {
     const m = typeof title === "string" ? FILE.exec(title) : null;
     if (!m || +m[1] > 23 || +m[2] > 59 || +m[3] > 59) continue;
-    const base = title.slice(0, title.lastIndexOf(".")), said = told2?.[`${day}/${base}`];
+    const base = title.slice(0, title.lastIndexOf(".")), said = told3?.[`${day}/${base}`];
     if (!by.has(base)) by.set(base, { t: wall(t0, +m[1] * 3600 + +m[2] * 60 + +m[3], tz), cam: m[4], kinds: m[5].split(","), zones: m[6].split(",").map((z) => z.replace(/^D-/, "").replace(/[-_]+/g, " ").trim()).filter((z) => /[A-Za-z]/.test(z)), day, base, words: typeof said === "string" ? said.split(" \xB7 ")[0].trim() : "", has: /* @__PURE__ */ new Set() });
     by.get(base).has.add(m[7]);
   }
@@ -2136,11 +2136,11 @@ function visits(w, from, now, trs = trips(w, from, now), { seen: seen2, free } =
   return out;
 }
 function marks(w, from, now) {
-  const trs = trips(w, from, now), told2 = trs.flatMap((tr) => happened(w, tr)).filter((e) => (e.end ?? e.t) >= from), saw = outdoors(w), seen2 = visits(w, from, now, trs, saw), rest = [];
+  const trs = trips(w, from, now), told3 = trs.flatMap((tr) => happened(w, tr)).filter((e) => (e.end ?? e.t) >= from), saw = outdoors(w), seen2 = visits(w, from, now, trs, saw), rest = [];
   const entries = w.nest ? noted(w.states[w.timeline]?.attributes?.entries, true) : [];
   const twin = (v, e) => v.of.some((r) => e.file ? e.file === `${r.day}/${r.base}` : (e.cam ? e.cam === r.cam : !!e.place && norm(e.place) === norm(r.cam)) && Math.abs(e.t - r.t) < TWIN);
   for (const v of seen2) {
-    const m = w.nest ? told2.find((e2) => (e2.of || []).some((x) => twin(v, x))) : null, e = m ? null : entries.find((x) => twin(v, x));
+    const m = w.nest ? told3.find((e2) => (e2.of || []).some((x) => twin(v, x))) : null, e = m ? null : entries.find((x) => twin(v, x));
     if (m) {
       m.pics = [.../* @__PURE__ */ new Set([...v.pics, ...m.pics])];
       m.path = v.path || m.path;
@@ -2154,18 +2154,18 @@ function marks(w, from, now) {
     const say2 = e && !e.no && !v.words ? { words: e.words, place: e.place || v.place } : {}, kind = e?.kind === "package" ? "package" : brought(v.kind, say2.words || v.words);
     rest.push({ ...v, ...say2, kind, key: `${v.kind}:${Math.round(v.t)}:${v.of[0].cam}` });
   }
-  for (const e of entries) if (e.kind === "package" && e.after && e.t >= from && e.t <= now && !told2.some((m) => m.kind === "package" && Math.abs(m.t - e.t) < TWIN)) rest.push({ ...e, end: e.t, of: [e], key: `package:${Math.round(e.t)}:${e.cam}` });
-  parcels(w, from, now, told2, rest, saw.seen);
-  return [...told2, ...rest].sort((a, b) => a.t - b.t);
+  for (const e of entries) if (e.kind === "package" && e.after && e.t >= from && e.t <= now && !told3.some((m) => m.kind === "package" && Math.abs(m.t - e.t) < TWIN)) rest.push({ ...e, end: e.t, of: [e], key: `package:${Math.round(e.t)}:${e.cam}` });
+  parcels(w, from, now, told3, rest, saw.seen);
+  return [...told3, ...rest].sort((a, b) => a.t - b.t);
 }
-function parcels(w, from, now, told2, rest, seen2) {
+function parcels(w, from, now, told3, rest, seen2) {
   const p = w.opts.package;
   if (!p?.entity) return;
   const said = w.parcels || [], came = w.series(p.entity).filter(([, s], i, l) => s === "on" && i > 0 && l[i - 1][1] === "off").map(([t]) => ({ t, what: "" }));
   const all = [...said, ...came.filter((c) => !said.some((x) => Math.abs(x.t - c.t) < TWIN))].sort((a, b) => a.t - b.t), newest = all[all.length - 1], own = Object.values(household(w)).flat(), about2 = (a, b) => own.some((x) => x >= a && x <= b), door = /[?&]camera=([a-z0-9_]+)/i.exec(p.path || "")?.[1] || "";
   for (const c of all) {
     if (c.t < from || c.t > now) continue;
-    const near = (m) => c.t - (m.end ?? m.t) <= PARCEL && m.t - c.t <= TWIN, list2 = [...told2, ...rest].filter(near), had = list2.find((m) => m.kind === "package");
+    const near = (m) => c.t - (m.end ?? m.t) <= PARCEL && m.t - c.t <= TWIN, list2 = [...told3, ...rest].filter(near), had = list2.find((m) => m.kind === "package");
     const shows = p.camera && c === newest && w.stateAt(p.entity, w.now)[0] === "on" ? [p.camera] : [];
     if (had) {
       had.box ||= c.t;
@@ -2286,10 +2286,10 @@ async function recordings(hass, world, now, from = null) {
     return `${l.y}-${String(l.mo).padStart(2, "0")}-${String(l.d).padStart(2, "0")}`;
   };
   const days = [...new Set([from ?? dayStart(now, tz), now].map((t) => midnight(t, tz)))].map((t0) => [name(t0 + 43200), t0]);
-  const [told2, ...lists] = await Promise.all([ask({ type: "best_nest/captions" }).then((r) => r?.captions || {}, () => ({})), ...days.map(([day]) => ask({ type: "media_source/browse_media", media_content_id: `${NEST}/${day}` }).then((r) => Array.isArray(r?.children) ? r.children.map((c) => c?.title) : null, () => null))]);
+  const [told3, ...lists] = await Promise.all([ask({ type: "best_nest/captions" }).then((r) => r?.captions || {}, () => ({})), ...days.map(([day]) => ask({ type: "media_source/browse_media", media_content_id: `${NEST}/${day}` }).then((r) => Array.isArray(r?.children) ? r.children.map((c) => c?.title) : null, () => null))]);
   if (lists.every((l) => !l)) return false;
   const other = (world.recorded || []).filter((r) => r.t > Date.now() / 1e3 - 12 * 86400 && !days.some(([day]) => day === r.day));
-  world.recorded = [...other, ...days.flatMap(([day, t0], i) => lists[i] ? recorded(lists[i], day, t0, tz, told2) : (world.recorded || []).filter((r) => r.day === day))].sort((a, b) => a.t - b.t);
+  world.recorded = [...other, ...days.flatMap(([day, t0], i) => lists[i] ? recorded(lists[i], day, t0, tz, told3) : (world.recorded || []).filter((r) => r.day === day))].sort((a, b) => a.t - b.t);
   return true;
 }
 var BOOT = 600;
@@ -2673,8 +2673,12 @@ function inRooms(opts, areas = {}) {
 
 // src/looks/flick.js
 var still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-var fresh = (c) => c.hasAttribute("own") && (!c._view.open && c._lies() || !!c._trip && c._said?.tone === "calm" && !c._stale && c._pick === null && c._scrub === null && !c._view.open && !c._view.sel && c._news.length > 0 && !c._events.some((e) => e.going));
-var thrown = (c) => c.shadowRoot.querySelector(".slot.fill") || c.shadowRoot.querySelector(".top");
+var told2 = (c) => c._said?.tone === "calm" || c._said?.tone === "note" && !!c._sub?.both;
+var fresh = (c) => c.hasAttribute("own") && (!c._view.open && c._lies() || !!c._trip && told2(c) && !c._stale && c._pick === null && c._scrub === null && !c._view.open && !c._view.sel && c._news.length > 0 && !c._events.some((e) => e.going));
+var thrown = (c) => {
+  const q = (s) => c.shadowRoot.querySelector(s);
+  return c._said?.tone === "note" ? q(".slot.fill .shot") || q(".und") : q(".slot.fill") || q(".top");
+};
 var starts = (c, e) => fresh(c) && e.composedPath().includes(thrown(c));
 function carry(c, dy) {
   const el = thrown(c), y = dy < 0 ? dy : dy / 4;
@@ -2682,7 +2686,7 @@ function carry(c, dy) {
   el.style.opacity = String(Math.max(0.15, 1 + y / 420));
 }
 function letGo(c, dy, speed, lost) {
-  const el = thrown(c), was = { translate: el.style.translate || "0 0", opacity: el.style.opacity || "1" };
+  const note = c._said?.tone === "note", el = thrown(c), was = { translate: el.style.translate || "0 0", opacity: el.style.opacity || "1" };
   el.style.translate = "";
   el.style.opacity = "";
   if (lost || !(dy < -90 || dy < -24 && speed > 0.45)) {
@@ -2699,7 +2703,7 @@ function letGo(c, dy, speed, lost) {
     seen2();
     requestAnimationFrame(() => requestAnimationFrame(() => {
       run2.cancel();
-      c.shadowRoot.querySelector("h1")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
+      c.shadowRoot.querySelector(note ? ".und" : "h1")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
     }));
   };
 }
@@ -2709,7 +2713,7 @@ var STYLE = `
 :host([look="one-line"]) ha-card { --gold: #9A6C0C; --goldink: #1D1B18; --mark: var(--gold); --late: var(--gold); --rule: #DCD5C6; }
 :host([look="one-line"]) ha-card.night { --gold: #E9B949; --goldink: #F1ECE2; --rule: #303134; }
 :host([look="one-line"]) ha-card.alarm { --gold: #FFF6EE; --goldink: #FFF6EE; }
-:host([look="one-line"]) .screen { height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); min-height: 340px; } :host([look="one-line"]) .wide { min-height: 0; } :host([look="one-line"]:not([open])) .screen:not(:has(.slot.fill)) { height: auto; min-height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); } :host([look="one-line"]:not([open])) .screen:not(:has(.slot.fill)) .wide { flex: 1 0 auto; } /* (large letters on a small screen: the page is as long as what it says) */ :host([look="one-line"]:not([own])) .screen { padding-bottom: 22px; } :host([look="one-line"]:not([own])) .line { margin-bottom: 10px; }
+:host([look="one-line"]) .screen { height: var(--simple-status-height, min(560px, calc(100dvh - 190px))); min-height: 340px; } :host([look="one-line"]) .wide { min-height: 0; } :host([look="one-line"]:not([open])) .screen:not(:has(.slot.fill)) { height: auto; min-height: max(340px, var(--simple-status-height, min(560px, calc(100dvh - 190px)))); } :host([look="one-line"]:not([open])) .screen:not(:has(.slot.fill)) .wide { flex: 1 0 auto; } /* (large letters on a small screen: the page is as long as what it says) */ :host([look="one-line"]:not([own])) .screen { padding-bottom: 22px; } :host([look="one-line"]:not([own])) .line { margin-bottom: 10px; }
 /* One typeface, two sizes: the sentence, and all the rest. */
 :host([look="one-line"]) .screen { --s: min(12.2cqi, 9vh); --r: clamp(17px, 3.4cqi, 20px); padding-top: 22px; padding-bottom: 10px; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: default; }
 :host([look="one-line"]) :is(.hr, .why, .saw, p.body, .also, .list li, .cap, .does, .cap button, .list .pick span) { font: 400 var(--r)/1.38 ui-serif, "New York", "Iowan Old Style", Georgia, serif; letter-spacing: -.003em; color: var(--soft); }
@@ -2740,14 +2744,22 @@ var STYLE = `
 :host([look="one-line"]) .cap b { font-weight: 400; } :host([look="one-line"]) .does { margin-top: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 20px; }
 /* The day: there while it is measured, in the place of the one thing. */
 :host([look="one-line"]) .line { position: absolute; left: var(--side); right: var(--side); bottom: 2px; pointer-events: none; }
-:host([look="one-line"]) .line .marks { --hr: 46px; opacity: 0; transition: opacity .22s, --hr .36s cubic-bezier(.3,.7,.3,1); } :host([look="one-line"][day]) .line .marks { --hr: 1500px; } :host([look="one-line"]:not([tone="alarm"])) .line .marks { opacity: 1; }
+:host([look="one-line"]) .line .marks { --hr: 46px; opacity: 0; transition: opacity .22s, --hr .36s cubic-bezier(.3,.7,.3,1); } :host([look="one-line"]:is([day], [trail])) .line .marks { --hr: 1500px; } :host([look="one-line"]:not([tone="alarm"])) .line .marks { opacity: 1; }
 :host([look="one-line"]) .line .marks:not(.wide) { --a: calc(var(--hx, 100%) - var(--hr)); --b: calc(var(--hx, 100%) + var(--hr)); -webkit-mask-image: linear-gradient(90deg, transparent var(--a), #000 calc(var(--a) + 44px), #000 calc(var(--b) - 44px), transparent var(--b)); mask-image: linear-gradient(90deg, transparent var(--a), #000 calc(var(--a) + 44px), #000 calc(var(--b) - 44px), transparent var(--b)); margin: 0 -18px; border: solid transparent; border-width: 0 18px; }
-:host([look="one-line"]) .marks > * { transition: opacity .22s; } :host([look="one-line"]:not([tone="alarm"]):not([day])) .marks > :not(.track) { opacity: 0; } :host([look="one-line"]:not([tone="alarm"]):not([day])) .track { background: var(--soft); opacity: .8; }
+:host([look="one-line"]) .marks > * { transition: opacity .22s; } :host([look="one-line"]:not([tone="alarm"], [day], [trail])) .marks > :not(.track) { opacity: 0; } :host([look="one-line"]:not([tone="alarm"], [day], [trail])) .track { background: var(--soft); opacity: .8; }
 :host([look="one-line"]) .knob { visibility: hidden; transition: width .14s, height .14s, margin .14s, top .14s, box-shadow .14s; }
 :host([look="one-line"][day]) .line .marks { opacity: 1; }
 :host([look="one-line"][day]) .knob { visibility: visible; } :host([look="one-line"]:not([tone="alarm"]):not([day])) .knob, :host([look="one-line"]:not([tone="alarm"]):not([day])) .knob.lens { visibility: visible; top: 31.5px; width: 9px; height: 9px; margin-left: -4.5px; background: var(--soft); box-shadow: none; }
 :host([look="one-line"]) :is(.hours, .name) { display: none; }
 :host([look="one-line"][day]) .wide, :host([look="one-line"]:not([tone="alarm"])) .wide { padding-bottom: 66px; } /* (the line has its room at rest already: nothing moves when it comes) */ :host([look="one-line"][touch]:not([past])) .slot:not(.fill) { visibility: hidden; } /* (a finger at now: the button waits for it to be lifted) */
+/* A picture and a button: the button stays at the foot, and the picture is as large under a finger as it was at rest. */
+:host([look="one-line"][hand]) .slot.fill { flex: 1 1 auto; margin-bottom: 0; } :host([look="one-line"][hand]) .slot.fill .shot { flex: 0 1 104cqi; } :host([look="one-line"][hand]) .slot.fill .row { margin-top: auto; padding-top: 14px; } :host([look="one-line"][hand]) .slot.fill .cap + .row { padding-top: 0; }
+:host([look="one-line"][hand]) .slot.fill:not(:has(.row)) { padding-bottom: var(--hand, 72px); } :host([look="one-line"][touch]:not([past])) .slot.fill :is(.row, .cap) { visibility: hidden; }
+/* On a low screen the picture would be a strip with nobody's face in it: there the button stands beside it. */
+@media (max-height: 760px) and (max-aspect-ratio: 1/1) {
+  :host([look="one-line"][hand]) .slot.fill { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) clamp(92px, 35%, 116px); column-gap: 12px; padding-bottom: 0 !important; min-height: 84px; } :host([look="one-line"][hand]) .slot.fill .shot { grid-area: 1 / 1 / 3 / 2; height: 100%; width: 100%; }
+  :host([look="one-line"][hand]) .slot.fill:has(.row) .row { grid-area: 2 / 2; padding: 0; } :host([look="one-line"][hand]) .slot.fill .cap { grid-area: 1 / 2; align-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin: 0 4px 16px; font-size: 15px; text-align: right; } :host([look="one-line"][hand]) .slot.fill .go { font-size: 17px; padding: 8px 10px; min-height: 64px; }
+}
 :host([look="one-line"]) .ev.sel { box-shadow: 0 0 0 2.5px var(--bg); }
 :host([look="one-line"]) .track { height: 1px; } :host([look="one-line"]) .seg.in, :host([look="one-line"]) .seg.out { top: 35.5px; height: 1px; border-radius: 0; background: var(--soft); } :host([look="one-line"]) .seg.late { top: 34.5px; height: 3px; background: var(--ink); } :host([look="one-line"]) .line .ev.bad { background: var(--ink); }
 :host([look="one-line"]) .knob, :host([look="one-line"]) .knob.lens, :host([look="one-line"]) .knob.lens.small { background: var(--gold); top: 28px; width: 16px; height: 16px; margin-left: -8px; box-shadow: 0 0 0 4px var(--bg); }
@@ -2842,7 +2854,17 @@ function lay(P) {
     const why = said.tone === "note" ? plain(of(html, "why")).split(/(?<=\.) /).slice(1) : [], body = lines(html), on_ = card._sub.words.filter((w) => !/^Out |^since /.test(plain(w)));
     const rows = card._checked(said).replace(/^<ul class="list">|<\/ul>$/g, "").replace(/ · /g, ", ").replace(/\.<\/span><\/li>/g, "</span></li>");
     const next2 = n && !trip2?.out && said.tone === "calm" ? `${esc(cap2(n.say))} ${/^around /.test(n.at) ? "" : "at "}${n.at}` : "", put = trip2 && news.length && said.tone === "calm" ? `<button class="u" data-act="seen">Clear what is new</button>` : lies(card) ? `<button class="u" data-act="seen">Put the picture of the package away</button>` : trip2 && news.length ? `<button class="u" data-act="fresh">${bare2(plain(card._tripTitle(said, now, { h12: true })))}</button>` : "";
-    return `<ul class="list">${[...why, ...body, body.length || said.tone === "note" ? cap2(join(on_)) : ""].map((x) => li(bare2(x))).join("")}${rows}${li(next2)}${li(put)}</ul>`;
+    const away2 = put && said.tone === "note" && trip2 && !news.some((e) => e.going) ? `<button class="u" data-act="seen">Clear what is new</button>` : "";
+    return `<ul class="list">${[...why, ...body, body.length || said.tone === "note" ? cap2(join(on_)) : ""].map((x) => li(bare2(x))).join("")}${rows}${li(next2)}${li(put)}${li(away2)}</ul>`;
+  };
+  const last2 = (card, now, o) => {
+    const e = card._events[card._chosen()], pick = card._pick;
+    if (!e || e.cleared) return null;
+    card._pick = e.key;
+    const at2 = card._picked(now, o)?.when || "";
+    card._pick = pick;
+    const s = card._shot(e, false, card._world.tz, o), shot = s.shot ? { ...s.shot, line: "", of: e.key } : null;
+    return { grey: `${lead(at2.replace(/^(\d+:\d+) [AP]M$/, "$1"))}${shot ? esc(shot.what) : s.say}`, shot };
   };
   P._gone = function(said, nx, now, o) {
     const open = this._view.open, [h, s] = _gone.call(this, said, nx, now, o), x = this._sub, v = this._view, news = this._news;
@@ -2862,14 +2884,28 @@ function lay(P) {
     }
     if (v.note) grey = esc(v.note.replace(/\.$/, ""));
     const head = h1(h) + und(this, grey);
+    if (v.note && !v.open && !v.sel && s && !s.shot && !s.keys?.length && !s.step) {
+      const l = news.length ? last2(this, now, o) : null;
+      if (l?.shot) return [head, { ...s, shot: l.shot }];
+    }
     if (v.open !== "checked") return [head, news.length && !this.hasAttribute("own") && !this._stale && !news.some((e) => e.going) && !s?.keys?.length && !s?.step ? { say: "", keys: [], ...s, link: ["seen", "Clear"] } : s];
     return [head + all(this, said, now, h), s?.keys?.length || s?.step ? s : null];
   };
   P._now = function(said, nx, now, o) {
-    const [h, s] = _now.call(this, said, nx, now, o), v = this._view, x = this._sub, held = !!x.when;
+    const was = _now.call(this, said, nx, now, o), h = was[0], v = this._view, x = this._sub, held = !!x.when;
+    let s = was[1];
+    x.both = false;
     if (said.tone === "alarm") return [h1(h) + und(this, bare2(plain(of(h, "body"))), false), s];
     const temp = x.words[x.words.length - 1], busy = lines(h).map(short), who = x.words[0], some = x.words.slice(1, -1).filter((w) => /offline/.test(plain(w)));
     let grey = held ? `${lead(x.when)}${temp || ""}` : said.tone === "note" ? bare2(plain(of(h, "why")).split(/(?<=\.) (?=[A-Z])/)[0] || "") || join(x.words) : join([...busy, came(this, now, o.h12), ...busy.length ? [] : [who], ...some, x.words.length > 1 ? temp : ""]);
+    const live = !this._stale && this._hass.connected !== false, l = said.tone === "note" && live && !held && this._trip && this._news.length && !v.open && !v.sel ? last2(this, now, o) : null;
+    if (l) {
+      const why = bare2(plain(of(h, "why")).split(/(?<=\.) (?=[A-Z])/)[0] || "");
+      x.both = true;
+      grey = `${why ? `${why}. ` : ""}${l.grey}`;
+      if (l.shot) s = { say: "", keys: [], ...s, shot: l.shot };
+      if (!this.hasAttribute("own") && !this._news.some((e) => e.going) && !s?.link) s = { say: "", keys: [], ...s, link: ["seen", "Clear"] };
+    }
     if (v.note) grey = esc(v.note.replace(/\.$/, ""));
     const head = h1(h) + und(this, first(grey), !this._stale && !held);
     if (v.open === "list") return [head + this._list(said), s];
@@ -2964,6 +3000,12 @@ function lay(P) {
       }
     }
     const out = this._drag !== null || this._scrub !== null || this._pick !== null || !!x.hello;
+    this.toggleAttribute("trail", !!this._trip && !!this._news?.length && this._said?.tone !== "alarm" && !this._stale);
+    if (this._drag === null && this._scrub === null && this._pick === null) {
+      const row = q(".slot.fill .row"), hand = !!row && !!q(".slot.fill .shot");
+      this.toggleAttribute("hand", hand);
+      if (hand) q(".slot").style.setProperty("--hand", `${(row.offsetHeight + (q(".slot .cap")?.offsetHeight || 0)).toFixed(0)}px`);
+    }
     if (out !== x.out) {
       const first2 = x.out === null;
       x.out = out;
@@ -2977,7 +3019,7 @@ function lay(P) {
     if (this._sub.page === page) return r;
     this._sub.page = page;
     let g2 = null;
-    const row = () => this.shadowRoot.querySelector(".line").getBoundingClientRect(), onLine = (y) => this.hasAttribute("day") && !this._sub.hello && y > row().top - 6;
+    const row = () => this.shadowRoot.querySelector(".line").getBoundingClientRect(), shows = () => this.hasAttribute("day") || this.hasAttribute("trail"), onLine = (y) => shows() && !this._sub.hello && y > row().top - 6;
     const went = (d) => {
       const m = Math.abs(d);
       return m <= 9 ? 0 : d - Math.sign(d) * 9 * Math.exp((9 - m) / 24);
@@ -3068,7 +3110,17 @@ function lay(P) {
       }
     }, true);
     page.addEventListener("click", (e) => {
-      if (!this._world || this._scrub === null && this._pick === null) return;
+      if (!this._world) return;
+      if (this._scrub === null && this._pick === null) {
+        const x = e.clientX - row().left, s = this.hasAttribute("trail") && onLine(e.clientY) && !this._stale ? [...this._spots || []].sort((a2, b) => Math.abs(a2.x - x) - Math.abs(b.x - x))[0] : null;
+        if (s && Math.abs(s.x - x) <= 24) {
+          this._stop = null;
+          this._at = null;
+          this._sub.run = null;
+          this._choose(s.key, s.dot || null);
+        }
+        return;
+      }
       if (onLine(e.clientY)) {
         this._sub.run = null;
         this._stop = null;
@@ -3725,17 +3777,17 @@ function lay3(P) {
   P._gone = function(said, nx, now, o) {
     const v = this._view, one = this._stale ? null : this._one(said, now), news = this._news;
     if (!one) v.sel = null;
-    const told2 = (l) => {
+    const told3 = (l) => {
       this._news = l;
       const t = plain2(read2(_tripTitle.call(this, said, now, o, false)));
       this._news = news;
       return t;
-    }, quiet2 = this._trip.out ? told2([]) : said.hero.join("");
+    }, quiet2 = this._trip.out ? told3([]) : said.hero.join("");
     if (one) return this._glOne(said, one, o);
     if (v.note) return this._glNote(said, o);
     if (v.open) {
       this._glMode = "open";
-      return [this._glRow(said, o, 'data-act="proof"') + this._glAll(said, nx, esc5(pile(this).length ? told2(pile(this)) : quiet2), o), null];
+      return [this._glRow(said, o, 'data-act="proof"') + this._glAll(said, nx, esc5(pile(this).length ? told3(pile(this)) : quiet2), o), null];
     }
     return this._glSee(said, now, o) || (this._glMode = "calm", [`${this._glRow(said, o)}<h1 class="${size(quiet2, true)}"><button data-act="proof">${esc5(quiet2)}</button></h1>`, null]);
   };
@@ -4882,7 +4934,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.15.5" : "dev";
+var VERSION = true ? "0.16.0" : "dev";
 var TAG = "simple-status-card";
 var esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;

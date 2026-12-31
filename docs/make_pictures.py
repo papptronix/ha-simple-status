@@ -48,7 +48,7 @@ try:
 
         fan(b, [shot("A", 390, 790, 700, "climate.home"), shot("B", 390, 790, 700), shot("D", 390, 790, 700)], HERE / "screens.png")
 
-        fan(b, [shot("F", 390, 790, 700), shot("E", 390, 790, 700), shot("G", 390, 790, 700)], HERE / "away.png")
+        fan(b, [shot("F", 390, 790, 700), shot("E", 390, 790, 700), shot("H", 390, 790, 700)], HERE / "away.png")
 
         fan(b, [shot("M", 390, 790, 700), shot("M", 390, 790, 700, drag=18.5), shot("M", 390, 790, 700, drag=14.2)], HERE / "visits.png")
 
