@@ -795,3 +795,26 @@ def test_one_line_away_and_nothing_new_stays_empty(page):
     pg.wait_for_timeout(700)
     now = pg.evaluate(AWAY)
     assert now["shot"] is None and now["go"] is None and now["pics"] == [] and pg.evaluate(HINT)["marks"] == 1
+
+
+CAME = """(hours) => { const h = card._hass, id = 'sensor.camera_timeline', s = h.states[id], first = s.attributes.entries[0], now = card._clock();
+  const entries = hours.map(([ago, k]) => ({ ...first, t: now - ago * 3600, k: [k], c: k === 'package' ? 'Driver leaving a box' : 'Neighbour at the front door' }));
+  const at = new Date(now * 1000).toISOString(); card.hass = { ...h, states: { ...h.states, [id]: { ...s, state: '9', attributes: { ...s.attributes, entries }, last_changed: at, last_updated: at } } }; card._drawn = null; card._refresh(); }"""
+
+
+def test_one_line_who_came_last_night_did_not_come_today(page):
+    pg = page("P", engine="webkit", width=370, height=640, own=True, look="one-line")  # 6:41 AM: the line begins at 6 PM
+    assert "omeone rang last night" in said(pg)[1] and "today" not in said(pg)[1]
+    word = lambda t: pg.locator("simple-status-card .und button", has_text=t)
+    pg.evaluate(CAME, [[10, "package"], [8.4, "person"]])  # 8:41 and 10:17 PM
+    pg.wait_for_timeout(900)
+    assert "visit, a package last night" in said(pg)[1] and "today" not in said(pg)[1]
+    pg.evaluate(CAME, [[10, "package"], [9, "package"], [8.4, "person"], [0.5, "person"]])
+    pg.wait_for_timeout(900)
+    assert "visit today, a visit, 2 packages last night" in said(pg)[1]
+    word("2 packages").click()
+    pg.wait_for_timeout(600)
+    assert "Tue 9:41 PM" in said(pg)[1] and "1 of 2" in said(pg)[1], "the last of last night's packages"
+    word("1 of 2").click()
+    pg.wait_for_timeout(600)
+    assert "8:41 PM" in said(pg)[1] and "2 of 2" in said(pg)[1]

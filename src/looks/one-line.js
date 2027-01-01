@@ -5,6 +5,7 @@
 // finger that slides sideways, anywhere on the page, draws the line out of it, and the full stop of the sentence comes down as its dot.
 // While there is news of a time out (the attribute trail) nothing of it has to be looked for: its line stands there with its pictures,
 // and the newest one large, also over the button of what was left to put right.
+import { byDay } from "../clock.js";
 import { foremost, kinds } from "../trip.js";
 import { carry, fresh, letGo, starts, still } from "./flick.js";
 export const STYLE = `
@@ -96,7 +97,7 @@ const short = (html) => { const s = bare(html.replace(/<\/?span[^>]*>/g, "")); r
 export function lay(P) {
   try { CSS.registerProperty({ name: "--hr", syntax: "<length>", inherits: true, initialValue: "46px" }); } catch (_) { /* had it, or draws at once */ }
   const { _build, _render, _gone, _now, _earlier, _later, _slot, _set, _knob, _click } = P;
-  P._sub = { words: [], when: "", out: null, slid: false, page: null, sorts: [], run: null, nth: -1 }; // (sorts: who came by today, by kind; run, nth: the kind that was touched, and which of it is shown; words, when: what the line over the sentence would have said; out: the day is on the page; slid: this touch was no tap)
+  P._sub = { words: [], when: "", out: null, slid: false, page: null, sorts: [], run: null, nth: -1 }; // (sorts: who came by, by kind; run, nth: the kind that was touched, and which of it is shown; words, when: what the line over the sentence would have said; out: the day is on the page; slid: this touch was no tap)
 
   // ---- what it writes ----------------------------------------------------------------------------------------------
   P._head = function (when, words, corner, opens) {
@@ -114,15 +115,17 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
   };
   const join = (l) => l.filter(Boolean).map((x, i) => (i ? x.replace(/^(?:Every|No)(?=one\b|body\b)/, (w) => w.toLowerCase()) : x)).join(", ");
   /**
-   * Who came by today, while somebody is home: "a visit, 3 packages today". Each kind is a word of its own, and a touch
-   * shows the last of them; "1 of 3" behind its hour leads to the one before it. (Not the package that lies at the door: the line has said it.)
+   * Who came by, while somebody is home: "a visit, 3 packages today". Each kind is a word of its own, and a touch shows the last
+   * of them; "1 of 3" behind its hour leads to the one before it. (Not the package that lies at the door: the line has said it.)
+   * The day's line goes back over midnight, and what stands there from before is not of today: "a visit today, a package last night".
    */
   const came = (card, now, h12) => {
     const at = card._said?.package?.since, l = card._trip ? [] : card._marks.filter((m) => !(at && Math.abs(m.box - at) < 5)), o = { h12, now, each: true }; card._sub.sorts = []; if (!l.length) return "";
     const word = (list, t) => { const keys = list.map((m) => m.key).reverse(); card._sub.sorts.push(keys); return `<button class="u" data-act="fresh" data-k="${esc(keys[0])}">${esc(t)}</button>`; };
-    if (l.length === 1) return word(l, `${bare(card._there(l[0], now, { h12 }, true).t).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())} today`);
-    let bits = kinds(l, o); if (bits.length > 3) { const two = foremost(bits), rest = l.filter((m) => !two.some((b) => b.list.includes(m))); bits = [...two, { text: `${rest.length} more`, list: rest }]; }
-    return `${bits.map((b) => word(b.list, b.text)).join(", ")} today`;
+    if (l.length === 1) return word(l, `${bare(card._there(l[0], now, { h12 }, true).t).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())} ${byDay(l, now, card._world.tz)[0].day}`);
+    const few = (bits, list, n) => { if (bits.length <= n) return bits; const top = foremost(bits).slice(0, n - 1), rest = list.filter((m) => !top.some((b) => b.list.includes(m))); return [...top, { text: `${rest.length} more`, list: rest }]; };
+    const days = byDay(l, now, card._world.tz).map((d) => ({ ...d, bits: kinds(d.list, o) })), full = days.reduce((n, d) => n + d.bits.length, 0) > 3; // (three words at the most: of two days the later one has two of them)
+    return days.map((d, i) => `${few(d.bits, d.list, days.length < 2 ? 3 : full ? 2 - i : 3).map((b) => word(b.list, b.text)).join(", ")} ${d.day}`).join(", ");
   };
   /** Behind a thing that was come to by its kind: which of them it is, and the way to the one before it. */
   const nth = (card, key) => { const l = card._sub.run, i = l && card._drag === null && l[card._sub.nth] === key ? card._sub.nth : -1; return i < 0 || l.length < 2 ? "" : `<button class="u" data-act="before" data-k="${esc(l[(i + 1) % l.length])}" aria-label="${i + 1} of ${l.length}. Show ${i + 1 < l.length ? "the one before" : "the last one"}">${i + 1} of ${l.length}</button>`; };

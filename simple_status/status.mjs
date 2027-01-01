@@ -1,4 +1,4 @@
-// Simple Status 0.17.3 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.17.4 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -215,6 +215,10 @@ var hoursOn = (a, b, now, tz, o) => {
   const end = to.slice(day(to).length), half = end.match(/\s?[AP]M$/)?.[0] || "";
   return `${half && from.endsWith(half) ? from.slice(0, -half.length) : from} \u2013 ${end}`;
 };
+function byDay(list2, now, tz) {
+  const day = midnight(now, tz), five = wall(day, 5 * 3600, tz), up = now >= five, late = list2.filter((m) => m.on >= (up ? five : day)), early = list2.filter((m) => !late.includes(m));
+  return [{ day: up ? "today" : "tonight", list: late }, { day: early.every((m) => m.on >= day || hourOf(m.on, tz) >= 18) ? "last night" : "yesterday", list: early }].filter((d) => d.list.length);
+}
 function since(T, now, tz, o) {
   const days = Math.round((midnight(now, tz) - midnight(T, tz)) / 86400);
   if (days <= 0) return clock(T, tz, o);
@@ -2867,13 +2871,14 @@ function lay(P) {
       card._sub.sorts.push(keys);
       return `<button class="u" data-act="fresh" data-k="${esc(keys[0])}">${esc(t)}</button>`;
     };
-    if (l.length === 1) return word(l, `${bare2(card._there(l[0], now, { h12 }, true).t).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())} today`);
-    let bits = kinds(l, o);
-    if (bits.length > 3) {
-      const two2 = foremost(bits), rest = l.filter((m) => !two2.some((b) => b.list.includes(m)));
-      bits = [...two2, { text: `${rest.length} more`, list: rest }];
-    }
-    return `${bits.map((b) => word(b.list, b.text)).join(", ")} today`;
+    if (l.length === 1) return word(l, `${bare2(card._there(l[0], now, { h12 }, true).t).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())} ${byDay(l, now, card._world.tz)[0].day}`);
+    const few = (bits, list2, n) => {
+      if (bits.length <= n) return bits;
+      const top = foremost(bits).slice(0, n - 1), rest = list2.filter((m) => !top.some((b) => b.list.includes(m)));
+      return [...top, { text: `${rest.length} more`, list: rest }];
+    };
+    const days = byDay(l, now, card._world.tz).map((d) => ({ ...d, bits: kinds(d.list, o) })), full = days.reduce((n, d) => n + d.bits.length, 0) > 3;
+    return days.map((d, i) => `${few(d.bits, d.list, days.length < 2 ? 3 : full ? 2 - i : 3).map((b) => word(b.list, b.text)).join(", ")} ${d.day}`).join(", ");
   };
   const nth = (card, key2) => {
     const l = card._sub.run, i = l && card._drag === null && l[card._sub.nth] === key2 ? card._sub.nth : -1;
@@ -4416,10 +4421,10 @@ function lay4(P) {
       const day = days ? this._tmDay(e.t, now) : "", first = day !== before;
       before = day;
       const news = e.news && (!day || first), sel = e.key === shown;
-      const byDay = news && day && !(sel && this._pick !== null), room2 = (things[i + 1] ? pl.ps[i + 1] : pl.now + 8) - pl.ps[i] >= 32;
-      if (byDay) named2.add(day);
+      const byDay2 = news && day && !(sel && this._pick !== null), room2 = (things[i + 1] ? pl.ps[i + 1] : pl.now + 8) - pl.ps[i] >= 32;
+      if (byDay2) named2.add(day);
       taken.push(pl.ps[i]);
-      m += row(pl.ps[i], byDay ? `${esc3(day)}${sel && room2 ? `<i>${esc3(this._tmHour(e.t, o))}</i>` : ""}` : esc3(this._tmHour(e.t, o)), `${news ? "" : " dash"}${e.bad ? " bad" : ""}${sel ? " sel" : ""}`, e.key);
+      m += row(pl.ps[i], byDay2 ? `${esc3(day)}${sel && room2 ? `<i>${esc3(this._tmHour(e.t, o))}</i>` : ""}` : esc3(this._tmHour(e.t, o)), `${news ? "" : " dash"}${e.bad ? " bad" : ""}${sel ? " sel" : ""}`, e.key);
     });
     const free = live && this._drag === null && said.tone === "calm" && root.querySelector(".slot").classList.contains("none") && !this._view.open, next2 = this._next?.first && soon.find((s) => s.say === this._next.first.say);
     soon.forEach((s, i) => {
@@ -4981,7 +4986,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.17.3" : "dev";
+var VERSION = true ? "0.17.4" : "dev";
 var TAG = "simple-status-card";
 var esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;

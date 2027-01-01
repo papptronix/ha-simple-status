@@ -83,9 +83,9 @@ that is always up to date. Neither is an alarm system: keep your smoke and leak 
 
 ### The sentence and its words
 
-The grey line under the sentence says what is on, who came by today and how warm it is; while nobody is home, since when you
-are out, how many rooms are lit, or what the camera saw last. (In Pages and Margin a small line over the sentence does.) The
-small ⌄ at its end opens what was checked: tap it, or a calm sentence. The same ⌄ closes it.
+The grey line under the sentence says what is on, who came by today (in the morning also: last night) and how warm it is; while
+nobody is home, since when you are out, how many rooms are lit, or what the camera saw last. (In Pages and Margin a small line over
+the sentence does.) The small ⌄ at its end opens what was checked: tap it, or a calm sentence. The same ⌄ closes it.
 
 Who came by is a word for each kind: in "2 visits, 3 packages today", **3 packages** shows the last of them with its picture, and **1 of 3**
 behind its hour leads to the one before it. (In One line.)

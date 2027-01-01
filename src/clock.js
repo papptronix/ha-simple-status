@@ -93,6 +93,15 @@ export const hoursOn = (a, b, now, tz, o) => {
   const end = to.slice(day(to).length), half = end.match(/\s?[AP]M$/)?.[0] || "";
   return `${half && from.endsWith(half) ? from.slice(0, -half.length) : from} – ${end}`;
 };
+/**
+ * Things of the day's line (each with its moment `on`), by the day a person would say they were on, the latest first:
+ * [{ day: "today", list }, { day: "last night", list }]. Two at the most. What came before midnight is never "today": it was "last night"
+ * from 6 PM on, else "yesterday". The small hours belong to the night: "tonight" until it is 5 AM, "last night" after that.
+ */
+export function byDay(list, now, tz) {
+  const day = midnight(now, tz), five = wall(day, 5 * 3600, tz), up = now >= five, late = list.filter((m) => m.on >= (up ? five : day)), early = list.filter((m) => !late.includes(m));
+  return [{ day: up ? "today" : "tonight", list: late }, { day: early.every((m) => m.on >= day || hourOf(m.on, tz) >= 18) ? "last night" : "yesterday", list: early }].filter((d) => d.list.length);
+}
 /** A moment as seen from now: "1:11 PM", "yesterday 1:11 PM", "Saturday". */
 export function since(T, now, tz, o) {
   const days = Math.round((midnight(now, tz) - midnight(T, tz)) / 86400);
