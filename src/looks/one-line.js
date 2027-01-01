@@ -125,7 +125,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     if (l.length === 1) return word(l, `${bare(card._there(l[0], now, { h12 }, true).t).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())} ${byDay(l, now, card._world.tz)[0].day}`);
     const few = (bits, list, n) => { if (bits.length <= n) return bits; const top = foremost(bits).slice(0, n - 1), rest = list.filter((m) => !top.some((b) => b.list.includes(m))); return [...top, { text: `${rest.length} more`, list: rest }]; };
     const days = byDay(l, now, card._world.tz).map((d) => ({ ...d, bits: kinds(d.list, o) })), full = days.reduce((n, d) => n + d.bits.length, 0) > 3; // (three words at the most: of two days the later one has two of them)
-    return days.map((d, i) => `${few(d.bits, d.list, days.length < 2 ? 3 : full ? 2 - i : 3).map((b) => word(b.list, b.text)).join(", ")} ${d.day}`).join(", ");
+    return days.map((d, i) => `${few(d.bits, d.list, days.length < 2 ? 3 : full ? 2 - i : 3).map((b) => word(b.list, b.text)).join(days.length < 2 ? ", " : " and ")} ${d.day}`).join(", "); // (and: so that it is plain which words are of which day)
   };
   /** Behind a thing that was come to by its kind: which of them it is, and the way to the one before it. */
   const nth = (card, key) => { const l = card._sub.run, i = l && card._drag === null && l[card._sub.nth] === key ? card._sub.nth : -1; return i < 0 || l.length < 2 ? "" : `<button class="u" data-act="before" data-k="${esc(l[(i + 1) % l.length])}" aria-label="${i + 1} of ${l.length}. Show ${i + 1 < l.length ? "the one before" : "the last one"}">${i + 1} of ${l.length}</button>`; };

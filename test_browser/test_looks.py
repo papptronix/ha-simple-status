@@ -811,7 +811,7 @@ def test_one_line_who_came_last_night_did_not_come_today(page):
     assert "visit, a package last night" in said(pg)[1] and "today" not in said(pg)[1]
     pg.evaluate(CAME, [[10, "package"], [9, "package"], [8.4, "person"], [0.5, "person"]])
     pg.wait_for_timeout(900)
-    assert "visit today, a visit, 2 packages last night" in said(pg)[1]
+    assert "visit today, a visit and 2 packages last night" in said(pg)[1]
     word("2 packages").click()
     pg.wait_for_timeout(600)
     assert "Tue 9:41 PM" in said(pg)[1] and "1 of 2" in said(pg)[1], "the last of last night's packages"

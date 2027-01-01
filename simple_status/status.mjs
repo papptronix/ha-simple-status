@@ -2878,7 +2878,7 @@ function lay(P) {
       return [...top, { text: `${rest.length} more`, list: rest }];
     };
     const days = byDay(l, now, card._world.tz).map((d) => ({ ...d, bits: kinds(d.list, o) })), full = days.reduce((n, d) => n + d.bits.length, 0) > 3;
-    return days.map((d, i) => `${few(d.bits, d.list, days.length < 2 ? 3 : full ? 2 - i : 3).map((b) => word(b.list, b.text)).join(", ")} ${d.day}`).join(", ");
+    return days.map((d, i) => `${few(d.bits, d.list, days.length < 2 ? 3 : full ? 2 - i : 3).map((b) => word(b.list, b.text)).join(days.length < 2 ? ", " : " and ")} ${d.day}`).join(", ");
   };
   const nth = (card, key2) => {
     const l = card._sub.run, i = l && card._drag === null && l[card._sub.nth] === key2 ? card._sub.nth : -1;
