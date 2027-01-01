@@ -23,6 +23,9 @@ export function facts(w, T, { live = false, teach = {} } = {}) {
   const left = away ? where.reduce((b, a) => (a.since > b.since ? a : b)) : null, sinceAway = left ? left.since : null, awayOpen = !!left?.open;
   const out = [], aside = [], lit = [], passing = new Set(); // passing: a door someone is walking through
   const tvRooms = new Set(w.units.filter((u) => u.kind === "tv" && u.area && w.still(u, T)).map((u) => u.area)); // (a TV that drops off the network while it is watched is still on, for its room)
+  // A home is known once a week of it is. A lamp that is new in such a home has no habits of its own yet: it goes with the
+  // other lights while any of them is on as on other days, and only alone in an empty house was it left on.
+  const grown = w.now - Math.max(w.start, w.since) >= (ENOUGH - 0.1) * 86400, lamps = []; let asEver = false; // asEver: a light is on as on other days
   const guarded = new Set(); // rooms nothing may switch right now (a sleeping baby)
   // Guarded unless plainly off: a guard that does not answer may be on.
   for (const p of opts.protect || []) if (w.states[p.entity]?.state !== "off" && T >= w.now - 120) for (const a of p.areas || []) guarded.add(a);
@@ -110,8 +113,10 @@ export function facts(w, T, { live = false, teach = {} } = {}) {
       // (A person passing by hours later does not make them used again.)
       const seen = u.area ? w.sinceSeen(u.area, T) : null, inUse = (seen !== null && seen < 1200 && lasted < 7200) || (u.area && tvRooms.has(u.area));
       const why = inUse ? "" : stays(seen === null ? 1800 : 900) ? "rare" : long && lasted >= 1800 ? "long" : empty(1800) ? "away" : "";
-      if (why) add("loose", "lit", { why, fix: ["off", u.key], run, seen });
-      else lit.push(u);
+      const tell = () => add("loose", "lit", { why, fix: ["off", u.key], run, seen });
+      if (why === "away" && grown) lamps.push({ u, tell });
+      else if (why) tell();
+      else { lit.push(u); if (!inUse && d().days >= ENOUGH && !rare(d())) asEver = true; }
     } else if (k === "tv" || k === "speaker") {
       if (k === "speaker" && tvRooms.has(u.area)) continue; // the TV's own sound
       const seen = u.area ? w.sinceSeen(u.area, T) : null;
@@ -130,6 +135,7 @@ export function facts(w, T, { live = false, teach = {} } = {}) {
     } else if (k === "vacuum") { const back = w.stateAt(u.key, T)[0] === "returning"; add("going", back ? "returning" : "cleaning", { why: "", fix: back ? null : can.vacuum(u) }); }
     else if (k === "valve") { if (run === null && lasted > 6 * 3600) continue; add(long ? "loose" : "going", "running", { why: long ? "long" : "", fix: can.valve(u), run }); } // open for hours and never seen closing: simply open
   }
+  for (const { u, tell } of lamps) if (asEver) lit.push(u); else tell();
   // Several things in one room fell silent together (see quiet): said while it is so, and of every moment since it could be told.
   for (const o of w.quiets?.out || []) {
     if (T < o.sure) continue;

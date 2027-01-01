@@ -390,7 +390,7 @@ moves:
   phone decides to refresh it. Keep your smoke and leak notifications.
 - **What counts as unusual:** something that was so at this hour on at most one of the last ten days, or that is on for
   much longer than it usually is. That needs seven days of history. Until then it goes by the plain rules: nobody
-  home, the night for doors and locks, a danger.
+  home, the night for doors and locks, a danger. A lamp you add later goes with the other lights until it is a week old.
 - **Open every night:** a window or door that only a sensor sees, open at this hour on at least seven of the last ten
   nights, is said quietly under "All is well.": "The bedroom window is open, as usual at this hour." The same in an
   empty house, when it was left open and stood open on the earlier days nobody was home. A lock, a garage door or a

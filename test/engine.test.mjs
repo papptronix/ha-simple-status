@@ -140,7 +140,7 @@ test("lights in more than two rooms: the reason only when it is true of every on
   const areas = { den: "Den", hall: "Hall", loft: "Loft", attic: "Attic" };
   assert.equal(text(tiny({ areas, things, history }).tell(at).hero), "Lights are on in 3 rooms longer than usual.");
   const mixed = tiny({ areas, things: { ...things, "light.attic": ["attic", "attic", {}, "on", MID + 16.5 * H] }, history: { ...history, "light.attic": [[LONG, "off"]] } }).tell(at);
-  assert.equal(text(mixed.hero), "Lights are still on in 4 rooms.");
+  assert.equal(text(mixed.hero), "Lights are on in 4 more rooms than usual.", "a count of some never reads as all that are on");
 });
 
 // T11

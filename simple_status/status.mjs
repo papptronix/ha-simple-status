@@ -1,4 +1,4 @@
-// Simple Status 0.17.0 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.17.1 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -1164,6 +1164,8 @@ function facts(w, T, { live = false, teach = {} } = {}) {
   const left = away2 ? where.reduce((b, a) => a.since > b.since ? a : b) : null, sinceAway = left ? left.since : null, awayOpen = !!left?.open;
   const out = [], aside = [], lit = [], passing = /* @__PURE__ */ new Set();
   const tvRooms = new Set(w.units.filter((u) => u.kind === "tv" && u.area && w.still(u, T)).map((u) => u.area));
+  const grown = w.now - Math.max(w.start, w.since) >= (ENOUGH - 0.1) * 86400, lamps = [];
+  let asEver = false;
   const guarded = /* @__PURE__ */ new Set();
   for (const p of opts.protect || []) if (w.states[p.entity]?.state !== "off" && T >= w.now - 120) for (const a of p.areas || []) guarded.add(a);
   const hushed = (u, a, why) => {
@@ -1255,8 +1257,13 @@ function facts(w, T, { live = false, teach = {} } = {}) {
     } else if (k === "lights" || k === "light") {
       const seen2 = u.area ? w.sinceSeen(u.area, T) : null, inUse = seen2 !== null && seen2 < 1200 && lasted < 7200 || u.area && tvRooms.has(u.area);
       const why = inUse ? "" : stays(seen2 === null ? 1800 : 900) ? "rare" : long && lasted >= 1800 ? "long" : empty(1800) ? "away" : "";
-      if (why) add("loose", "lit", { why, fix: ["off", u.key], run: run2, seen: seen2 });
-      else lit.push(u);
+      const tell2 = () => add("loose", "lit", { why, fix: ["off", u.key], run: run2, seen: seen2 });
+      if (why === "away" && grown) lamps.push({ u, tell: tell2 });
+      else if (why) tell2();
+      else {
+        lit.push(u);
+        if (!inUse && d().days >= ENOUGH && !rare(d())) asEver = true;
+      }
     } else if (k === "tv" || k === "speaker") {
       if (k === "speaker" && tvRooms.has(u.area)) continue;
       const seen2 = u.area ? w.sinceSeen(u.area, T) : null;
@@ -1277,6 +1284,8 @@ function facts(w, T, { live = false, teach = {} } = {}) {
       add(long ? "loose" : "going", "running", { why: long ? "long" : "", fix: can.valve(u), run: run2 });
     }
   }
+  for (const { u, tell: tell2 } of lamps) if (asEver) lit.push(u);
+  else tell2();
   for (const o of w.quiets?.out || []) {
     if (T < o.sure) continue;
     const u = { key: outKey(o), kind: "power", name: o.place, label: o.place, place: o.place, area: o.area, ents: [] };
@@ -1370,8 +1379,8 @@ function clause(w, group, fs, m) {
   }
   if (group === "lit") {
     if (n > 2) {
-      const where = fs.every((f) => f.u.kind === "lights") ? `${n} rooms` : `${n} places`;
-      const why = fs.every((f) => f.why === "rare") ? " where they usually are not" : fs.every((f) => f.why === "long") ? " longer than usual" : "";
+      const what = fs.every((f) => f.u.kind === "lights") ? "rooms" : "places", all = (why2) => fs.every((f) => f.why === why2), more = !all("rare") && !all("long") && fs.every((f) => f.why !== "away");
+      const where = `${n} ${more ? "more " : ""}${what}`, why = all("rare") ? " where they usually are not" : all("long") ? " longer than usual" : more ? " than usual" : "";
       return [X("lights"), ` are${why ? "" : still2} on in ${where}${why}`];
     }
     return [...and(fs.map((f) => named(f.u, m))), ` ${n === 1 && fs[0].u.kind === "light" && !several(fs[0].u) ? "is" : "are"}${still2} on`];
@@ -4967,7 +4976,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.17.0" : "dev";
+var VERSION = true ? "0.17.1" : "dev";
 var TAG = "simple-status-card";
 var esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;

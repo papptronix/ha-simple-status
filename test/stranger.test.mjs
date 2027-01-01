@@ -49,6 +49,18 @@ test("the first week: an empty house is worth a word, a habit is not claimed", (
   assert.equal(home({ "light.h": ["Lamp", "hall", {}, "on", NOW - 2400] }, { days: 2, history: { "light.h": [[NOW - 2 * DAY, "off"], ...short] } }).said(), "All is well.", "six short stretches in a day are no habit");
 });
 
+test("a new lamp in a known home goes with the other lights; alone in an empty house it was left on", () => {
+  const DAYS3 = NOW - 3 * DAY, every = (to) => daily(NOW, 16, to, "on", "off"), person = [[LONG, "home"], [NOW - 3 * H, "not_home"]];
+  const house = (to, more = {}) => home({ "light.den": ["Den light", "den", {}, to > 23.5 ? "on" : "off"], "light.reading": ["Reading lamp", null, {}, "on"], "light.shelf": ["Shelf light", null, {}, "on"], "light.corner": ["Corner lamp", null, {}, "on"], ...more.things },
+    { out: true, history: { "person.sam": person, "light.den": every(to), ...Object.fromEntries(["reading", "shelf", "corner"].map((k) => [`light.${k}`, [[DAYS3, "off"], ...every(24).filter(([t]) => t > DAYS3)]])), ...more.history } });
+  const lit = house(24); // the den's light is on as on every evening, and the three new ones came on with it
+  assert.equal(lit.said(), "All is well."); assert.equal(lit.tell().lit.length, 4, "they count as lit like the rest");
+  assert.equal(lit.said(NOW - DAY), "All is well.", "nor of a moment gone by");
+  assert.equal(house(20).said(), "Lights are still on in 3 places, and nobody’s home.", "the den is dark since 8 PM: these were left on, and they are all there is");
+  const rare = { things: { "light.attic": ["Attic light", "nursery", {}, "on"] }, history: { "light.attic": [[LONG, "off"], [NOW - 5 * H, "on"]] } };
+  assert.equal(house(24, rare).said(), "The nursery lights are still on, and nobody’s home.", "what is known and unusual is told as ever, and alone");
+});
+
 test("'as usual' only of what is usual", () => {
   const s = home({ "media_player.tv": ["TV", "den", { device_class: "tv", supported_features: 256 }, "on", NOW - H] }, { history: { "media_player.tv": [[LONG, "off"]] } }).tell();
   assert.equal(s.usual, "The TV on in the den."); assert.equal(row(s, "In order").text, "nothing that needs you");

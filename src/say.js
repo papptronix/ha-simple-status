@@ -81,9 +81,9 @@ function clause(w, group, fs, m) {
     return [...and(fs.map((f) => named(f.u, m))), ` ${be}${still} ${state}${usual}`];
   }
   if (group === "lit") {
-    if (n > 2) { // "where they usually are not" only when that is so of every one
-      const where = fs.every((f) => f.u.kind === "lights") ? `${n} rooms` : `${n} places`;
-      const why = fs.every((f) => f.why === "rare") ? " where they usually are not" : fs.every((f) => f.why === "long") ? " longer than usual" : "";
+    if (n > 2) { // "where they usually are not" only when that is so of every one. Other lights may be on as on every evening: the count never reads as all there are.
+      const what = fs.every((f) => f.u.kind === "lights") ? "rooms" : "places", all = (why) => fs.every((f) => f.why === why), more = !all("rare") && !all("long") && fs.every((f) => f.why !== "away");
+      const where = `${n} ${more ? "more " : ""}${what}`, why = all("rare") ? " where they usually are not" : all("long") ? " longer than usual" : more ? " than usual" : "";
       return [X("lights"), ` are${why ? "" : still} on in ${where}${why}`];
     }
     return [...and(fs.map((f) => named(f.u, m))), ` ${n === 1 && fs[0].u.kind === "light" && !several(fs[0].u) ? "is" : "are"}${still} on`];
