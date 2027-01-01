@@ -84,6 +84,7 @@ export function lay(P) {
     return r;
   };
   P._expand = () => {};
+  P._opens = () => false; // (the edge has room for each thing of its own)
   P._mapOf = function (...a) { return this._tmMap ? this._tmMap : _mapOf.apply(this, a); };
 
   /** Where everything stands on the edge. things: [{ key, t }] behind now, in order; soon: what is set to come. */

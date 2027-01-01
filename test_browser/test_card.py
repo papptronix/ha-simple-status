@@ -1021,7 +1021,7 @@ def test_a_finger_that_rests_on_the_line_stretches_it_and_moving_off_shrinks_it(
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
 def test_the_day_line_is_stretched_under_a_finger_that_rests(page, engine):
     pg = page("M", engine)
-    g = on_the_line(pg)
+    g, hours = on_the_line(pg), under(pg)
     gardener, gate = g["at"][1], g["at"][3]
     slot = pg.locator("simple-status-card .slot")
     pg.mouse.move(g["x"] + gardener, g["y"])
@@ -1042,10 +1042,11 @@ def test_the_day_line_is_stretched_under_a_finger_that_rests(page, engine):
     drawn(pg)
     assert top(pg).startswith("7:"), top(pg)  # 48 px are half an hour; on the whole line it is three hours
     pg.mouse.up()
-    pg.wait_for_timeout(400)
-    assert zoom_of(pg) == {"on": False, "k": 0}
-    pg.wait_for_timeout(500)
-    assert under(pg) == ["6 am", "noon", "6 pm", "now"], "the day so far"
+    pg.wait_for_timeout(900)
+    assert zoom_of(pg) == {"on": True, "k": 1} and under(pg)[-1] == "now", under(pg)  # what is shown stays to be seen, and the day ends at now
+    pg.locator("simple-status-card [data-act=now]").click()
+    pg.wait_for_timeout(900)
+    assert zoom_of(pg) == {"on": False, "k": 0} and under(pg) == hours, under(pg)  # at now the whole day again
     assert calls(pg) == []
 
 

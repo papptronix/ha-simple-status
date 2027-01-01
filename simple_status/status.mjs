@@ -1,4 +1,4 @@
-// Simple Status 0.17.2 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.17.3 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -2997,7 +2997,7 @@ function lay(P) {
           this._view.open = null;
           this._with = null;
           this._scrub = m.on;
-          this._held = m.key;
+          this._held = this._aim = m.key;
           this._letGo();
           this._refresh();
         }
@@ -3606,6 +3606,7 @@ function lay2(P) {
     const e = held || at2;
     return _earlier.call(this, e && e.kind !== "danger" && said.tone === "note" ? { ...said, tone: "calm", why: "", loose: [] } : said, T, now, o, held, at2);
   };
+  P._opens = () => false;
   P._render = function(...a) {
     const r = _render.apply(this, a);
     dots(this);
@@ -4274,6 +4275,7 @@ function lay4(P) {
   };
   P._expand = () => {
   };
+  P._opens = () => false;
   P._mapOf = function(...a) {
     return this._tmMap ? this._tmMap : _mapOf.apply(this, a);
   };
@@ -4979,7 +4981,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.17.2" : "dev";
+var VERSION = true ? "0.17.3" : "dev";
 var TAG = "simple-status-card";
 var esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -5020,7 +5022,7 @@ var BESIDE2 = 24;
 var WIDE = 14;
 var FILL = 0.85;
 var TIGHT = 0.6;
-var toScale = () => ({ on: false, at: -1e9, k: 0, a: 0, b: 0, last: false, x: 0, pin: null, sync: false });
+var toScale = () => ({ on: false, at: -1e9, k: 0, a: 0, b: 0, last: false, x: 0, pin: null, sync: false, from: null, moved: 0 });
 var ease = (u) => 0.5 - Math.cos(Math.PI * u) / 2;
 var eased = (y) => Math.acos(1 - 2 * y) / Math.PI;
 var calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -5089,6 +5091,7 @@ var SimpleStatusCard = class extends HTMLElement {
     this._x = 0;
     this._zoom = toScale();
     this._map = null;
+    this._aim = null;
     this._rest = null;
     this._knobWas = null;
     this._swelled = null;
@@ -5731,6 +5734,7 @@ var SimpleStatusCard = class extends HTMLElement {
         e.preventDefault();
         if (to < start - 1 && this._canTurn(1)) {
           this._ago++;
+          this._zoom = toScale();
           this._drawn = null;
           this._record(this._dayStart(now));
           this._scrub = to;
@@ -5742,6 +5746,7 @@ var SimpleStatusCard = class extends HTMLElement {
         }
         if (this._ago && to > end2) {
           this._ago--;
+          this._zoom = toScale();
           this._drawn = null;
           this._scrub = to;
           this._held = null;
@@ -5756,7 +5761,7 @@ var SimpleStatusCard = class extends HTMLElement {
           return;
         }
         this._scrub = stop ? stop.on : T;
-        this._held = stop ? stop.key : null;
+        this._held = this._aim = stop ? stop.key : null;
         this._with = null;
         this._letGo();
         this._refresh();
@@ -5786,12 +5791,14 @@ var SimpleStatusCard = class extends HTMLElement {
    * from now has the whole day, with what comes next. Under a finger it stays as it is: a line never moves there.
    */
   _close(now) {
-    if (this._drag === null) this._ended = !this._trip && this._scrub !== null && this._scrub < now;
+    if (this._drag !== null) return;
+    this._ended = !this._trip && this._scrub !== null && this._scrub < now;
+    if (this._scrub === null && this._pick === null) this._shrink();
   }
   /**
    * Where the line is drawn to (v: where it should be; start: of which day), px or s: when it comes to end at now, or
    * goes on again, it gets there in one short move, once a stretched line stands whole again. At once where nobody would
-   * see it go (_reels), and under a finger.
+   * see it go (_reels; or the line is stretched: what of it is on the stretch moves there, see _stretch), and under a finger.
    */
   _reel(v, start) {
     const t = performance.now(), was2 = this._reeled, same2 = was2 && was2.start === start && this._drag === null && !calm();
@@ -5800,10 +5807,11 @@ var SimpleStatusCard = class extends HTMLElement {
       return v;
     }
     if (was2.ended !== this._ended) {
-      if (this._zoom.on || this._zoom.k > 0) return was2.v;
+      const z = this._zoom;
+      if (z.on ? z.k < 1 : z.k > 0) return was2.v;
       was2.ended = this._ended;
       was2.from = was2.v;
-      was2.at = t;
+      was2.at = z.on ? -Infinity : t;
     }
     const u = Math.min(1, (t - was2.at) / GROW);
     was2.v = u < 1 ? was2.from + (v - was2.from) * ease(u) : v;
@@ -5862,7 +5870,10 @@ var SimpleStatusCard = class extends HTMLElement {
     v.open = null;
     v.note = "";
     v.more = null;
-    if (this._drag === null) this._letGo();
+    if (this._drag === null) {
+      this._aim = key2;
+      this._letGo();
+    }
     this._refresh(this._drag !== null);
   }
   _scrubTo(x, t) {
@@ -5874,7 +5885,14 @@ var SimpleStatusCard = class extends HTMLElement {
       this._render(true);
     }
     clearTimeout(this._back);
-    const z = this._zoom, px = x - r.left;
+    this._aim = null;
+    const z = this._zoom;
+    if (this._at === null && z.on && (z.k < 1 || z.from)) {
+      z.at = -Infinity;
+      z.from = null;
+      this._render(true);
+    }
+    const px = x - r.left;
     this._x = x;
     this._turnAt(px, r.width);
     if (z.on && (z.a > start && px <= ENDS && px < z.x - SLIP || !z.last && px >= r.width - ENDS && px > z.x + SLIP)) this._shrink(true);
@@ -6010,12 +6028,22 @@ var SimpleStatusCard = class extends HTMLElement {
    * to fill it, around the finger, and what the finger rests on (the thing it is on, or that moment) stays where it is.
    * There a small move is a small step. It shrinks back when the finger reaches an end of the stretch, or is lifted.
    * Only where there is something to tell apart: where nothing happened, or one thing by itself, the line stays whole.
+   * key: no finger, but the thing that is shown (see _around): the line is stretched for it, or moved on to it.
    */
-  _expand() {
+  _expand(key2 = null) {
     const z = this._zoom, r = this.shadowRoot.querySelector(".line")?.getBoundingClientRect();
-    if (this._drag === null || z.on || z.k > 0 || this._homed || !this._world || !r?.width) return;
+    if (!this._world || !r?.width || key2 === null && (this._drag === null || z.on || z.k > 0 || this._homed)) return;
     const now = this._clock(), { start, end } = this._range(now), span2 = end - start, some = Math.min(MAX, Math.max(MIN, span2 * SHARE));
     if (some > span2 * 0.7) return;
+    if (key2 !== null) {
+      const l = this._trip ? this._events : this._marks, one = l.find((v) => v.key === key2), T = one && (this._trip ? one.t : one.on), s = z.on ? null : (this._trip ? this._spots : this._dots).find((v) => v.key === key2);
+      if (!one) return;
+      const near2 = this._trip ? APART : l.some((v) => this._faced(v)) ? BESIDE2 : CLOSE, alone2 = l.filter((v) => Math.abs((this._trip ? v.t : v.on) - T) * (r.width / span2) < near2).length < 2;
+      const crowd2 = alone2 ? null : this._crowd(T, some * 1.1, r.width / span2, now, near2);
+      if (crowd2) this._spanTo(crowd2, T, s ? s.x : (T - start) / span2 * r.width, { key: key2 }, some, start, end, r.width);
+      else if (z.on) this._shrink();
+      return;
+    }
     const px = Math.min(r.width, Math.max(0, this._x - r.left)), by = this._trip && this._stop ? (this._spots || []).find((v) => v.key === this._stop.id) : null, near = by ? this._reaches().get(by.key) : 0;
     if (by && Math.abs(by.x - px) > near && Math.abs(by.x - px) <= KEEP * near) {
       this._stop = null;
@@ -6027,17 +6055,45 @@ var SimpleStatusCard = class extends HTMLElement {
     const x = home ? r.width : px, t = home ? end : Math.min(end, Math.max(start, thing ? this._trip ? thing.t : thing.on : (shown ? null : this._scrub) ?? moment([start, end], [0, r.width], x)));
     const crowd = this._crowd(t, some * 1.1, r.width / span2, now);
     if (!crowd) return;
-    const W = Math.max(some, (crowd[1] - crowd[0]) / 0.86), a = Math.min(end - W, Math.max(start, crowd[1] + W * 0.07 - W, Math.min(crowd[0] - W * 0.07, t - x / r.width * W))), at2 = performance.now();
-    this._zoom = { on: true, at: at2 - (calm() ? GROW : 0), k: 0, a, b: a + W, last: a + W > end - 1, x, pin: { ...thing ? { key: thing.key } : { t }, x, w: r.width }, sync: false };
+    this._spanTo(crowd, t, x, thing ? { key: thing.key } : { t }, some, start, end, r.width);
+  }
+  /**
+   * The stretch for a crowd: as much of the line on either side of t (which is at x, and stays there) as there is, but in
+   * any case all that it is stretched for. From the whole line it opens, from another stretch the line moves on to it.
+   */
+  _spanTo(crowd, t, x, pin, some, start, end, width) {
+    const W = Math.min(end - start, Math.max(some, (crowd[1] - crowd[0]) / 0.86)), a = Math.min(end - W, Math.max(start, crowd[1] + W * 0.07 - W, Math.min(crowd[0] - W * 0.07, t - x / width * W))), at2 = performance.now() - (calm() ? GROW : 0), on = this._zoom.on;
+    this._zoom = { on: true, at: on ? this._zoom.at : at2, k: on ? this._zoom.k : 0, a, b: a + W, last: a + W > end - 1, x, pin: { ...pin, x, w: width }, sync: false, from: on ? this._map : null, moved: at2 };
     this._refresh();
+  }
+  /**
+   * What is shown is seen on the line too, also when no finger found it there: a word of the page or a key opened it
+   * (_aim). Where it stands among others, too near to be seen by itself, the line is stretched around it. And while
+   * something past is shown the line stays as it is stretched: it is whole again with now (see _close), or when what is
+   * shown is by itself.
+   */
+  _around() {
+    const z = this._zoom, key2 = this._trip ? this._pick : this._held, g2 = this._reeled;
+    if (this._drag !== null || !this._opens() || this._scrub === null && this._pick === null) return;
+    const one = key2 === null ? null : (this._trip ? this._events : this._marks).find((v) => v.key === key2), T = one ? this._trip ? one.t : one.on : this._scrub;
+    if (T === null) return;
+    const own = key2 !== null && key2 === this._aim, edge = own && z.pin?.key !== key2 ? (z.b - z.a) * 0.1 : 0;
+    if (z.on && z.k === 1 && !z.from && (T < z.a + (z.a > this._range(this._clock()).start + 1 ? edge : 0) || T > z.b - (z.last ? 0 : edge))) {
+      if (own) this._expand(key2);
+      else this._shrink();
+    } else if (!z.on && !(z.k > 0) && own && !this._with && (this._trip || !g2 || performance.now() - g2.at >= GROW)) this._expand(key2);
+  }
+  /** Whether the line is seen while something past is shown, so that it is worth stretching for it. */
+  _opens() {
+    return true;
   }
   /**
    * Whether there is something to tell apart at the finger (t): two things that stand too near each other on the whole
    * line, or three in no more than W seconds of it. -> [from, to] of as many of those as W seconds hold, with the
    * finger; null where there is nothing. px: of a second.
    */
-  _crowd(t, W, px, now) {
-    const near = this._trip ? APART : CLOSE, set = this._trip ? this._events.map((e) => e.t) : [...this._marks.map((m) => m.on), ...(this._next?.soon || []).map((s) => s.t).filter((v) => v <= this._range(now).end)];
+  _crowd(t, W, px, now, near = this._trip ? APART : CLOSE) {
+    const set = this._trip ? this._events.map((e) => e.t) : [...this._marks.map((m) => m.on), ...(this._next?.soon || []).map((s) => s.t).filter((v) => v <= this._range(now).end)];
     const l = [...set, ...this._late(now).filter(([p, q]) => (q - p) * px < near).map(([p, q]) => (p + q) / 2)].sort((p, q) => p - q), off = ([p, q]) => Math.max(0, p - t, t - q);
     const many = l.flatMap((p, i) => [...l[i + 1] !== void 0 && (l[i + 1] - p) * px < near ? [[p, l[i + 1]]] : [], ...l[i + 2] !== void 0 ? [[p, l[i + 2]]] : []]);
     let hull = null;
@@ -6131,12 +6187,19 @@ var SimpleStatusCard = class extends HTMLElement {
   /** Back to now, a minute after the finger (or a key) was last on the line: time to look at what was found there. */
   /** The finger has left the line. */
   _lift() {
+    if (this._zoom.sync) {
+      this._zoom.sync = false;
+      this._stop = null;
+      this._at = null;
+      this._map = null;
+      this._scrubTo(this._x, performance.now());
+    }
     this._drag = null;
     this._turning = 0;
     clearTimeout(this._turnT);
     clearTimeout(this._dwell);
     this._land();
-    this._shrink();
+    if (!this._opens() || this._scrub === null && this._pick === null) this._shrink();
     this._letGo();
     this._refresh();
   }
@@ -6153,6 +6216,8 @@ var SimpleStatusCard = class extends HTMLElement {
     this._scrub = null;
     this._pick = null;
     this._held = null;
+    this._aim = null;
+    this._shrink();
     this._refresh();
   }
   /** What the day line holds behind now, each where it stands on it (on): see visits.marks. Worked out anew when the home changed, and each minute. */
@@ -6313,6 +6378,7 @@ var SimpleStatusCard = class extends HTMLElement {
         clearTimeout(this._back);
         this._scrub = null;
         this._held = null;
+        this._close(now);
       }
     }
     const live = this._scrub === null, T = live ? now : this._scrub, off = hass.connected === false || !!st;
@@ -6357,6 +6423,7 @@ var SimpleStatusCard = class extends HTMLElement {
     if (live && !st) this._tell(report(said, w, { trip: away2, news: this._news, events: this._events, next: nx.first, starting: this._doubt === "starting", o, now }));
     if (away2) this._tripLine(said, now, T, live, o);
     else this._line(said, nx, now, T, live, o);
+    this._around();
     if (this._drag !== null && !finger) this._fetch();
   }
   /**
@@ -6734,7 +6801,7 @@ var SimpleStatusCard = class extends HTMLElement {
       ...[...soon.map((s) => s.t), ...box >= start ? [box] : []].map((t) => ({ x: at2(t), reach: NEAR3 })),
       { x: at2(now), reach: NEAR3 }
     ]);
-    this._knob(x, width, f !== null || dot ? shown === null ? "lens small" : "lens" : live && !this._stale ? open.length ? "late" : "" : "away", f !== null ? "finger" : live ? "now" : "past", zoom);
+    this._knob(x, width, f !== null || dot ? shown === null ? "lens small" : "lens" : live && !this._stale ? open.length ? "late" : "" : "away", f !== null ? "finger" : live ? "now" : dot ? `at ${dot.key}` : "past", zoom);
     this._ends(zoom);
     const hours = o.h12 ? ["6 am", "noon", "6 pm", "midnight"] : ["06:00", "12:00", "18:00", "00:00"];
     if (hourOf(start, tz) === 18) hours.push(...hours.splice(0, 2));
@@ -6743,7 +6810,7 @@ var SimpleStatusCard = class extends HTMLElement {
       const half = t.length * 3.3, a = i ? px(i) - half : 0;
       return names.some(([b, c]) => a < c + 8 && a + 2 * half > b - 8) || i > 0 && a + 2 * half > width - (shut ? 34 : 0);
     };
-    this._set(root.querySelector(".hours"), zoom && zoom.k > 0.5 ? this._under(this._fine(zoom, width, tz, o, () => o.h12 ? "midnight" : "00:00"), width, 2 * zoom.k - 1) : hours.map((t, i) => under(t, i) ? "" : `<span class="${i ? "" : "first"}" style="left:${(px(i) / width * 100).toFixed(2)}%${zoom ? `;opacity:${(1 - 2 * zoom.k).toFixed(2)}` : ""}">${t}</span>`).join("") + (shut ? `<span class="last" style="right:0${zoom ? `;opacity:${(1 - 2 * zoom.k).toFixed(2)}` : ""}">now</span>` : ""));
+    this._set(root.querySelector(".hours"), zoom && zoom.k > 0.5 ? this._under([...this._fine(zoom, width - (shut && this._zoom.last ? 34 : 0), tz, o, () => o.h12 ? "midnight" : "00:00"), ...shut && this._zoom.last ? [{ x: width, text: "now" }] : []], width, 2 * zoom.k - 1) : hours.map((t, i) => under(t, i) ? "" : `<span class="${i ? "" : "first"}" style="left:${(px(i) / width * 100).toFixed(2)}%${zoom ? `;opacity:${(1 - 2 * zoom.k).toFixed(2)}` : ""}">${t}</span>`).join("") + (shut ? `<span class="last" style="right:0${zoom ? `;opacity:${(1 - 2 * zoom.k).toFixed(2)}` : ""}">now</span>` : ""));
     const held = live ? null : past2.find((e) => e.key === this._held);
     line.setAttribute("aria-valuetext", live && !this._stale ? `Now, ${clock(now, tz, o)}${past2.length ? `. ${past2.length} ${past2.length === 1 ? "thing" : "things"} happened earlier.` : ""}` : held ? caption(held, tz, o).join(", ") : clock(T, tz, o));
   }
@@ -6756,10 +6823,21 @@ var SimpleStatusCard = class extends HTMLElement {
    * ev: the px of each thing, am: [from, to] px of each stretch of amber, off: whether the line goes on at each end }.
    */
   _stretch(things, amber, { start, end, width, apart: apart3, lead, tail, now = null, clear = 0 }) {
+    if (this._zoom.on && this._zoom.a < start - 1) this._zoom = toScale();
     const z = this._zoom, u = Math.min(1, Math.max(0, (performance.now() - z.at) / GROW)), k = z.on ? ease(u) : 1 - ease(u);
+    if (z.on && k === 1 && z.b > end + 1) {
+      const W = Math.min(z.b - z.a, end - start);
+      z.from = this._map;
+      z.moved = performance.now() - (calm() ? GROW : 0);
+      z.b = end;
+      z.a = end - W;
+      z.last = true;
+    }
+    const m = z.from ? Math.min(1, (performance.now() - z.moved) / GROW) : 1, was2 = m < 1 ? z.from : null;
+    if (!was2) z.from = null;
     z.k = k;
     this._map = null;
-    if (u < 1) this._refresh(true);
+    if (u < 1 || was2) this._refresh(true);
     else if (!z.on && z.sync) {
       z.sync = false;
       setTimeout(() => {
@@ -6769,9 +6847,9 @@ var SimpleStatusCard = class extends HTMLElement {
           this._scrubTo(this._x, performance.now());
         }
       }, 0);
-    } else if (!k && !this._trip && this._reeled && this._reeled.ended !== this._ended) this._refresh(true);
+    } else if (!this._trip && this._reeled && this._reeled.ended !== this._ended) this._refresh(true);
     if (!k) return null;
-    if (z.last) z.b = end;
+    if (z.last && z.on) z.b = end;
     const { a, b } = z, px = (t) => (t - start) / Math.max(1, end - start) * width, wide = (t) => (t - a) / (b - a) * width, clip = (t) => Math.min(end, Math.max(start, t));
     const pts = [
       ...things.map((e, i) => {
@@ -6782,7 +6860,7 @@ var SimpleStatusCard = class extends HTMLElement {
       ...now === null ? [] : [{ t: now, x: px(now), now: true, ord: 3 * amber.length }]
     ].sort((p, q) => p.t - q.t || p.ord - q.ord);
     for (const p of pts) p.to = wide(p.t);
-    const list2 = pts.filter((p) => p.t >= a && p.t <= b), is = (p) => p.ev !== void 0, within = (e, m) => e.ord === 3 * m.am + 1;
+    const list2 = pts.filter((p) => p.t >= a && p.t <= b), is = (p) => p.ev !== void 0, within = (e, m2) => e.ord === 3 * m2.am + 1;
     const gap = (p, q) => !p ? a <= start && is(q) ? lead : 0 : !q ? b >= end && is(p) ? tail : 0 : is(p) && is(q) ? apart3 : p.now || q.now ? is(p) || is(q) ? clear : 0 : !is(p) && !is(q) ? p.am === q.am ? WIDE : 4 : (is(p) ? within(p, q) : within(q, p)) ? apart3 - 4 : apart3 / 2;
     if (list2.length) {
       const gaps = [];
@@ -6811,7 +6889,7 @@ var SimpleStatusCard = class extends HTMLElement {
     const all = [{ t: start, x: 0, to: wide(start) }, ...pts.filter((p) => p.t < a), { t: a, x: px(a), to: 0 }, ...list2, { t: b, x: px(b), to: width }, ...pts.filter((p) => p.t > b), { t: end, x: width, to: wide(end) }];
     const ev = [], am = amber.map(() => [0, 0]), xs = [];
     for (const p of all) {
-      const v = p.x + k * (p.to - p.x);
+      const to = was2 ? place(was2.ts, was2.xs, p.t) + ease(m) * (p.to - place(was2.ts, was2.xs, p.t)) : p.to, v = p.x + k * (to - p.x);
       if (is(p)) ev[p.ev] = v;
       else if (p.am !== void 0) am[p.am][p.ord % 3 ? 1 : 0] = v;
       xs.push(Math.max(v, xs.length ? xs[xs.length - 1] : v));

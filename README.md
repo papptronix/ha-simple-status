@@ -163,8 +163,9 @@ In the Home Assistant app on a phone you feel one firm tick for each thing you p
 back to now or fly past it, however fast. A finger on the line moves only the line: the page behind it holds still.
 
 **Where things stand close together, hold still for a moment and the line stretches**, as a film does when you trim it on a
-phone: a few hours of the day fill it, what you hold stays under your finger, and a small move is a few minutes. Move off its end, or
-let go, and the line is whole again. Where there is nothing to tell apart, it stays as it is.
+phone: a few hours of the day fill it, what you hold stays under your finger, and a small move is a few minutes. A word you tap
+("3 packages", "TV in the den") opens it that way by itself, so what you read about is always to be seen on the line. Move off its
+end, or go back to now, and the line is whole again. Where there is nothing to tell apart, it stays as it is.
 
 What you do by hand at about the same time on most days is learned: a script or scene you start, and a switch, a light, a
 fan, a speaker or a blind you switch on yourself (in the app or on a dashboard; what an automation does is not yours).

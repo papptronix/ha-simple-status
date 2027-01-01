@@ -544,6 +544,42 @@ def test_one_line_from_what_a_word_opened_all_the_way_to_the_right_is_now(page, 
     assert not at["now"] and at["ahead"] > 0, "a slide that sets out from now still goes on to what comes next"
 
 
+# Who came last came eight minutes after the one before: on the line of a day one lies over the other.
+CLOSE_BY = """() => { const l = card._dayMarks(card._clock()).map((m) => ({ ...m })), n = l.length; l[n - 1].on = l[n - 1].t = l[n - 2].on + 480; card._dayMarks = () => l; card._refresh(); }"""
+SHOWN = """() => { const l = card.shadowRoot.querySelector('.line').getBoundingClientRect(), k = card.shadowRoot.querySelector('.knob').getBoundingClientRect(), x = k.left + k.width / 2 - l.left, o = card._dots.filter((d) => d.key !== card._held).map((d) => Math.abs(d.x - x)); return { x: Math.round(x), width: Math.round(l.width), near: Math.round(Math.min(...o)), open: card._zoom.on, k: card._zoom.k }; }"""
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("size", ["folded", "open"])
+def test_one_line_what_a_word_opened_is_seen_on_the_line(page, size, engine):
+    w, h = SIZES[size]
+    pg = page("M", engine=engine, width=w, height=h, own=True, look="one-line")
+    pg.evaluate(CLOSE_BY)
+    pg.wait_for_timeout(900)
+    word = lambda t: pg.locator("simple-status-card .und button", has_text=t)
+    words = pg.locator("simple-status-card .und [data-act=fresh]").first
+    words.click()
+    pg.wait_for_timeout(900)
+    now = pg.evaluate(SHOWN)
+    assert now["open"] and now["k"] == 1 and now["near"] >= 30, f"the line is stretched around it, by itself: {now}"
+    assert 8 <= now["x"] <= now["width"] - 8
+    told = said(pg)
+    pg.wait_for_timeout(1500)
+    assert pg.evaluate(SHOWN) == now and said(pg) == told, "and stands still"
+    word("1 of").click()
+    pg.wait_for_timeout(1100)
+    one = pg.evaluate(SHOWN)
+    assert said(pg)[0] != told[0] and one["near"] >= 30 and 8 <= one["x"] <= one["width"] - 8, f"the one before it as well: {one}"
+    word("2 of").click()
+    pg.wait_for_timeout(1100)
+    assert pg.evaluate(SHOWN)["near"] >= 24, "and one that stands further off"
+    move(pg, (0.3, 0.45), (0.99, 0.45))
+    pg.wait_for_timeout(700)
+    end = pg.evaluate("() => [card._scrub, card._zoom.on, card._zoom.k]")
+    assert end == [None, False, 0], f"all the way to the right it is now, and the line is whole: {end}"
+    assert pg.evaluate(CALLS) == []
+
+
 @ALL
 def test_let_go_in_the_past_the_line_ends_at_now_and_did_not_move_under_the_finger(page, look):
     pg = page("A", engine="webkit", width=370, height=560, own=True, look=look)

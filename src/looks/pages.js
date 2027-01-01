@@ -214,6 +214,7 @@ export function lay(P) {
   };
   /** A page is about its own thing, also on a day on which a door was left unlocked: that is on the page of now, and on the line. */
   P._earlier = function (said, T, now, o, held, at) { const e = held || at; return _earlier.call(this, e && e.kind !== "danger" && said.tone === "note" ? { ...said, tone: "calm", why: "", loose: [] } : said, T, now, o, held, at); };
+  P._opens = () => false; // (folded, each thing has a dot of its own)
   P._render = function (...a) { const r = _render.apply(this, a); dots(this); hint(this); return r; };
   /** Until a page has been turned once: the page of now, when there is one before it, gives a little to the side as it opens. */
   function hint(c) {

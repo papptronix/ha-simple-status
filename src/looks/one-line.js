@@ -197,7 +197,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
   };
   P._click = function (e) {
     const { act, k } = e.composedPath().find((n) => n.dataset && n.dataset.act)?.dataset || {};
-    if (act === "fresh" || act === "before") { const l = this._news; if (this._trip && l.length) this._choose(l[l.length - 1].key); else { const m = this._marks.find((x) => x.key === k); if (m) { if (act === "fresh") this._sub.run = this._sub.sorts.find((s) => s[0] === k) || null; this._sub.nth = (this._sub.run || []).indexOf(k); this._view.open = null; this._with = null; this._scrub = m.on; this._held = m.key; this._letGo(); this._refresh(); } } return; }
+    if (act === "fresh" || act === "before") { const l = this._news; if (this._trip && l.length) this._choose(l[l.length - 1].key); else { const m = this._marks.find((x) => x.key === k); if (m) { if (act === "fresh") this._sub.run = this._sub.sorts.find((s) => s[0] === k) || null; this._sub.nth = (this._sub.run || []).indexOf(k); this._view.open = null; this._with = null; this._scrub = m.on; this._held = this._aim = m.key; this._letGo(); this._refresh(); } } return; }
     if (act === "seen" && this._view.open) { if (!this._settled(performance.now())) return; this._view.open = null; this._goAt -= 1000; } // (it stands where nothing stood: no second tap lands on it)
     return _click.call(this, e);
   };

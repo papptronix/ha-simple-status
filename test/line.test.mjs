@@ -284,3 +284,31 @@ test("while something that has happened is shown the day ends at now: all the wa
   key("Escape"); advance(400); drag(c.el, [[60, clock.perf], [2, clock.perf + 300]]); advance(600); assert.equal(c.el._ago, 1); drag(c.el, [[150, clock.perf], [287, clock.perf + 300]], true); advance(600); assert.equal(c.el._ago, 0); assert.equal(c.el._scrub, null); lift(c.el);
   c.done();
 });
+
+test("what a word or a key opened is seen on the line: among others the line is stretched around it, and stays so until it is now", async () => {
+  // Moment M, 9:10 PM, and somebody at the side gate again and again: one of them eight minutes after the dot that was there.
+  const c = await open("M"), line = c.el.shadowRoot.querySelector(".line"), at = (k) => c.el._dots.find((d) => d.key === k), steps = (n = 20) => { for (let i = 0; i < n; i++) advance(40); };
+  steps(); const [a, b, d, e] = c.el._marks, px = (m) => at(m.key)?.x, z = () => c.el._zoom;
+  const open_ = (m) => { c.el._with = null; c.el._scrub = m.on; c.el._held = c.el._aim = m.key; c.el._letGo(); c.el._refresh(); advance(20); };
+  // By itself on the line it is seen there: nothing moves.
+  open_(b); steps(); assert.equal(z().on, false); assert.ok(Math.abs(px(b) - px(a)) > 16);
+  c.el._toNow(); steps();
+  // Right beside another: it stays where it stands, and the other moves away from it. (The line of a day so far is 288 px.)
+  e.on = d.on + 480; e.t = e.on; const list = c.el._marks; c.el._dayMarks = () => list;
+  open_(e); const x0 = ((e.on - c.el._dayStart(c.el._clock())) / (c.el._clock() - c.el._dayStart(c.el._clock()))) * 288; steps();
+  assert.deepEqual([z().on, z().k], [true, 1]); assert.ok(Math.abs(px(e) - x0) < 6, `${px(e)}, it was at ${x0}`); assert.ok(px(e) - px(d) >= 28, `${px(e) - px(d)} px from the one before it`);
+  assert.equal(at(e.key).dot, undefined, "each has a dot of its own"); assert.ok(z().b <= c.el._clock() + 1, "nothing of what is to come");
+  // The one before it is on the stretch: only the ring goes there. One that is not: the line moves on, and is whole where it is by itself.
+  const was = [z().a, z().b]; open_(d); steps(); assert.deepEqual([z().a, z().b], was); assert.equal(c.el._held, d.key);
+  open_(a); steps(40); assert.deepEqual([z().on, z().k], [false, 0]); assert.ok(at(a.key));
+  // A finger takes the line as it stands, and the end of the stretch is the way out: the whole line, and there it is now.
+  open_(e); steps(40); const x1 = px(e); drag(c.el, [[x1, clock.perf]]); assert.equal(px(e), x1, "it does not move as it is taken");
+  drag(c.el, [[x1 + 30, clock.perf + 100], [286, clock.perf + 300]], true); steps(); assert.equal(c.el._scrub, null); lift(c.el); steps(); assert.deepEqual([z().on, z().k], [false, 0]);
+  // Also when it is off the line again before that stands whole.
+  open_(e); steps(40); drag(c.el, [[px(e), clock.perf], [px(e) + 30, clock.perf + 30], [286, clock.perf + 60]]); assert.notEqual(c.el._scrub, null); lift(c.el); assert.equal(c.el._scrub, null); steps(); assert.deepEqual([z().on, z().k], [false, 0]);
+  // And after its minute it is now, on the whole line.
+  open_(e); steps(); assert.equal(z().on, true); advance(60000); steps(); assert.equal(c.el._scrub, null); assert.deepEqual([z().on, z().k], [false, 0]);
+  // By the keys as well.
+  const key = (k) => { line.on.keydown({ key: k, preventDefault() {} }); frame(); }; for (let i = 0; i < 12 && c.el._held !== e.key; i++) key("ArrowLeft"); assert.equal(c.el._held, e.key); steps(); assert.equal(z().on, true);
+  c.done();
+});
