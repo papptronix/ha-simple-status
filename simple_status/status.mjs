@@ -6769,7 +6769,7 @@ var SimpleStatusCard = class extends HTMLElement {
           this._scrubTo(this._x, performance.now());
         }
       }, 0);
-    }
+    } else if (!k && !this._trip && this._reeled && this._reeled.ended !== this._ended) this._refresh(true);
     if (!k) return null;
     if (z.last) z.b = end;
     const { a, b } = z, px = (t) => (t - start) / Math.max(1, end - start) * width, wide = (t) => (t - a) / (b - a) * width, clip = (t) => Math.min(end, Math.max(start, t));

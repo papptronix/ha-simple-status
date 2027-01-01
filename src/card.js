@@ -1200,6 +1200,7 @@ class SimpleStatusCard extends HTMLElement {
     z.k = k; this._map = null;
     if (u < 1) this._refresh(true);
     else if (!z.on && z.sync) { z.sync = false; setTimeout(() => { if (this._drag !== null && !this._zoom.on) { this._stop = null; this._at = null; this._scrubTo(this._x, performance.now()); } }, 0); } // (moved off the stretch: what is under the finger on the whole line)
+    else if (!k && !this._trip && this._reeled && this._reeled.ended !== this._ended) this._refresh(true); // (whole again: now its end can go where it belongs, see _reel)
     if (!k) return null;
     if (z.last) z.b = end; // (now moves on)
     const { a, b } = z, px = (t) => ((t - start) / Math.max(1, end - start)) * width, wide = (t) => ((t - a) / (b - a)) * width, clip = (t) => Math.min(end, Math.max(start, t));

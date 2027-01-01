@@ -250,7 +250,8 @@ def words(pg):
 def drag_to(pg, hour, start=None):
     """A finger on the day line, dragged to this hour of the day and lifted there (start: the hour it comes down at)."""
     box = pg.locator("simple-status-card .line").bounding_box()
-    x = lambda h: box["x"] + box["width"] * (h - 6) / 24
+    hours = pg.evaluate("() => { const c = document.querySelector('simple-status-card'), { start, end } = c._range(c._clock()); return (end - start) / 3600; }")  # (while a past moment is shown, the line ends at now)
+    x = lambda h: box["x"] + box["width"] * (h - 6) / hours
     y = box["y"] + 36
     pg.mouse.move(x(hour - 1.5 if start is None else start), y)
     pg.mouse.down()
@@ -312,7 +313,7 @@ def test_on_a_wide_card_a_held_visit_moves_nothing_but_its_picture(page, engine)
     assert pg.locator("simple-status-card .shot").count() == 0
     h1, who = pg.evaluate(box, "h1"), pg.evaluate(box, ".when .corner")
     assert h1[2] - h1[0] > 400 and who[2] < 951 * 0.6, "two columns: the words on the left"
-    drag_to(pg, 18.45)  # the neighbour
+    drag_to(pg, 18.57)  # the neighbour
     assert shown(pg) == "Neighbour with a watering can"
     h1_, who_, shot = pg.evaluate(box, "h1"), pg.evaluate(box, ".when .corner"), pg.evaluate(box, ".shot")
     assert [h1_[0], h1_[2]] == [h1[0], h1[2]] and [who_[1], who_[2]] == [who[1], who[2]], "the sentence keeps its width, and the way back its corner"
@@ -1028,6 +1029,8 @@ def test_the_day_line_is_stretched_under_a_finger_that_rests(page, engine):
     pg.wait_for_timeout(1100)
     assert zoom_of(pg) == {"on": False, "k": 0} and "Gardener" in words(pg)  # two dots, far enough apart
     pg.mouse.up()
+    pg.locator("simple-status-card [data-act=now]").click()
+    pg.wait_for_timeout(500)
     pg.mouse.move(g["x"] + gate, g["y"])
     pg.mouse.down()
     pg.wait_for_timeout(1100)
@@ -1040,7 +1043,9 @@ def test_the_day_line_is_stretched_under_a_finger_that_rests(page, engine):
     assert top(pg).startswith("7:"), top(pg)  # 48 px are half an hour; on the whole line it is three hours
     pg.mouse.up()
     pg.wait_for_timeout(400)
-    assert zoom_of(pg) == {"on": False, "k": 0} and under(pg) == ["6 am", "noon", "6 pm", "midnight"]
+    assert zoom_of(pg) == {"on": False, "k": 0}
+    pg.wait_for_timeout(500)
+    assert under(pg) == ["6 am", "noon", "6 pm", "now"], "the day so far"
     assert calls(pg) == []
 
 
@@ -1080,8 +1085,8 @@ def test_the_knob_slides_with_the_finger_and_clicks_into_place(page, engine, mom
     pg.mouse.move(g["x"] + things[-1] + 2, g["y"])
     pg.mouse.up()
     pg.wait_for_timeout(400)
-    k = knob_of(pg)
-    assert k["lens"] and min(abs(k["x"] - x) for x in g["at"]) <= 1, (k, g["at"])  # (where its picture is)
+    k, at = knob_of(pg), on_the_line(pg)["at"]  # (the line of the day ends at now by then)
+    assert k["lens"] and min(abs(k["x"] - x) for x in at) <= 1, (k, at)  # (where its picture is)
     assert pg.locator("simple-status-card .ev.sel:not(.held)").count() == 0
     assert calls(pg) == []
 
