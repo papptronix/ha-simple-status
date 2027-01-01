@@ -77,8 +77,8 @@ export function connect(el) { el.isConnected = true; el.connectedCallback(); }
 export function disconnect(el) { el.isConnected = false; el.disconnectedCallback(); }
 /** A tap on the thing with this data-act (and data-k). */
 export function tap(el, act, k) { el.shadowRoot.on.click({ composedPath: () => [{ dataset: { act, ...(k !== undefined ? { k } : {}) } }] }); }
-/** Drag the day line to x (0 .. 288) and let go. */
-export function scrub(el, x) { const line = el.shadowRoot.parts[".line"]; line.on.pointerdown({ pointerId: 1, clientX: x, button: 0 }); line.on.pointerup({ pointerId: 1 }); frame(); }
+/** Drag the day line to x (0 .. 288) and let go. From now: while a past moment is shown, the line ends at now (see _close). */
+export function scrub(el, x) { if (el._ended) { el._toNow(); frame(); } const line = el.shadowRoot.parts[".line"]; line.on.pointerdown({ pointerId: 1, clientX: x, button: 0 }); line.on.pointerup({ pointerId: 1 }); frame(); }
 /** A finger on the line: down at the first [x, ms] and moved to each next one (ms: when the finger was looked at), not let go. on: a drag that goes on. */
 export function drag(el, path, on = false) { const line = el.shadowRoot.parts[".line"]; path.forEach(([x, t], i) => line.on[i || on ? "pointermove" : "pointerdown"]({ pointerId: 1, clientX: x, button: 0, timeStamp: t })); frame(); }
 export function lift(el) { el.shadowRoot.parts[".line"].on.pointerup({ pointerId: 1 }); frame(); }

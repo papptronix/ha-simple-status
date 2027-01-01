@@ -313,7 +313,7 @@ def test_one_line_says_the_day_of_the_one_thing_it_shows(page):
 
 
 HINT = """() => { const r = card.shadowRoot, on = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }), k = r.querySelector('.knob'), b = k.getBoundingClientRect(), l = r.querySelector('.line').getBoundingClientRect(), s = r.querySelector('.slot > *')?.getBoundingClientRect();
-  return { dot: on(k) && +getComputedStyle(r.querySelector('.marks')).opacity === 1, at: Math.round(((b.x + b.width / 2 - l.x) / l.width) * 100), marks: [...r.querySelectorAll('.marks > *')].filter(on).length, size: b.width, slot: s ? [s.top, s.bottom] : null, y: b.top }; }"""
+  return { dot: on(k) && +getComputedStyle(r.querySelector('.marks')).opacity === 1, at: Math.round(((b.x + b.width / 2 - l.x) / l.width) * 100), marks: [...r.querySelectorAll('.marks > *:not(.tmdot)')].filter(on).length, size: b.width, slot: s ? [s.top, s.bottom] : null, y: b.top }; }"""
 
 
 @OWN
@@ -510,12 +510,68 @@ def test_one_line_the_way_back_to_now_needs_no_aim(page, engine, ahead):
     pg.wait_for_timeout(600)
     assert pg.evaluate(HERE)[:2] == [True, None] and said(pg)[0].startswith("All is well")
     # And from wherever it was let go: a tap on the empty page, or on the point that is now.
-    for tap in ((200, 260), (here + 5, y)):
+    for tap in ("page", "point"):
         move(pg, (0.5, 0.55), (0.5 + s * 0.2, 0.55))
-        assert not pg.evaluate(HERE)[0]
-        pg.mouse.click(*tap)
+        away, here, y = pg.evaluate(HERE)
+        assert not away
+        pg.mouse.click(*((200, 260) if tap == "page" else (here - 5, y)))
         pg.wait_for_timeout(500)
         assert pg.evaluate(HERE)[0], tap
+    assert pg.evaluate(CALLS) == []
+
+
+# Where the line ends, where now stands on it, and how many of the things on it are still to come.
+ENDS = """() => { const r = card.shadowRoot, line = r.querySelector('.line').getBoundingClientRect(), on = (e) => { const b = e.getBoundingClientRect(); return b.x + b.width / 2 < line.right + 2; };
+  const here = r.querySelector('.here')?.getBoundingClientRect(); return { now: card._scrub === null, end: line.right, here: here ? here.x + here.width / 2 : null, ahead: [...r.querySelectorAll('.marks .dot:not(.was)')].filter(on).length }; }"""
+
+
+@pytest.mark.parametrize("size", ["folded", "open"])
+@pytest.mark.parametrize("word", ["3 visits", "a package"])
+def test_one_line_from_what_a_word_opened_all_the_way_to_the_right_is_now(page, size, word):
+    w, h = SIZES[size]
+    pg = page("Q", engine="webkit", width=w, height=h, own=True, look="one-line")
+    pg.evaluate(TAKEN_IN)
+    pg.wait_for_timeout(900)
+    for start in (0.25, 0.6):  # wherever the finger comes down
+        pg.locator("simple-status-card .und button", has_text=word).click()
+        pg.wait_for_timeout(600)
+        at = pg.evaluate(ENDS)
+        assert not at["now"] and abs(at["here"] - at["end"]) < 2 and at["ahead"] == 0, "the line ends at now: nothing that is still to come"
+        move(pg, (start, 0.45), (0.99, 0.45))
+        assert pg.evaluate(ENDS)["now"] and pg.locator("simple-status-card[day]").count() == 0, "and the page is as it was"
+    move(pg, (0.4, 0.45), (0.75, 0.45))
+    at = pg.evaluate(ENDS)
+    assert not at["now"] and at["ahead"] > 0, "a slide that sets out from now still goes on to what comes next"
+
+
+@ALL
+def test_let_go_in_the_past_the_line_ends_at_now_and_did_not_move_under_the_finger(page, look):
+    pg = page("A", engine="webkit", width=370, height=560, own=True, look=look)
+    pg.wait_for_timeout(900)
+    box, tall = pg.locator("simple-status-card .line").bounding_box(), look == "margin"
+    at = lambda f: (box["x"] + box["width"] / 2, box["y"] + box["height"] * f) if tall else (box["x"] + box["width"] * f, box["y"] + box["height"] / 2)
+    pg.mouse.move(*at(0.57))
+    pg.mouse.down()
+    for f in range(56, 29, -1):
+        pg.mouse.move(*at(f / 100))
+        pg.wait_for_timeout(16)
+    drawn = "() => [...card.shadowRoot.querySelectorAll('.marks > *:not(.tmdot)')].map((e) => e.getBoundingClientRect()).map((b) => Math.round(b.x + b.y)).join()"
+    under = pg.evaluate(drawn)
+    pg.wait_for_timeout(250)
+    assert pg.evaluate(drawn) == under
+    pg.mouse.up()
+    pg.wait_for_timeout(900)
+    assert pg.evaluate("() => card._scrub !== null && card._range(card._clock()).end - card._clock() < 1")
+    assert pg.evaluate(ENDS)["ahead"] == 0
+    for f in range(40, 101, 3):
+        pg.mouse.move(*at(f / 100))
+        if f == 40:
+            pg.mouse.down()
+        pg.wait_for_timeout(16)
+    assert pg.evaluate("() => card._scrub") is None
+    pg.mouse.up()
+    pg.wait_for_timeout(900)
+    assert pg.evaluate("() => card._scrub === null && card._range(card._clock()).end > card._clock() + 3600"), "and at now the day is whole again"
     assert pg.evaluate(CALLS) == []
 
 

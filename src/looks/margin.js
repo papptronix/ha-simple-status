@@ -89,7 +89,7 @@ export function lay(P) {
   /** Where everything stands on the edge. things: [{ key, t }] behind now, in order; soon: what is set to come. */
   P._tmPlan = function (things, soon, now, len) {
     const tr = this._trip, { start, end } = this._range(now), top = HALF, bottom = len - 5, ts = [], xs = [], put = (t, x) => { ts.push(t); xs.push(Math.max(x, xs[xs.length - 1] ?? x)); };
-    const week = tr ? 0 : Math.min(WEEK * (len > 560 ? 20 : WEEKPX), len * 0.24), a = top + week, b = bottom - (soon.length ? GAP * soon.length + 6 : 0), stop = tr ? end : now;
+    const week = tr ? 0 : Math.min(WEEK * (len > 560 ? 20 : WEEKPX), len * 0.24), a = top + week, b = tr ? bottom : this._reel(bottom - (soon.length ? GAP * soon.length + 6 : 0), start), stop = tr ? end : now;
     const lin = (t) => a + ((Math.min(stop, Math.max(start, t)) - start) / Math.max(1, stop - start)) * (b - a), gap = len > 560 ? 20 : GAP, ps = apart(things.map((e) => lin(e.t)), gap, a, b - GAP);
     if (week) put(start - WEEK * 86400, top);
     put(start, a); things.forEach((e, i) => put(Math.max(start, e.t), ps[i])); put(stop, b);

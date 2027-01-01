@@ -736,7 +736,7 @@ test("the day line is stretched the same way: who came by keeps its place, the h
   const [, gardener, , last] = c.el._dots, words = ["6 am", "noon", "6 pm", "midnight"], at = (k) => c.el._dots.find((s) => s.key === k.key)?.x, x = last.x - 1;
   drag(c.el, [[gardener.x - 1, clock.perf]]); rest();
   assert.equal(c.el._held, gardener.key); assert.equal(c.el._zoom.on, false, "two dots 18 px apart are told apart as they are");
-  lift(c.el); advance(10000);
+  lift(c.el); c.el._toNow(); frame(); advance(10000);
   drag(c.el, [[x, clock.perf]]); rest();
   assert.equal(c.el._held, last.key); assert.ok(c.el._zoom.on, "four things in as many hours are not");
   assert.ok(Math.abs(at(last) - x) < 0.6, "under the finger"); assert.equal(knob(c), Math.round(x));

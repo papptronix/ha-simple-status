@@ -155,8 +155,9 @@ The hour follows your finger, and what your finger comes to becomes the sentence
 The ring under your finger goes where you go and eases onto each thing. What it finds stays until you are well past it or reach
 the next one, and for a minute after you let go.
 
-**Back to now** takes no aim. Slide back: now stays on the line as a small bright point, and draws the dot in when it comes
-near; the line of a trip ends at now, also once you are home again. Or tap: in One line anywhere that is no button, in Pages the last dot, in One thing and Margin **Back**.
+**Back to now** takes no aim. While you look at something that has happened, a visit, a package, an hour, the line ends at now:
+slide all the way to the right and you are back. (A slide that sets out from now still goes on to what comes next.) Now is a
+small bright point there, and draws the dot in when it comes near. Or tap: in One line anywhere that is no button, in Pages the last dot, in One thing and Margin **Back**.
 
 In the Home Assistant app on a phone you feel one firm tick for each thing you pass, so a tick always means that something is there, and two beats as you come
 back to now or fly past it, however fast. A finger on the line moves only the line: the page behind it holds still.

@@ -258,3 +258,29 @@ test("back to now without aiming: a finger that comes back is drawn in, one that
   scrub(c.el, at + 5); assert.equal(shown(), null);
   c.done();
 });
+
+test("while something that has happened is shown the day ends at now: all the way to the right is the way back", async () => {
+  // Moment M, 9:10 PM: now stands at 182 of 288 px, and two things are set to come.
+  const c = await open("M"), line = c.el.shadowRoot.querySelector(".line"), now = () => c.el._clock(), ahead = () => (marks(c.el).match(/class="dot"/g) || []).length, here = () => marks(c.el).match(/class="here" style="left:([\d.]+)%/)?.[1], beats = () => c.el.events.filter((e) => e.type === "haptic" && e.detail === "success").length;
+  advance(5000); const all = ahead(); assert.ok(all >= 2);
+  const gardener = c.el._dots[1], x0 = gardener.x;
+  drag(c.el, [[182, 0], [x0 + 40, 300], [x0, 700]]); assert.equal(c.el._held, gardener.key);
+  assert.equal(ahead(), all, "under the finger the line stays as it is"); assert.equal(c.el._dots.find((d) => d.key === gardener.key).x, x0); assert.ok(here() < 70);
+  lift(c.el); assert.equal(c.el._dots.find((d) => d.key === gardener.key).x, x0, "it does not jump as the finger goes");
+  for (let i = 0; i < 12; i++) advance(40);
+  assert.equal(ahead(), 0, "nothing of what is to come"); assert.equal(here(), "100.00"); assert.equal(c.el._held, gardener.key, "what was found is still shown");
+  const x1 = c.el._dots.find((d) => d.key === gardener.key).x; assert.ok(Math.abs(x1 / x0 - 86400 / (now() - c.el._dayStart(now()))) < 0.02, `${x0} -> ${x1}`);
+  assert.match(c.el.shadowRoot.querySelector(".hours").innerHTML, /<span class="last" style="right:0">now<\/span>$/);
+  // From there to the right: what happened since, and at the end, and past it, now.
+  const b = beats(); drag(c.el, [[x1, clock.perf], [x1 + 60, clock.perf + 200]]); assert.equal(here(), "100.00", "nor does the line move as it is taken"); assert.notEqual(c.el._scrub, null);
+  drag(c.el, [[288, clock.perf + 400]], true); assert.equal(c.el._scrub, null); assert.equal(beats(), b + 1, "two beats, once"); drag(c.el, [[330, clock.perf + 500]], true); assert.equal(c.el._scrub, null, "further right there is nothing else"); assert.equal(beats(), b + 1);
+  lift(c.el); for (let i = 0; i < 12; i++) advance(40); assert.equal(ahead(), all, "at now the day is whole again");
+  // A finger that sets out from now still finds what is to come, and stays there.
+  const soon = c.el._next.soon.find((s) => s.t > now() + 240); drag(c.el, [[182, clock.perf], [182 + ((soon.t - now()) / 86400) * 288, clock.perf + 400]]); assert.equal(c.el._scrub, soon.t); lift(c.el); advance(400); assert.equal(c.el._scrub, soon.t); assert.equal(ahead(), all);
+  // By the keys: the end of the line is now, and only from now it goes on.
+  const key = (k) => { line.on.keydown({ key: k, preventDefault() {} }); frame(); advance(400); };
+  key("Escape"); advance(400); key("Home"); assert.equal(here(), "100.00"); key("End"); assert.equal(c.el._scrub, null); key("End"); assert.ok(c.el._scrub > now());
+  // And a day that was turned back comes forward to now.
+  key("Escape"); advance(400); drag(c.el, [[60, clock.perf], [2, clock.perf + 300]]); advance(600); assert.equal(c.el._ago, 1); drag(c.el, [[150, clock.perf], [287, clock.perf + 300]], true); advance(600); assert.equal(c.el._ago, 0); assert.equal(c.el._scrub, null); lift(c.el);
+  c.done();
+});

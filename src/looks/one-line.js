@@ -220,6 +220,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     const x = from.left + from.width / 2 - to.left - to.width / 2, y = from.top + from.height / 2 - to.top - to.height / 2, k = from.width / to.width;
     el.animate([{ translate: `${x}px ${y}px`, scale: k }, { translate: "0px 0px", scale: 1 }], { duration: ms, easing: "cubic-bezier(.3,.75,.2,1)" });
   };
+  P._reels = function () { return !!this._sub.out && this._scrub !== null; }; // (the day comes as it is to be, and goes as it was: only a line that stays is seen to move)
   P._render = function (...a) {
     const root = this.shadowRoot, q = (s) => root.querySelector(s), x = this._sub, from = q(x.out ? ".knob" : ".fs")?.getBoundingClientRect(), r = _render.apply(this, a);
     // The page opens with the day for a moment, and its dot becomes the full stop: that is where it is found again.
