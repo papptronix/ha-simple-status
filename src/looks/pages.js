@@ -131,7 +131,7 @@ export function lay(P) {
     const hold = g && (g.mode === "page" || !g.go), l = hold ? g.list : pages(c), at = hold ? (g.to && Math.abs(g.x) > g.wide / 2 ? g.list.indexOf(g.to) : g.at) : stand(c, l).i;
     const ruler = c._drag !== null || s.open || (at < 0 && !g), W = c._box?.width || line.clientWidth, n = l.length, range = c._range(c._clock()), spots = new Map((c._trip ? c._spots || [] : c._dots || []).map((d) => [d.key, d.x]));
     if (c.hasAttribute("ruler") !== ruler) c.toggleAttribute("ruler", ruler);
-    const quiet = c._said?.tone === "alarm", seen = new Set(), xs = l.map((p) => (p.now && c._trip?.out ? W - 5 : spots.get(p.key) ?? ((p.t - range.start) / Math.max(1, range.end - range.start)) * W)), till = c._trip ? xs : l.map((p) => ((p.t - range.start) / Math.max(1, c._clock() - range.start)) * (W - 5)), rest = apart(till, 5, W - 5, Math.min(13, (W - 10) / Math.max(1, n - 1)));
+    const quiet = c._said?.tone === "alarm", seen = new Set(), xs = l.map((p) => (p.now && c._trip ? W - 5 : spots.get(p.key) ?? ((p.t - range.start) / Math.max(1, range.end - range.start)) * W)), till = c._trip ? xs : l.map((p) => ((p.t - range.start) / Math.max(1, c._clock() - range.start)) * (W - 5)), rest = apart(till, 5, W - 5, Math.min(13, (W - 10) / Math.max(1, n - 1)));
     l.forEach((p, i) => {
       let d = s.dots.get(p.key), born = !d; if (born) { d = document.createElement("i"); s.dots.set(p.key, d); box.append(d); }
       seen.add(p.key);

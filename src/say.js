@@ -280,6 +280,11 @@ function whereabouts(w, T, x, h12) {
   return out.length === 1 ? `${out[0]} out` : home.length === 1 ? `${home[0]} home` : `${home.length} of ${n} home`;
 }
 
+/** A sentence of an earlier moment, in the past: "The back door was still unlocked.", so that nobody takes it for how things are. parts: its strings and names; a name stays as it is. */
+export const inPast = (parts) => parts.map((p) => (typeof p === "string" ? was(p) : / is \d+ % done$/.test(p.t) ? { ...p, t: was(p.t) } : p));
+const WAS = { is: "was", are: "were", has: "had", have: "had", seems: "seemed", answers: "answered" };
+const was = (s) => s.replace(/\b([Nn]obody|[Ee]veryone)’s been\b/g, "$1 had been").replace(/\b([Nn]obody|[Ee]veryone|[Ii]t)’s\b/g, "$1 was").replace(/(?<!may )\b(?:is|are|has|have|seems|answers)\b/g, (v) => WAS[v]);
+
 /**
  * What the screen says at T.
  * -> { t, tone, stamp, who, hero: parts, why, odd, because, proof, body: parts, go, does, later, wait: later as parts, checked, facts }

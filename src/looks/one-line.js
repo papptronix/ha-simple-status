@@ -90,8 +90,8 @@ const lines = (html) => inner(of(html, "body")).split(/(?<=\.(?:<\/span>)?) (?=[
 const plain = (html) => html.replace(/<[^>]+>/g, ""), cap = (s) => s.slice(0, 1).toUpperCase() + s.slice(1);
 /** What is on, in as few words as say it: "TV on, 3 rooms lit, bed at 88°". Anything not known here stands as it was written. */
 const short = (html) => { const s = bare(html.replace(/<\/?span[^>]*>/g, "")); return s
-  .replace(/^Lights are on in (.*)$/, (_, r) => `${r.replace(/(^| )the /g, "$1")} lit`).replace(/ is (\d+(?: |&nbsp;)?% done(?:<\/button>)?)$/, " $1").replace(/^(?:The |the )?(<button.*?<\/button>|[^<]*?) (?:is|are)( still)? on(?: in .*)?$/, "$1 on").replace(/^(?:The |the )?(<button.*?<\/button>|[^<]*?) is( still)? playing in .*$/, "$1 on")
-  .replace(/^A (<button[^>]*>package<\/button>|package) has been /, "$1 ").replace(/^Your bed is at /, "bed at ").replace(/^The /, "").replace(/, as usual at this hour$/, ""); };
+  .replace(/^Lights (?:are|were) on in (.*)$/, (_, r) => `${r.replace(/(^| )the /g, "$1")} lit`).replace(/ (?:is|was) (\d+(?: |&nbsp;)?% done(?:<\/button>)?)$/, " $1").replace(/^(?:The |the )?(<button.*?<\/button>|[^<]*?) (?:is|are|was|were)( still)? on(?: in .*)?$/, "$1 on").replace(/^(?:The |the )?(<button.*?<\/button>|[^<]*?) (?:is|was)( still)? playing in .*$/, "$1 on")
+  .replace(/^A (<button[^>]*>package<\/button>|package) ha[sd] been /, "$1 ").replace(/^Your bed (?:is|was) at /, "bed at ").replace(/^The /, "").replace(/, as usual at this hour$/, ""); };
 
 export function lay(P) {
   try { CSS.registerProperty({ name: "--hr", syntax: "<length>", inherits: true, initialValue: "46px" }); } catch (_) { /* had it, or draws at once */ }

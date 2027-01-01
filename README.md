@@ -149,14 +149,14 @@ The hour follows your finger, and what your finger comes to becomes the sentence
   line under it; the picture itself stays clear. Touch it to open the recording.
 - **One dot can hold several things.** All of them are in the sentence, the small ones too: "A visit, music in the kitchen, TV
   in the den 2 times." Each has its own line and picture as your finger goes over the dot.
-- **Between dots** it is what the card would have said then, or on a trip what had happened by then: "By 11:25 AM", "Someone walking a dog past at 10:24."
+- **Between dots** it is what the card would have said then, told in the past ("The back door was still unlocked."), or on a trip what had happened by then: "By 11:25 AM", "Someone walking a dog past at 10:24."
 - **Ahead of now** it is what is set to happen, or something you usually do later, which you can start early.
 
 The ring under your finger goes where you go and eases onto each thing. What it finds stays until you are well past it or reach
 the next one, and for a minute after you let go.
 
 **Back to now** takes no aim. Slide back: now stays on the line as a small bright point, and draws the dot in when it comes
-near. Or tap: in One line anywhere that is no button, in Pages the last dot, in One thing and Margin **Back**.
+near; the line of a trip ends at now, also once you are home again. Or tap: in One line anywhere that is no button, in Pages the last dot, in One thing and Margin **Back**.
 
 In the Home Assistant app on a phone you feel one firm tick for each thing you pass, so a tick always means that something is there, and two beats as you come
 back to now or fly past it, however fast. A finger on the line moves only the line: the page behind it holds still.
@@ -209,7 +209,7 @@ push away who came by: the newest picture stands under it with its hour, the but
 all of the trip is on the line at the foot, to touch or to slide along. A danger has the screen to itself. A flick (or **Clear**) puts away what you have
 seen: the sentence then tells only what is new ("All quiet."), and the line keeps the rest as small dots that are still told
 when touched. With the two helpers under `store`, what is cleared or closed on one device is so on all of them, and for the
-sensor; without them, on that device alone. Back home, what happened stays for an hour, longer after a longer trip (about
+sensor; without them, on that device alone. Back home, the sentence is about now again, and what happened stays for an hour, longer after a longer trip (about
 seven hours after a week away), or until you put it away. A trip longer than the history (ten days, or what your recorder
 keeps) is told from where the history begins: "Out 10+ days".
 

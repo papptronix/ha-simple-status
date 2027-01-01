@@ -9,7 +9,7 @@ import { outKey, quietNow } from "./quiet.js";
 import { causes, daysBefore, homeOf, keepUp, learnMoves, load, look, lookBack, noteRuns, present, recordings, shape, watched } from "./data.js";
 import { band, upkeep } from "./facts.js";
 import { about, next, today } from "./next.js";
-import { cap, say, text, whenAt } from "./say.js";
+import { cap, inPast, say, text, whenAt } from "./say.js";
 import { clean, inRooms, LOOKS } from "./options.js";
 import { wear } from "./looks.js";
 import { report, standing } from "./report.js";
@@ -452,11 +452,11 @@ class SimpleStatusCard extends HTMLElement {
       line.addEventListener("keydown", (e) => {
         if (!this._world) return;
         const now = this._clock(), { start, end } = this._range(now), at = this._scrub ?? Math.round((now - start) / 300) * 300 + start;
-        if (this._trip?.out && e.key === "End") { e.preventDefault(); this._toNow(); return; } // (the end of a trip that goes on is now)
+        if (this._trip && e.key === "End") { e.preventDefault(); this._toNow(); return; } // (the end of a trip is now: it goes on, or they are home again)
         if (this._events.length && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { // on a trip: from one thing that happened to the next (from a moment that is shown: to the one beside it), and past the last to now
           const l = this._events, left = e.key === "ArrowLeft", T = this._scrub, i = this._chosen(), after = T === null ? -1 : l.findIndex((x) => x.t > T);
           const j = T !== null ? (left ? (after < 0 ? l.length : after) - 1 : after < 0 ? l.length : after) : i < 0 ? l.length - 1 : i + (left ? -1 : 1);
-          e.preventDefault(); if (j >= l.length && this._trip?.out && (T !== null || this._pick !== null)) this._toNow(); else this._choose(l[Math.min(l.length - 1, Math.max(0, j))].key); return;
+          e.preventDefault(); if (j >= l.length && (T !== null || this._pick !== null)) this._toNow(); else this._choose(l[Math.min(l.length - 1, Math.max(0, j))].key); return;
         }
         const to = e.key === "ArrowLeft" ? at - 900 : e.key === "ArrowRight" ? at + 900 : e.key === "Home" ? start : e.key === "End" ? end : null;
         if (e.key === "Escape") { this._letGo(0); return; }
@@ -521,23 +521,24 @@ class SimpleStatusCard extends HTMLElement {
     const M = this._mapOf(start, end, r.width), X = (T) => place(M.ts, M.xs, T), there = moment(M.ts, M.xs, Math.min(r.width, Math.max(0, px))), shown = z.on ? z.b - z.a : end - start; // (shown: how much of it the line holds, s)
     if (this._trip) {
       this._homed = false; const reach = this._reaches();
+      // The line's right end is now: nobody is home yet, or they are home again. (It was the minute before they came home: "nobody's home", read by who sat at home.)
       // Something that happened, near the finger: its picture. Not from a stretch of amber it did not happen in: what
       // was left too long is read where the line shows it (on a long time out that is a few pixels, beside a picture
       // of 34). Between them: what the home was like then.
       const last = (!z.on || z.last) && r.width - px < r.width * 0.03, edge = last || end - there < Math.max(60, shown * 0.03);
       const late = this._late(now), on = late.find(([a, b]) => there >= a && there <= b), when = (k) => this._events.find((e) => e.key === k)?.t;
       const spots = (this._spots || []).filter((s) => !(on && !(when(s.key) >= on[0] && when(s.key) <= on[1])));
-      const at = this._trip.out && last ? undefined : spots.filter((s) => Math.abs(s.x - px) <= reach.get(s.key)).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+      const at = last ? undefined : spots.filter((s) => Math.abs(s.x - px) <= reach.get(s.key)).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
       // Amber a little beside the finger draws it in, and it is read where it was said (first to last: see _late).
-      const hit = at || (this._trip.out && last && !on) ? null : on || late.filter(([a, b]) => px >= X(a) - NEAR && px <= X(b) + NEAR).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px) - Math.abs(X((q[2] + q[3]) / 2) - px))[0];
+      const hit = at || (last && !on) ? null : on || late.filter(([a, b]) => px >= X(a) - NEAR && px <= X(b) + NEAR).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px) - Math.abs(X((q[2] + q[3]) / 2) - px))[0];
       // All of it is held a moment, so nothing is gone the instant the finger is past it (see _catch).
       const all = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, r: reach.get(s.key), key: s.key, dot: s.dot })), ...late.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), r: NEAR, late: l }))];
       const under = at ? all.find((s) => s.key === at.key) : hit ? all.find((s) => s.late === hit) : null;
-      const home = !under && this._trip.out && edge; if (this._trip.out) this._reach(this._at, px, r.width, home || last); const stop = this._catch(px, t, under, all, home);
+      const home = !under && edge; this._reach(this._at, px, r.width, home || last); const stop = this._catch(px, t, under, all, home);
       if (stop && stop.key !== undefined) { if (moved && stop.dot) wait(SOONER); return this._choose(stop.key, stop.dot); }
       this._pick = null;
       const T = stop ? Math.min(stop.late[3], Math.max(stop.late[2], there)) : roundTo(there, shown / r.width, start, end, this._world.tz);
-      this._scrub = this._trip.out && (stop ? end - T < Math.max(60, shown * 0.03) : edge) ? null : T;
+      this._scrub = (stop ? end - T < Math.max(60, shown * 0.03) : edge) ? null : T;
       this._view.sel = null; this._view.open = null; this._view.note = ""; this._view.more = null;
       return this._refresh(true);
     }
@@ -625,7 +626,7 @@ class SimpleStatusCard extends HTMLElement {
     if (by && Math.abs(by.x - px) > near && Math.abs(by.x - px) <= KEEP * near) { this._stop = null; this._at = null; this._scrubTo(this._x, performance.now()); }
     // (Something the finger passed a moment ago may still be shown, further back: that is not where the finger is.)
     const shown = this._trip ? this._events.find((e) => e.key === this._pick) : this._marks.find((m) => m.key === this._held);
-    const thing = shown && (this._trip ? this._spots : this._dots).some((s) => s.key === shown.key && Math.abs(s.x - px) <= (this._trip ? PIC : DOT) * 0.75) ? shown : null, home = this._trip?.out && !shown && this._scrub === null;
+    const thing = shown && (this._trip ? this._spots : this._dots).some((s) => s.key === shown.key && Math.abs(s.x - px) <= (this._trip ? PIC : DOT) * 0.75) ? shown : null, home = !!this._trip && !shown && this._scrub === null;
     const x = home ? r.width : px, t = home ? end : Math.min(end, Math.max(start, thing ? (this._trip ? thing.t : thing.on) : (shown ? null : this._scrub) ?? moment([start, end], [0, r.width], x)));
     const crowd = this._crowd(t, some * 1.1, r.width / span, now);
     if (!crowd) return;
@@ -832,7 +833,7 @@ class SimpleStatusCard extends HTMLElement {
     // Why a calm home is only said to seem well: Home Assistant has not finished starting, or the home's history has
     // not been read (again). Without a recorder there is nothing to wait for: the plain rules, and "is".
     if (!st) this._doubt = starting(hass) ? "starting" : (!this._past && !this._none) || this._owed ? "unread" : "";
-    const said = say(w, Math.min(T, now), { live, alone: !!this._trip?.out, inside: live && this._events.some((e) => e.going), teach: this._teach, upkeep: live ? upkeep(homeOf(hass), this._found, w.opts) : [], doubt: this._doubt, past: this._past, warm: false });
+    const said = say(w, Math.min(T, now), { live, alone: live ? !!this._trip?.out : !!this._trip, inside: live && this._events.some((e) => e.going), teach: this._teach, upkeep: live ? upkeep(homeOf(hass), this._found, w.opts) : [], doubt: this._doubt, past: this._past, warm: false });
     // (Whose habits: this screen's own person's, where they have some. Nothing is offered in a room that is guarded.)
     const nx = finger && this._next ? this._next : next(w, now, { schedule: w.opts.schedule, found: this._moves || [], skip: this._teach.skip, h12, me: hass.user?.id || null, kept: (e) => { const a = this._found?.areaOf(e); return !!a && said.guarded.has(a); } });
     if (live) this._said = said;
@@ -843,7 +844,7 @@ class SimpleStatusCard extends HTMLElement {
     let html, s; // s: what stands in the one place for buttons { say, link, keys, step, shot }
     if (!live && T > now) [html, s] = this._later(nx, T, o);
     else if (!live) [html, s] = this._earlier(said, T, now, o, held);
-    else if (at) [html, s] = this._earlier(say(w, Math.min(at.t, now), { live: false, alone: !!away.out, teach: this._teach, doubt: this._doubt, past: this._past }), at.t, now, o, null, at);
+    else if (at) [html, s] = this._earlier(say(w, Math.min(at.t, now), { live: false, alone: true, teach: this._teach, doubt: this._doubt, past: this._past }), at.t, now, o, null, at);
     else if (seen) [html, s] = this._gone(said, nx, now, o);
     else [html, s] = this._now(said, nx, now, o);
     // A tap counts only once the screen under it has settled: what is said, what is touched or opened, and what the
@@ -1006,10 +1007,11 @@ class SimpleStatusCard extends HTMLElement {
   }
   /** What the screen would have said then; or what the finger found there on the line (held: a mark of the day, at: a thing of the trip). */
   _earlier(said, T, now, o, held, at = null) {
+    said = { ...said, hero: inPast(said.hero), body: inPast(said.body) }; // (what was so is said so: "The back door was still unlocked.")
     const tr = this._trip, w = this._world, tz = w.tz, e = held || at, calm = said.tone === "calm" || e?.kind === "danger", it = e && this._there(e, now, o, !calm), quiet = !!tr && !e && calm, st = standing(said, w);
     // Between two things of a time out: what had happened by then, and of one thing alone when that was. (The hour over it is the finger's.)
-    const so = quiet ? until(this._news, T) : [], sum = so.length > 0, one = so.length === 1 && !so[0].old ? so[0] : null, then = quiet ? told(so, !said.blind, tz, { ...o, now }) : "";
-    const t = it && calm ? it.t : quiet ? (one && !/\d:\d\d/.test(then) ? `${then.replace(/\.$/, "")}${midnight(one.t, tz) === midnight(T, tz) ? ` at ${clock(one.t, tz, { ...o, ampm: false })}` : `, ${hourOn(one.t, now, tz, o)}`}.` : then) : text(said.hero);
+    const so = quiet ? until(this._news, T) : [], sum = so.length > 0, one = so.length === 1 && !so[0].old ? so[0] : null, had = quiet ? told(so, !said.blind, tz, { ...o, now }) : "";
+    const t = it && calm ? it.t : quiet ? (one && !/\d:\d\d/.test(had) ? `${had.replace(/\.$/, "")}${midnight(one.t, tz) === midnight(T, tz) ? ` at ${clock(one.t, tz, { ...o, ampm: false })}` : `, ${hourOn(one.t, now, tz, o)}`}.` : had) : text(said.hero);
     let h = this._head(it ? it.when : tr || this._ago ? `${sum ? "By " : ""}${hourOn(T, now, tz, o)}` : clock(T, tz, o), [!tr && said.who ? said.who.replace(/ since .*$/, "").replace(/^Out$/, "Nobody home") : "", tr && !it?.many ? st.lit : "", said.loose.some((f) => f.group === "cold") ? "" : tr ? st.heat.split(" ")[0] : st.heat], ["now", "Back"]); // (the rooms that were lit before the temperature, as now: on a narrow screen what comes last is cut off. Not over the hours of several things: that is no one moment)
     h += `<h1 class="${cut(t, (it && calm) || (quiet && !/ quiet\.$/.test(t)) ? "note" : said.tone)}">${it && calm ? (it.act ? `<button${it.act}>${esc(t)}</button>` : esc(t)) : quiet ? esc(t) : this._parts(said.hero, "then")}</h1>`;
     if (said.why && !(tr && e)) h += `<p class="why">${tied(esc(said.why))}</p>`;
@@ -1249,10 +1251,10 @@ class SimpleStatusCard extends HTMLElement {
     const root = this.shadowRoot, w = this._world, line = root.querySelector(".line"), tr = this._trip, l = this._events, { start, end } = this._range(now);
     const width = this._box.width || 338, share = (t) => Math.min(1, Math.max(0, (t - start) / Math.max(1, end - start))), pc = (x) => `${((Math.min(width + 60, Math.max(-60, x)) / width) * 100).toFixed(2)}%`;
     const open = live ? [...said.loose, ...said.alarm].filter((x) => x.since !== null) : [], amber = this._amber(now, open.length > 0, end);
-    const room = width - (tr.out ? 24 : 0), chosen = l.length ? this._chosen() : -1, ring = chosen >= 0 && l.length > 1 && live && (this._pick !== null || said.tone === "calm"), groups = gather(l.map((e) => share(e.t) * width), room, PIC);
+    const room = width - 24, chosen = l.length ? this._chosen() : -1, ring = chosen >= 0 && l.length > 1 && live && (this._pick !== null || said.tone === "calm"), groups = gather(l.map((e) => share(e.t) * width), room, PIC);
     // Under a finger that rests the line is stretched (see _stretch): `at` is where a moment stands on it, in px.
     const home = []; for (const g of groups) for (const i of g.of) home[i] = g.x;
-    const zoom = this._stretch(l.map((e, i) => ({ key: e.key, t: e.t, x: home[i] })), amber, { start, end, width, apart: APART, lead: PIC / 2, tail: PIC / 2 + (tr.out ? 24 : 0) }), at = zoom ? zoom.at : (t) => share(t) * width;
+    const zoom = this._stretch(l.map((e, i) => ({ key: e.key, t: e.t, x: home[i] })), amber, { start, end, width, apart: APART, lead: PIC / 2, tail: PIC / 2 + 24 }), at = zoom ? zoom.at : (t) => share(t) * width;
     const seg = (x, y, cls) => (y > -20 && x < width + 20 ? `<div class="seg ${cls}" style="left:${pc(x)};width:calc(${pc(y)} - ${pc(x)})"></div>` : "");
     let m = `<div class="track"></div><div class="seg out" style="left:0;width:100%"></div>`;
     for (const e of l) if (e.kind === "entry") m += seg(at(e.t), at(e.end), "guest"); // (someone was in the house: thicker, as the day is while somebody is home)
@@ -1268,7 +1270,7 @@ class SimpleStatusCard extends HTMLElement {
     const x = f !== null ? this._ride(f, width, [
       ...this._spots.filter((s) => free(s.t)).map((s) => ({ x: s.x, reach: reach.get(s.key) })),
       ...amber.map(([a, b]) => [at(a), at(b)]).filter(([a, b]) => b - a < PIC / 2 && b > 0 && a < width).map(([a, b]) => ({ x: (a + b) / 2, reach: (b - a) / 2 + NEAR })),
-      ...(tr.out && (!zoom || this._zoom.last) ? [{ x: width, reach: PIC * 0.75 }] : []),
+      ...(!zoom || this._zoom.last ? [{ x: width, reach: PIC * 0.75 }] : []),
     ]) : held ? spot : at(T);
     // What is shown has a ring at rest. While the knob is a ring there is only that one: what is shown is larger then,
     // and stays as it is until something else is, wherever the finger has got to (see _swell).
@@ -1287,7 +1289,7 @@ class SimpleStatusCard extends HTMLElement {
     if (live && this._pick === null && chosen >= 0 && said.tone === "calm" && this._drag === null && !this._stale) { const t = label(l[chosen], false, w.tz, { ...o, now })[0].split(" · ")[0], half = t.length * 3.3; m += `<div class="name mid at" style="left:${Math.min(width - half, Math.max(half, home[chosen])).toFixed(0)}px">${esc(t)}</div>`; }
     this._set(root.querySelector(".marks"), m);
     this._swell(lens && ring ? l[chosen].key : null);
-    this._knob(x, width, lens ? "lens" : live ? (tr.out ? (this._stale ? "away" : open.length ? "late" : "") : "gone") : "away", f !== null ? "finger" : held ? `at ${this._pick}` : live ? "now" : "past", zoom);
+    this._knob(x, width, lens ? "lens" : live && !this._stale ? (open.length ? "late" : "") : "away", f !== null ? "finger" : held ? `at ${this._pick}` : live ? "now" : "past", zoom);
     this._ends(zoom);
     // (not live: the line ends at the hour the house was last heard, not at "now")
     const far = this._stale && tr.out ? { ...tr, out: false } : tr;

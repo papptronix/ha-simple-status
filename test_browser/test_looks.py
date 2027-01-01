@@ -55,6 +55,30 @@ def test_all_that_is_said_is_in_sight(page, look, own, size):
 
 
 @ALL
+def test_home_again_the_end_of_the_trip_s_line_is_now(page, look):
+    pg = page("G", engine="webkit", width=370, height=640, own=True, look=look)
+    pg.wait_for_timeout(600)
+    live, now = read(pg), lambda: pg.evaluate("() => card._scrub === null && card._pick === null")
+    x, y, w, h = pg.evaluate("() => { const b = Element.prototype.getBoundingClientRect.call(card.shadowRoot.querySelector('.line')); return [b.left, b.top, b.width, b.height]; }")
+    at = (lambda f: (x + w - 8, y + 4 + f * (h - 10))) if look == "margin" else (lambda f: (x + f * w, y + 35))
+    pg.mouse.move(*at(0.5))
+    pg.mouse.down()
+    for i in range(50, 36, -1):
+        pg.mouse.move(*at(i / 100))
+        pg.wait_for_timeout(16)
+    pg.wait_for_timeout(900)
+    assert not now(), "back on the line: what was then"
+    for i in range(36, 101, 2):
+        pg.mouse.move(*at(min(0.995, i / 100)))
+        pg.wait_for_timeout(16)
+    pg.wait_for_timeout(1000)
+    assert now(), "its end is now, not the minute before they came home"
+    pg.mouse.up()
+    pg.wait_for_timeout(700)
+    assert now() and read(pg) == live and pg.evaluate(CALLS) == []
+
+
+@ALL
 def test_a_finger_that_only_rests_changes_nothing(page, look):
     pg = page("B", engine="webkit", width=370, height=560, own=True, look=look)
     before = said(pg)

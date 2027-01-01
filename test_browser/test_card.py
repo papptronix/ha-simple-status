@@ -357,6 +357,24 @@ def test_a_visit_that_is_held_opens_its_recording_and_one_nothing_was_written_ab
 
 
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_home_again_the_right_end_of_the_trip_s_line_is_now(page, engine):
+    pg = page("G", engine=engine)
+    b = pg.locator("simple-status-card .line").bounding_box()
+    x, y, live = lambda f: b["x"] + b["width"] * f, b["y"] + b["height"] / 2, said(pg)
+    pg.mouse.move(x(0.6), y)
+    pg.mouse.down()
+    pg.mouse.move(x(0.45), y, steps=6)
+    pg.wait_for_timeout(300)
+    assert past(pg)
+    pg.mouse.move(x(0.995), y, steps=12)
+    pg.wait_for_timeout(1000)  # (longer than what was passed is held)
+    assert not past(pg) and said(pg) == live, "the end was the minute before they came home: \u201cnobody\u2019s home\u201d, read at home"
+    pg.mouse.up()
+    pg.wait_for_timeout(500)
+    assert not past(pg) and said(pg) == live and calls(pg) == []
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
 def test_closing_while_you_were_out_leaves_what_it_told_as_dots_on_the_day_line(page, engine):
     pg = page("G", engine=engine)
     card = "simple-status-card "
@@ -939,7 +957,7 @@ def test_the_sentence_keeps_its_size_and_its_place_along_the_line(page, engine, 
         pg.mouse.move(g["x"] + x, g["y"])
         pg.mouse.down()
         pg.wait_for_timeout(120)
-        assert look() == now, x
+        assert look() == [now[0].replace("is well", "was well"), *now[1:]], x
         pg.mouse.up()
 
 

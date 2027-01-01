@@ -101,7 +101,7 @@ test("at home: the line stops at who brought it, and beside it the picture stays
   scrub(c.el, d.x); await flush();
   assert.equal(c.el._held, m.key); assert.match(when(c.el), /^8:55 PM/); assert.equal(heading(c.el), "Two brown boxes by the door."); assert.equal(shot(c)[0], "event"); assert.match(shot(c)[1], /driver/);
   c.el._held = null; c.el._scrub = m.box + 240; c.el._refresh(); frame();
-  assert.equal(heading(c.el), "All is well."); assert.equal(shot(c)[0], "event"); assert.match(shot(c)[1], /driver/, "four minutes after it: the same picture");
+  assert.equal(heading(c.el), "All was well."); assert.equal(shot(c)[0], "event"); assert.match(shot(c)[1], /driver/, "four minutes after it: the same picture");
   c.el._scrub = m.box - 600; c.el._refresh(); frame(); assert.deepEqual(shot(c), [], "and none before it came");
   c.done();
 });

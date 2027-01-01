@@ -90,7 +90,7 @@ export function lay(P) {
   P._tmPlan = function (things, soon, now, len) {
     const tr = this._trip, { start, end } = this._range(now), top = HALF, bottom = len - 5, ts = [], xs = [], put = (t, x) => { ts.push(t); xs.push(Math.max(x, xs[xs.length - 1] ?? x)); };
     const week = tr ? 0 : Math.min(WEEK * (len > 560 ? 20 : WEEKPX), len * 0.24), a = top + week, b = bottom - (soon.length ? GAP * soon.length + 6 : 0), stop = tr ? end : now;
-    const lin = (t) => a + ((Math.min(stop, Math.max(start, t)) - start) / Math.max(1, stop - start)) * (b - a), gap = len > 560 ? 20 : GAP, ps = apart(things.map((e) => lin(e.t)), gap, a, b - (tr && !tr.out ? 0 : GAP));
+    const lin = (t) => a + ((Math.min(stop, Math.max(start, t)) - start) / Math.max(1, stop - start)) * (b - a), gap = len > 560 ? 20 : GAP, ps = apart(things.map((e) => lin(e.t)), gap, a, b - GAP);
     if (week) put(start - WEEK * 86400, top);
     put(start, a); things.forEach((e, i) => put(Math.max(start, e.t), ps[i])); put(stop, b);
     const later = soon.map((s, i) => b + 6 + GAP * (i + 1)); soon.forEach((s, i) => put(s.t, later[i]));
@@ -118,10 +118,10 @@ export function lay(P) {
       p = Math.min(pl.len - 5, Math.max(HALF, p)); this._tmWas = { p, y, off };
     }
     this._x = r.left + p;
-    const now = this._clock(), tr = this._trip, live = !tr || tr.out, from = this._at;
+    const now = this._clock(), tr = this._trip, from = this._at; // (the edge ends at now, also on a time out that is over)
     const slow = rate < 0.6, all = (pl.stops || []).map((s) => ({ ...s, r: slow ? Math.max(2, s.r * rate) : s.r, a: s.x, b: s.x })), near = all.map((s) => ({ s, d: Math.abs(s.x - p) })).filter((c) => c.d <= c.s.r).sort((m, n) => m.d - n.d)[0]?.s;
-    const home = live && !near && Math.abs(p - pl.now) <= (tr ? REACH : 7) * (slow ? rate : 1), v = this._view;
-    this._t = t; if (live) this._reach(from, p, pl.now, home);
+    const home = !near && Math.abs(p - pl.now) <= (tr ? REACH : 7) * (slow ? rate : 1), v = this._view;
+    this._t = t; this._reach(from, p, pl.now, home);
     // Slow, nothing holds on: the minutes beside a thing are looked for. Else it is caught in passing (see _catch).
     const held = this._stop?.id, got = slow ? near || null : this._catch(p, t, near, all, home);
     if (slow) { if (got && got.id !== held) this._feel(); this._stop = got ? { id: got.id, since: t, rest: null, off: false } : null; this._at = p; }
@@ -135,7 +135,7 @@ export function lay(P) {
     this._pick = null; this._held = got && got.kind === "thing" ? got.key : null;
     if (home) this._scrub = null;
     else if (got) this._scrub = got.t;
-    else { const l = amber && late.find((q) => q[2] === amber.first), T = l ? Math.min(l[3], Math.max(l[2], at)) : at; this._scrub = live && Math.abs(T - now) < 60 ? null : tr ? Math.min(tr.out ? now - 60 : tr.to, Math.max(tr.from, T)) : T > now ? T : Math.min(now - 60, T); }
+    else { const l = amber && late.find((q) => q[2] === amber.first), T = l ? Math.min(l[3], Math.max(l[2], at)) : at; this._scrub = Math.abs(T - now) < 60 ? null : tr ? Math.min(tr.out ? now - 60 : tr.to, Math.max(tr.from, T)) : T > now ? T : Math.min(now - 60, T); }
     this._refresh(true);
   };
 
@@ -148,7 +148,7 @@ export function lay(P) {
   P._tmScale = function (pl, now, taken, named, o) {
     const tz = this._world.tz, out = [], say = (T) => { const { h } = wall(T, tz); return !o.h12 ? `${String(h).padStart(2, "0")}:00` : h === 12 ? "noon" : `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`; };
     const things = taken.slice(), add = (y, text, cls = "") => { if (y < 0 || y > pl.len || things.some((x) => Math.abs(x - y) < 20) || taken.some((x) => Math.abs(x - y) < 15)) return; taken.push(y); out.push(`<div class="tms${cls}" style="top:${y.toFixed(1)}px">${esc(text)}</div>`); };
-    if (this._scrub !== null || this._pick !== null) { if (!this._trip || this._trip.out) add(pl.now, "now", " here"); }
+    if (this._scrub !== null || this._pick !== null) add(pl.now, "now", " here");
     const dawn = (T) => { const { off } = wall(T, tz); return Math.floor((T + off) / 86400) * 86400 - off; }, s0 = pl.start;
     if (pl.week) for (let d = 1; d <= WEEK; d++) { const T = s0 - (d - 0.5) * 86400; add(pl.at(T), wall(T, tz).day); }
     const len = pl.stop - s0, px = (pl.now - pl.a) / Math.max(1, len);
@@ -183,7 +183,7 @@ export function lay(P) {
     const on_ = pl.stops.some((s) => (s.kind === "soon" ? !live && T === s.t : s.key === shown && (this._pick !== null || !tr))), y = f !== null && !on_ && !(live && this._pick === null) ? f : live && this._pick === null ? pl.now : on_ ? pl.stops.find((s) => (s.kind === "soon" ? T === s.t : s.key === shown)).x : pl.at(T);
     m += amber.map((l) => `<div class="tmlate" style="top:${(l.a - 3).toFixed(1)}px;height:${Math.max(6, l.b - l.a + 6).toFixed(1)}px"></div>`).join("");
     m += this._tmScale(pl, now, taken, named, o);
-    if (!tr || tr.out || !live || this._pick !== null) m += `<div class="tmdot${on_ ? "" : live ? (this._stale ? " away" : open ? " late" : "") : ""}" style="top:${y.toFixed(1)}px"></div>`;
+    m += `<div class="tmdot${on_ ? "" : live ? (this._stale ? " away" : open ? " late" : "") : ""}" style="top:${y.toFixed(1)}px"></div>`;
     this._set(root.querySelector(".marks"), m); this._knobWas = null;
     line.setAttribute("aria-orientation", "vertical");
     line.setAttribute("aria-valuetext", live && this._pick === null ? `Now, ${this._tmHour(now, o)}` : root.querySelector(".when b")?.textContent || "");
