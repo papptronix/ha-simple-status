@@ -147,7 +147,7 @@ export function lay(P) {
     const l = pages(c), W = c.shadowRoot.querySelector(".line").getBoundingClientRect(), px = x - W.left, s = of(c), near = l.map((p) => ({ p, d: Math.abs((s.dots.get(p.key)?._x ?? 1e4) - px) })).sort((a, b) => a.d - b.d)[0], p = near && near.d < 20 ? near.p : l.find((q) => q.now);
     if (!p || c._said?.tone === "alarm") return;
     if (l.indexOf(p) !== stand(c, l).i) return glide(c, p, l);
-    s.open = true; clearTimeout(s.shut); s.shut = setTimeout(() => { s.open = false; dots(c); }, 8000); dots(c);
+    s.open = true; clearTimeout(s.shut); s.shut = setTimeout(() => { s.open = false; dots(c); }, 8000); c._faces = true; c._refresh(); dots(c);
   }
   /** To a page further off, by a tap or by itself: it slides in from the side it lies on. */
   function glide(c, p, l = pages(c)) {

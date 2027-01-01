@@ -39,7 +39,7 @@ const starting = (h) => h?.config?.state === "NOT_RUNNING" || h?.config?.state =
 
 const PULL = 16, LEAST = 8; // px: from how far now draws in a finger that comes back to it (see _isNow)
 const LOUD = 150; // ms: after now was felt nothing else is, so that it stands out of the ticks of a fast finger
-const PIC = 34, DOT = 9, CLEAR = 11.5, NEAR = 10; // px: a picture on the line, a dot, how far from now the edge of a dot stays (the knob, its ring and a hair), and how near a stretch of amber a finger finds it
+const PIC = 34, FACE = 28, DOT = 9, CLEAR = 11.5, NEAR = 10; // px: a picture on the line of a time out, one on the day's line, a dot, how far from now the edge of a dot stays (the knob, its ring and a hair), and how near a stretch of amber a finger finds it
 // A finger that rests on the line stretches it (see _expand). ms, px: how long it has to rest, within how much, and how
 // long the line takes. The line shows this share of itself then, but never less than MIN or more than MAX seconds; the
 // stretch is left again within ENDS px of an end that is not the line's own. It is stretched only where there is
@@ -942,6 +942,8 @@ class SimpleStatusCard extends HTMLElement {
     const x = this._finger(), at = new Map((this._trip ? this._spots || [] : this._dots).map((s) => [s.key, Math.abs(s.x - x)])), far = (e) => at.get(e.key) ?? 1e4;
     for (const e of [...(this._trip ? this._events : this._marks)].sort((a, b) => far(a) - far(b)).slice(0, 8)) { const p = this._picOf(e); if (p && !this._ready.has(p.url)) { const i = new Image(); i.src = p.url; this._ready.set(p.url, i); } }
   }
+  /** Whether it has a picture, as far as is known without asking for it. */
+  _faced(e) { return e.pics.some((p) => { const q = isEntity(p) ? this._hass.states[p]?.attributes?.entity_picture : p; return ours(q) && this._pics.get(q)?.url !== ""; }); }
   _picOf(e) {
     // Reduce Motion: the still picture of a recording before its moving one.
     const moving = (p) => /\.webp(?:$|[?#])/.test(p), calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1103,22 +1105,34 @@ class SimpleStatusCard extends HTMLElement {
     const amber = this._amber(now, open.length > 0, now), soon = nx.soon.filter((s) => s.t > now + 240 && s.t <= end);
     // Who came by, and what happened while nobody was home: small dots at rest, one for those that would touch. They
     // stand clear of the knob at now, as the trip's pictures do: who rang three minutes ago has a dot to see and to touch.
+    // Who came by has a face: the picture of it in a circle, as on the line of a time out, so a visit is told from a TV that was on
+    // without touching it. They may lie over each other like faces in a pile, each at its own hour, and so each is found as a dot was.
+    // (Only once the line is looked at: a page that is opened asks for no picture.)
+    const has = past.map((e) => this._faced(e)), some = has.some(Boolean); this._faces ||= !live || this._drag !== null;
     const groups = gather(past.map((e) => share(e.on) * width), share(now) * width - CLEAR, DOT), home = []; for (const g of groups) for (const i of g.of) home[i] = g.x;
     // Under a finger that rests the line is stretched (see _stretch), and each of them has a place of its own.
-    const zoom = this._stretch(past.map((e, i) => ({ key: e.key, t: e.on, x: home[i] })), amber, { start, end, width, apart: BESIDE, lead: DOT / 2, tail: DOT / 2, now, clear: CLEAR + DOT / 2 }), at = zoom ? zoom.at : (t) => share(t) * width;
-    const pc = (x) => `${((Math.min(width + 60, Math.max(-60, x)) / width) * 100).toFixed(2)}%`, X = (t) => pc(at(t)), on = (x) => x > -DOT && x < width + DOT;
+    const zoom = this._stretch(past.map((e, i) => ({ key: e.key, t: e.on, x: home[i] })), amber, { start, end, width, apart: some ? FACE + 4 : BESIDE, lead: DOT / 2, tail: DOT / 2, now, clear: CLEAR + DOT / 2 }), at = zoom ? zoom.at : (t) => share(t) * width;
+    const pc = (x) => `${((Math.min(width + 60, Math.max(-60, x)) / width) * 100).toFixed(2)}%`, X = (t) => pc(at(t)), on = (x) => x > -FACE / 2 && x < width + FACE / 2;
     const seg = (from, to, cls) => { if (!(to > from)) return ""; if (!zoom) return `<div class="seg ${cls}" style="left:${X(from)};width:${((share(to) - share(from)) * 100).toFixed(2)}%"></div>`; const x = at(from), y = at(to); return y > -20 && x < width + 20 ? `<div class="seg ${cls}" style="left:${pc(x)};width:calc(${pc(y)} - ${pc(x)})"></div>` : ""; };
     let m = `<div class="track"></div>`;
     for (const s of homeBand(w, start, Math.min(now, end))) m += seg(s.from, s.to, s.out ? "out" : "in");
     for (const [a, b] of amber) m += seg(a, b, "late");
     if (said.package && said.package.since >= start && live && !past.some((e) => e.kind === "package" && Math.abs(e.on - said.package.since) <= SNAP)) m += `<div class="dot was" style="left:${X(said.package.since)}"></div>`;
     this._dots = [];
-    if (zoom) past.forEach((e, i) => { if (on(zoom.ev[i])) { this._dots.push({ key: e.key, t: e.on, x: zoom.ev[i] }); m += `<div class="dot was came" style="left:${pc(zoom.ev[i])}"></div>`; } });
+    let small = "", shown = null; // (the dots lie over the pictures: one beside a visit is not hidden by it)
+    const mark = (px, of) => { // of: the things that stand there, oldest first
+      const l = of.filter((i) => has[i]), mine = of.some((i) => past[i].key === this._held) && !live;
+      if (!this._faces || !l.length) { small += `<div class="dot was came" style="left:${pc(px)}"></div>`; return; }
+      const pic = l.map((i) => this._picOf(past[i])).filter(Boolean).pop(); if (mine) shown = this._held;
+      m += `<div class="ev face${mine ? " sel held" : ""}" style="left:${px.toFixed(1)}px" data-k="${esc(past[of[0]].key)}">${pic ? `<img src="${esc(pic.url)}" data-pic="${esc(pic.id)}" alt="">` : ""}${of.length > 1 ? `<i>${of.length}</i>` : ""}</div>`;
+    };
+    if (zoom) past.forEach((e, i) => { if (on(zoom.ev[i])) { this._dots.push({ key: e.key, t: e.on, x: zoom.ev[i] }); mark(zoom.ev[i], [i]); } });
     else for (const g of groups) {
       const n = g.of.length;
       g.of.forEach((i, k) => this._dots.push({ key: past[i].key, t: past[i].on, dot: n > 1 ? g.of.map((j) => past[j].key) : null, x: g.x + (n > 1 ? (k / (n - 1) - 0.5) * DOT : 0) }));
-      m += `<div class="dot was came" style="left:${((g.x / width) * 100).toFixed(2)}%"></div>`;
+      mark(g.x, g.of);
     }
+    m += small;
     for (const s of soon) if (on(at(s.t))) m += `<div class="dot" style="left:${X(s.t)}"></div>`;
     if (!live && now <= end && on(at(now))) m += `<div class="here" style="left:${X(now)}"></div>`; // (now, while another moment is shown: the way back can be seen)
     const names = []; // [from, to] of each name under the line, in px
@@ -1130,6 +1144,7 @@ class SimpleStatusCard extends HTMLElement {
       for (const { i, left } of fit(list.map((l) => ({ x: share(l.s.t) * width, width: size(`${l.say} ${l.at}`) })), 0, width)) { const wide = size(`${list[i].say} ${list[i].at}`), right = left + wide >= width - 1; names.push(right ? [width - wide, width] : [left, left + wide]); m += `<div class="name${right || !left ? "" : " mid"}" style="${right ? "right:0" : left ? `left:${(left + wide / 2).toFixed(0)}px` : "left:0"}">${esc(list[i].say)} <s>${esc(list[i].at)}</s></div>`; }
     }
     this._set(root.querySelector(".marks"), m);
+    this._swell(shown);
     const f = this._homed ? null : this._finger(width); // (drawn in by now, the knob stands there)
     const free = f === null ? null : this._clearOf(now, f, start, end, width), box = said.package?.since;
     const dot = live ? null : this._dots.find((d) => d.key === this._held), x = f === null ? (dot ? dot.x : at(T)) : this._ride(f, width, [ // (a dot stands clear of now: the ring goes where it is drawn)
@@ -1137,7 +1152,7 @@ class SimpleStatusCard extends HTMLElement {
       ...[...soon.map((s) => s.t), ...(box >= start ? [box] : [])].map((t) => ({ x: at(t), reach: NEAR })),
       { x: at(now), reach: NEAR },
     ]);
-    this._knob(x, width, f !== null || dot ? "lens small" : live && !this._stale ? (open.length ? "late" : "") : "away", f !== null ? "finger" : live ? "now" : "past", zoom);
+    this._knob(x, width, f !== null || dot ? (shown === null ? "lens small" : "lens") : live && !this._stale ? (open.length ? "late" : "") : "away", f !== null ? "finger" : live ? "now" : "past", zoom);
     this._ends(zoom);
     const hours = o.h12 ? ["6 am", "noon", "6 pm", "midnight"] : ["06:00", "12:00", "18:00", "00:00"];
     if (hourOf(start, tz) === 18) hours.push(...hours.splice(0, 2)); // (in the morning the line begins the evening before)

@@ -77,6 +77,8 @@ button.go:active { transform: scale(.985); }
 .line .ev.bare { top: 31px; width: 10px; height: 10px; margin-left: -5px; background: var(--ink); } .line .ev.bad { background: var(--late); } .line .ev.hole { background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft), 0 0 0 2.5px var(--bg); }
 .line .ev.bare.old { top: 33px; width: 6px; height: 6px; margin-left: -3px; background: var(--soft); box-shadow: 0 0 0 2px var(--bg); } /* seen and put away: a small dot, still there to touch */
 .line .ev.seen:not(.bare) { top: 25px; width: 22px; height: 22px; margin-left: -11px; } .line .ev.bare.seen { top: 32.5px; width: 7px; height: 7px; margin-left: -3.5px; } .ev.seen.held:not(.bare) { scale: 1.7; } .ev.bare.seen.held { scale: 1.8; } .ev.seen i { min-width: 13px; height: 13px; padding: 0 3px; font-size: 9px; line-height: 13px; } .ev.bare.seen i { right: -9px; top: -10px; } /* not new: smaller */
+/* On the day's line: smaller, and they may lie over each other, the newest on top; the one that is shown is in front, as large as on a time out. */
+.line .ev.face { top: 22px; width: 28px; height: 28px; margin-left: -14px; box-shadow: 0 0 0 2px var(--bg); } .ev.face i { left: -6px; right: auto; } .ev.face.sel.held { scale: 1.22; }
 .ev.sel { z-index: 1; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--ink); }
 .ev i { position: absolute; right: -5px; top: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--bg); font: 700 10.5px/16px -apple-system, system-ui, sans-serif; text-align: center; } .ev.bare i { right: -11px; top: -11px; }
 

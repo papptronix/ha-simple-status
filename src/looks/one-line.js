@@ -107,6 +107,7 @@ export function lay(P) {
   const lead = (when) => (when ? `<b>${cap(when)}</b> ` : "");
   /** The grey line. opens: it ends in the caret. */
   const und = (card, html, opens = true) => {
+    html = html.replace(/<button[^<]*<\/button>,/g, `<span class="tail">$&</span>`); // (no row begins with a comma)
     const open = card._view.open === "checked", at = `data-act="proof" aria-expanded="${open}" aria-label="${open ? "Close what was checked" : "What was checked"}"`;
 const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` : "", tail = html.match(/^([\s\S]*?)([^\s<>]+|<button[^<]*<\/button>)$/);
     return `<div class="und">${more && tail ? `${tail[1]}<span class="tail">${tail[2]}${more}</span>` : html + more}</div>`;
@@ -205,9 +206,11 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
   // The ring is a bead between things, and opens to hold the one it stands on.
   P._knob = function (x, width, how, who, zoom) {
     this._knobWas = who === "finger" && this._knobWas?.who !== "finger" && !this._sub.home ? null : this._knobWas; this._sub.home = this._drag !== null && !!this._homed; // (it leaves now, or is drawn into it, in one move)
-    _knob.call(this, x, width, how, who, zoom);
+    // On a face of the day it closes around it, whatever few pixels beside it the finger is: in a pile a ring askew would hold half of the next one.
+    const face = this._trip ? null : this.shadowRoot.querySelector(".ev.face.held"), mid = face ? parseFloat(face.style.left) : NaN, on = Math.abs(mid - x) < 9;
+    _knob.call(this, on ? mid + (x - mid) / 4 : x, width, how, who, zoom);
     if (who === "now") this.shadowRoot.querySelector(".marks").style.setProperty("--hx", `${(x + 18).toFixed(1)}px`); // (where the hint stands)
-    const near = this._trip && this._pick !== null && this.shadowRoot.querySelector(".ev.held:not(.bare)") && (this._spots || []).some((s) => Math.abs(s.x - x) < 7);
+    const near = on || (this._trip && this._pick !== null && this.shadowRoot.querySelector(".ev.held:not(.bare)") && (this._spots || []).some((s) => Math.abs(s.x - x) < 7));
     this.shadowRoot.querySelector(".knob").classList.toggle("hoop", !!near);
   };
   /** It is one dot: from the end of the sentence down to the finger, and home again. */

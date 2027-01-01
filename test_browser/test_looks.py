@@ -78,6 +78,54 @@ def test_home_again_the_end_of_the_trip_s_line_is_now(page, look):
     assert now() and read(pg) == live and pg.evaluate(CALLS) == []
 
 
+# Each face on the day's line: where its middle is, how wide it is drawn, whether its picture is there, whether it is the one that is shown; and the knob.
+FACES = """() => { const r = card.shadowRoot, l = r.querySelector('.line').getBoundingClientRect(), mid = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left + b.width / 2 - l.left), Math.round(b.width)]; };
+  return { faces: [...r.querySelectorAll('.ev.face')].map((e) => [...mid(e), !!e.querySelector('img')?.naturalWidth, e.matches('.held')]), dots: card._dots.map((d) => Math.round(d.x)), knob: mid(r.querySelector('.knob')), images: r.querySelectorAll('.line img').length }; }"""
+
+
+@pytest.mark.parametrize("look", ["one-line", "pages", "one-thing"])
+def test_who_came_by_has_a_face_on_the_line_of_the_day(page, look):
+    pg = page("M", engine="webkit", width=370, height=640, own=True, look=look)
+    pg.wait_for_timeout(900)
+    rest = pg.evaluate(FACES)
+    assert rest["images"] == 0 and rest["faces"] == [] and len(rest["dots"]) == 4, "a page that is opened asks for no picture"
+    x, y = pg.evaluate("() => { const b = card.shadowRoot.querySelector('.line').getBoundingClientRect(); return [b.left, b.top + 35]; }")
+    a, b = rest["dots"][3], rest["dots"][2]
+    pg.mouse.move(x + a + 14, y)
+    pg.mouse.down()
+    pg.wait_for_timeout(260)
+    for i in range(1, 41):
+        pg.mouse.move(x + a + 14 + (b - a - 14) * i / 40, y)
+        pg.wait_for_timeout(16)
+        if pg.evaluate("() => card._held !== null && card._held === card._dots[2]?.key"):
+            break
+    pg.wait_for_timeout(260)
+    at = pg.evaluate(FACES)
+    assert [f[0] for f in at["faces"]] == rest["dots"], "each at its own hour, where its dot was: none is lost in a pile"
+    assert all(f[2] for f in at["faces"]) and [f[3] for f in at["faces"]] == [False, False, True, False]
+    assert [f[1] for f in at["faces"]] == [28, 28, 34, 28], "the one that is shown is as large as on a time out"
+    assert abs(at["knob"][0] - at["faces"][2][0]) <= (3 if look == "one-line" else 6) and at["knob"][1] >= 39, "and the ring is around it"
+    pg.mouse.up()
+    pg.wait_for_timeout(500)
+    assert len(pg.evaluate(FACES)["faces"]) == 4 and pg.evaluate(CALLS) == []
+
+
+TAKEN_IN = "() => { const h = card._hass, id = 'binary_sensor.package', at = new Date(h.states[id].last_changed).getTime() + 6e4; card.hass = { ...h, states: { ...h.states, [id]: { ...h.states[id], state: 'off', last_changed: new Date(at).toISOString(), last_updated: new Date(at).toISOString() } } }; }"
+
+
+def test_one_line_no_row_of_the_grey_line_begins_with_a_comma(page):
+    pg = page("Q", engine="webkit", width=370, height=640, own=True, look="one-line")
+    pg.evaluate(TAKEN_IN)
+    pg.wait_for_timeout(900)
+    assert ", a package today," in said(pg)[1]
+    for width in range(230, 420, 4):
+        pg.set_viewport_size({"width": width, "height": 640})
+        pg.wait_for_timeout(60)
+        bad = pg.evaluate("""() => { const u = card.shadowRoot.querySelector('.und'), left = u.getBoundingClientRect().left, w = document.createTreeWalker(u, NodeFilter.SHOW_TEXT), out = [];
+          while (w.nextNode()) for (let i = 0; i < w.currentNode.data.length; i++) { if (w.currentNode.data[i] !== ',') continue; const g = document.createRange(); g.setStart(w.currentNode, i); g.setEnd(w.currentNode, i + 1); if (g.getBoundingClientRect().left - left < 4) out.push(w.currentNode.data); } return out; }""")
+        assert bad == [], width
+
+
 # A finger made by hand: it comes down on the line, goes where it is sent, and is lifted only when that is said.
 TOUCH = """([id, what, x, y]) => { const l = card.shadowRoot.querySelector('.line'); l.dispatchEvent(new PointerEvent('pointer' + what, { pointerId: id, pointerType: 'touch', isPrimary: true, bubbles: true, composed: true, cancelable: true, clientX: x, clientY: y })); }"""
 
@@ -398,7 +446,7 @@ def test_one_line_the_package_word_and_the_caret_beside_its_picture(page):
 
 def test_one_line_visits_and_packages_are_words_of_their_own(page):
     pg = page("Q", engine="webkit", width=370, height=560, own=True, look="one-line")
-    pg.evaluate("() => { const h = card._hass, id = 'binary_sensor.package', at = new Date(h.states[id].last_changed).getTime() + 6e4; card.hass = { ...h, states: { ...h.states, [id]: { ...h.states[id], state: 'off', last_changed: new Date(at).toISOString(), last_updated: new Date(at).toISOString() } } }; }")
+    pg.evaluate(TAKEN_IN)
     pg.wait_for_timeout(900)
     word = lambda t: pg.locator("simple-status-card .und button", has_text=t)
     assert "3 visits, a package today" in said(pg)[1], "taken in: it is one of those that came today"

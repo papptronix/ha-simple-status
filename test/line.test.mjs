@@ -22,7 +22,7 @@ async function open(key, { options = OPTIONS, change } = {}) {
 }
 /** Where an hour of today stands on the line of the test page (288 px from 6 AM to 6 AM). */
 const x = (hour) => (288 * (hour - 6)) / 24;
-const dots = (el) => (marks(el).match(/class="dot was came"/g) || []).length;
+const dots = (el) => (marks(el).match(/class="(?:dot was came|ev face[^"]*)"/g) || []).length; // (who came by: a dot, and a face once the line is looked at)
 /** The picture on the screen: its address, and what the camera saw where the sentence is not that itself, with its hour where the sentence tells several. */
 const shot = (el) => { const m = slot(el).match(/<button class="shot" data-act="event"[^>]*><img src="([^"]*)"[^>]*><\/button>/), t = saw(el).match(/^(\d+:\d+ [AP]M)? ?(.*)$/); return m ? [m[1], t[1] || "", t[2]] : null; };
 const hold = async (el, hour) => { scrub(el, x(hour)); await flush(); };
@@ -39,8 +39,10 @@ test("at home the line keeps who came by: quiet dots, the finger drawn to one, i
   assert.equal(heading(c.el), "Someone rang.", "what stands there is the sentence");
   assert.deepEqual(shot(c.el), ["/demo/neighbour.svg?authSig=demo", "", "Neighbour with a watering can"], "when it was stands over the sentence, once");
   assert.match(top(c.el), /data-act="now"[^>]*>Back</);
-  assert.deepEqual(c.signed().length, 1, "the picture that is looked at, and no other");
-  assert.match(c.signed()[0], /^\/media\/local\/bestnest\/2026-02-11\/1834\d\d\.front_door\.ring,person\.D-Porch\.0\.16\.m0\.jpg$/);
+  assert.equal(dots(c.el), 4); assert.equal((marks(c.el).match(/class="ev face[^>]*><img src="\/demo\/[a-z]+\.svg\?authSig=demo"[^>]*><\/div>/g) || []).length, 4, "each has its face now, and its own place");
+  assert.deepEqual([...marks(c.el).matchAll(/class="ev face( sel held)?"[^>]*><img src="\/demo\/([a-z]+)/g)].map((m) => [m[2], !!m[1]]).filter((m) => m[1]), [["neighbour", true]], "the one that is shown is in front");
+  assert.equal(c.signed().length, 4, "each picture is asked for once, the large one is the same");
+  assert.match(c.signed().find((p) => /\/1834/.test(p)), /^\/media\/local\/bestnest\/2026-02-11\/1834\d\d\.front_door\.ring,person\.D-Porch\.0\.16\.m0\.jpg$/);
   // Its picture opens the recording, in Best Nest Camera.
   advance(500); tap(c.el, "event");
   assert.match(pushed.pop()[2], /^\/best-nest\?camera=front_door&day=2026-02-11&event=1834\d\d\.front_door\.ring%2Cperson\.D-Porch\.0\.16\.m0$/);

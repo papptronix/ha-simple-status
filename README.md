@@ -135,8 +135,8 @@ finger goes. In Pages, slide along the dots. A finger that only rests on the pag
 right edge, and what follows about its form is different there.)
 
 The line is **thick** while someone was home, **thin** while nobody was, and **amber** where something was left too long: exactly
-where the card said so. The small circles ahead are what comes next, and the dots behind now are who came by or rang, and
-what happened while you were out. It runs from 6 AM to 6 AM; in the morning it begins at 6 PM the evening before, so the
+where the card said so. The small rings ahead are what comes next. Behind now, **who came by has a face**: the
+picture of each visit and each package in a circle, at its hour; what has no picture (a TV that was on, a door) is a dot. It runs from 6 AM to 6 AM; in the morning it begins at 6 PM the evening before, so the
 night is on it.
 
 **Hold at its left end and it turns back a day**, and another for as long as you hold: last Friday at three is a second and a
@@ -171,11 +171,11 @@ Around its time it is offered as the button, and starts on a second tap; with th
 day: **Not today**) stands beside it and puts it away. Each screen offers its own person's habits: what somebody else switches on every night is
 not offered on yours.
 
-With Best Nest Camera the dots are its recordings of the day, without the
+With Best Nest Camera the faces are its recordings of the day, without the
 street, the cameras indoors and your own coming and going: for visits while you are home, turn on **Record also while
 someone is home** for the outside cameras in its options.
 
-<p align="center"><img src="docs/visits.png" alt="Simple Status at home in the evening, on three phones: “All is well.” and under it “TV on, 3 rooms lit, 4 visits today, 70°”; a finger slid to 6:34 PM, “Someone rang”, “Neighbour with a watering can” and the picture; and to 2:12 PM, when nobody was home, “Gardener raking by the fence”" width="800"></p>
+<p align="center"><img src="docs/visits.png" alt="Simple Status at home in the evening, on three phones: “All is well.” and under it “TV on, 3 rooms lit, 4 visits today, 70°”; a finger slid to 6:34 PM, “Someone rang”, “Neighbour with a watering can” and the picture, with the day's visits as small round pictures on the line; and to 2:12 PM, when nobody was home, “Gardener raking by the fence”" width="800"></p>
 
 ### A package at the door
 

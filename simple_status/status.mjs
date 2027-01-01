@@ -1,4 +1,4 @@
-// Simple Status 0.16.2 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.17.0 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -2843,6 +2843,7 @@ function lay(P) {
   const first = (html) => html.replace(/^(<button[^>]*>)?([a-z])/, (_, b = "", c) => b + c.toUpperCase());
   const lead = (when2) => when2 ? `<b>${cap2(when2)}</b> ` : "";
   const und = (card, html, opens = true) => {
+    html = html.replace(/<button[^<]*<\/button>,/g, `<span class="tail">$&</span>`);
     const open = card._view.open === "checked", at2 = `data-act="proof" aria-expanded="${open}" aria-label="${open ? "Close what was checked" : "What was checked"}"`;
     const more = opens ? `<button class="more${open ? " up" : ""}" ${at2}></button>` : "", tail = html.match(/^([\s\S]*?)([^\s<>]+|<button[^<]*<\/button>)$/);
     return `<div class="und">${more && tail ? `${tail[1]}<span class="tail">${tail[2]}${more}</span>` : html + more}</div>`;
@@ -3004,9 +3005,10 @@ function lay(P) {
   P._knob = function(x, width, how, who, zoom) {
     this._knobWas = who === "finger" && this._knobWas?.who !== "finger" && !this._sub.home ? null : this._knobWas;
     this._sub.home = this._drag !== null && !!this._homed;
-    _knob.call(this, x, width, how, who, zoom);
+    const face = this._trip ? null : this.shadowRoot.querySelector(".ev.face.held"), mid = face ? parseFloat(face.style.left) : NaN, on = Math.abs(mid - x) < 9;
+    _knob.call(this, on ? mid + (x - mid) / 4 : x, width, how, who, zoom);
     if (who === "now") this.shadowRoot.querySelector(".marks").style.setProperty("--hx", `${(x + 18).toFixed(1)}px`);
-    const near = this._trip && this._pick !== null && this.shadowRoot.querySelector(".ev.held:not(.bare)") && (this._spots || []).some((s) => Math.abs(s.x - x) < 7);
+    const near = on || this._trip && this._pick !== null && this.shadowRoot.querySelector(".ev.held:not(.bare)") && (this._spots || []).some((s) => Math.abs(s.x - x) < 7);
     this.shadowRoot.querySelector(".knob").classList.toggle("hoop", !!near);
   };
   const fly = (el, from, ms) => {
@@ -3425,6 +3427,8 @@ function lay2(P) {
       s.open = false;
       dots(c);
     }, 8e3);
+    c._faces = true;
+    c._refresh();
     dots(c);
   }
   function glide(c, p, l = pages(c)) {
@@ -4760,6 +4764,8 @@ button.go:active { transform: scale(.985); }
 .line .ev.bare { top: 31px; width: 10px; height: 10px; margin-left: -5px; background: var(--ink); } .line .ev.bad { background: var(--late); } .line .ev.hole { background: var(--bg); box-shadow: inset 0 0 0 2px var(--soft), 0 0 0 2.5px var(--bg); }
 .line .ev.bare.old { top: 33px; width: 6px; height: 6px; margin-left: -3px; background: var(--soft); box-shadow: 0 0 0 2px var(--bg); } /* seen and put away: a small dot, still there to touch */
 .line .ev.seen:not(.bare) { top: 25px; width: 22px; height: 22px; margin-left: -11px; } .line .ev.bare.seen { top: 32.5px; width: 7px; height: 7px; margin-left: -3.5px; } .ev.seen.held:not(.bare) { scale: 1.7; } .ev.bare.seen.held { scale: 1.8; } .ev.seen i { min-width: 13px; height: 13px; padding: 0 3px; font-size: 9px; line-height: 13px; } .ev.bare.seen i { right: -9px; top: -10px; } /* not new: smaller */
+/* On the day's line: smaller, and they may lie over each other, the newest on top; the one that is shown is in front, as large as on a time out. */
+.line .ev.face { top: 22px; width: 28px; height: 28px; margin-left: -14px; box-shadow: 0 0 0 2px var(--bg); } .ev.face i { left: -6px; right: auto; } .ev.face.sel.held { scale: 1.22; }
 .ev.sel { z-index: 1; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 4.5px var(--ink); }
 .ev i { position: absolute; right: -5px; top: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--bg); font: 700 10.5px/16px -apple-system, system-ui, sans-serif; text-align: center; } .ev.bare i { right: -11px; top: -11px; }
 
@@ -4961,7 +4967,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.16.2" : "dev";
+var VERSION = true ? "0.17.0" : "dev";
 var TAG = "simple-status-card";
 var esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -4982,6 +4988,7 @@ var PULL = 16;
 var LEAST2 = 8;
 var LOUD = 150;
 var PIC = 34;
+var FACE = 28;
 var DOT = 9;
 var CLEAR = 11.5;
 var NEAR3 = 10;
@@ -6416,6 +6423,13 @@ var SimpleStatusCard = class extends HTMLElement {
       }
     }
   }
+  /** Whether it has a picture, as far as is known without asking for it. */
+  _faced(e) {
+    return e.pics.some((p) => {
+      const q = isEntity(p) ? this._hass.states[p]?.attributes?.entity_picture : p;
+      return ours(q) && this._pics.get(q)?.url !== "";
+    });
+  }
   _picOf(e) {
     const moving = (p) => /\.webp(?:$|[?#])/.test(p), calm2 = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     for (const p of calm2 ? [...e.pics.filter((x) => !moving(x)), ...e.pics.filter(moving)] : e.pics) {
@@ -6605,10 +6619,12 @@ var SimpleStatusCard = class extends HTMLElement {
     const start = this._dayStart(now), end = start + 86400, share = (t) => Math.min(1, Math.max(0, (t - start) / 86400)), width = this._box.width || 338, past2 = this._marks;
     const open = live ? [...said.loose, ...said.alarm].filter((l) => l.since !== null) : [];
     const amber = this._amber(now, open.length > 0, now), soon = nx.soon.filter((s) => s.t > now + 240 && s.t <= end);
+    const has2 = past2.map((e) => this._faced(e)), some = has2.some(Boolean);
+    this._faces ||= !live || this._drag !== null;
     const groups = gather(past2.map((e) => share(e.on) * width), share(now) * width - CLEAR, DOT), home = [];
     for (const g2 of groups) for (const i of g2.of) home[i] = g2.x;
-    const zoom = this._stretch(past2.map((e, i) => ({ key: e.key, t: e.on, x: home[i] })), amber, { start, end, width, apart: BESIDE2, lead: DOT / 2, tail: DOT / 2, now, clear: CLEAR + DOT / 2 }), at2 = zoom ? zoom.at : (t) => share(t) * width;
-    const pc = (x2) => `${(Math.min(width + 60, Math.max(-60, x2)) / width * 100).toFixed(2)}%`, X = (t) => pc(at2(t)), on = (x2) => x2 > -DOT && x2 < width + DOT;
+    const zoom = this._stretch(past2.map((e, i) => ({ key: e.key, t: e.on, x: home[i] })), amber, { start, end, width, apart: some ? FACE + 4 : BESIDE2, lead: DOT / 2, tail: DOT / 2, now, clear: CLEAR + DOT / 2 }), at2 = zoom ? zoom.at : (t) => share(t) * width;
+    const pc = (x2) => `${(Math.min(width + 60, Math.max(-60, x2)) / width * 100).toFixed(2)}%`, X = (t) => pc(at2(t)), on = (x2) => x2 > -FACE / 2 && x2 < width + FACE / 2;
     const seg = (from, to, cls) => {
       if (!(to > from)) return "";
       if (!zoom) return `<div class="seg ${cls}" style="left:${X(from)};width:${((share(to) - share(from)) * 100).toFixed(2)}%"></div>`;
@@ -6620,17 +6636,29 @@ var SimpleStatusCard = class extends HTMLElement {
     for (const [a, b] of amber) m += seg(a, b, "late");
     if (said.package && said.package.since >= start && live && !past2.some((e) => e.kind === "package" && Math.abs(e.on - said.package.since) <= SNAP)) m += `<div class="dot was" style="left:${X(said.package.since)}"></div>`;
     this._dots = [];
+    let small = "", shown = null;
+    const mark = (px, of2) => {
+      const l = of2.filter((i) => has2[i]), mine3 = of2.some((i) => past2[i].key === this._held) && !live;
+      if (!this._faces || !l.length) {
+        small += `<div class="dot was came" style="left:${pc(px)}"></div>`;
+        return;
+      }
+      const pic = l.map((i) => this._picOf(past2[i])).filter(Boolean).pop();
+      if (mine3) shown = this._held;
+      m += `<div class="ev face${mine3 ? " sel held" : ""}" style="left:${px.toFixed(1)}px" data-k="${esc4(past2[of2[0]].key)}">${pic ? `<img src="${esc4(pic.url)}" data-pic="${esc4(pic.id)}" alt="">` : ""}${of2.length > 1 ? `<i>${of2.length}</i>` : ""}</div>`;
+    };
     if (zoom) past2.forEach((e, i) => {
       if (on(zoom.ev[i])) {
         this._dots.push({ key: e.key, t: e.on, x: zoom.ev[i] });
-        m += `<div class="dot was came" style="left:${pc(zoom.ev[i])}"></div>`;
+        mark(zoom.ev[i], [i]);
       }
     });
     else for (const g2 of groups) {
       const n = g2.of.length;
       g2.of.forEach((i, k) => this._dots.push({ key: past2[i].key, t: past2[i].on, dot: n > 1 ? g2.of.map((j) => past2[j].key) : null, x: g2.x + (n > 1 ? (k / (n - 1) - 0.5) * DOT : 0) }));
-      m += `<div class="dot was came" style="left:${(g2.x / width * 100).toFixed(2)}%"></div>`;
+      mark(g2.x, g2.of);
     }
+    m += small;
     for (const s of soon) if (on(at2(s.t))) m += `<div class="dot" style="left:${X(s.t)}"></div>`;
     if (!live && now <= end && on(at2(now))) m += `<div class="here" style="left:${X(now)}"></div>`;
     const names = [];
@@ -6644,6 +6672,7 @@ var SimpleStatusCard = class extends HTMLElement {
       }
     }
     this._set(root.querySelector(".marks"), m);
+    this._swell(shown);
     const f = this._homed ? null : this._finger(width);
     const free = f === null ? null : this._clearOf(now, f, start, end, width), box = said.package?.since;
     const dot = live ? null : this._dots.find((d) => d.key === this._held), x = f === null ? dot ? dot.x : at2(T) : this._ride(f, width, [
@@ -6652,7 +6681,7 @@ var SimpleStatusCard = class extends HTMLElement {
       ...[...soon.map((s) => s.t), ...box >= start ? [box] : []].map((t) => ({ x: at2(t), reach: NEAR3 })),
       { x: at2(now), reach: NEAR3 }
     ]);
-    this._knob(x, width, f !== null || dot ? "lens small" : live && !this._stale ? open.length ? "late" : "" : "away", f !== null ? "finger" : live ? "now" : "past", zoom);
+    this._knob(x, width, f !== null || dot ? shown === null ? "lens small" : "lens" : live && !this._stale ? open.length ? "late" : "" : "away", f !== null ? "finger" : live ? "now" : "past", zoom);
     this._ends(zoom);
     const hours = o.h12 ? ["6 am", "noon", "6 pm", "midnight"] : ["06:00", "12:00", "18:00", "00:00"];
     if (hourOf(start, tz) === 18) hours.push(...hours.splice(0, 2));
