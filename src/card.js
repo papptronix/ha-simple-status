@@ -6,6 +6,7 @@
 import { clock, clockWord, hourOf, hoursOn, hourOn, local, midnight, nextDay, since, wall } from "./clock.js";
 import { dayStart, fit, homeBand } from "./day.js";
 import { outKey, quietNow } from "./quiet.js";
+import { mind } from "./finger.js";
 import { causes, daysBefore, homeOf, keepUp, learnMoves, load, look, lookBack, noteRuns, present, recordings, shape, watched } from "./data.js";
 import { band, upkeep } from "./facts.js";
 import { about, next, today } from "./next.js";
@@ -112,7 +113,7 @@ class SimpleStatusCard extends HTMLElement {
     // stale: { T, since }: the screen stands at T, when the house was last heard, until it has been read again (since: ms, when that began).
     // epoch: counts what makes a reading that is under way worthless (the connection went and came, the screen slept).
     this._stale = null; this._epoch = 0; this._fails = 0; this._tried = 0;
-    this._vis = () => { this._look(!document.hidden); if (!document.hidden) this._tick(); };
+    this._vis = () => { this._mind?.(); /* (no finger stays on a card that leaves the screen) */ this._look(!document.hidden); if (!document.hidden) this._tick(); };
   }
 
   static getStubConfig() { return {}; }
@@ -421,6 +422,7 @@ class SimpleStatusCard extends HTMLElement {
     if (!this._woke(now) && ran && !this._stale && this._hass.connected !== false) this._heard = now;
     this._beat = now;
     if (document.hidden) return;
+    if (this._mind?.(HOLD)) this._toNow(); // (a finger nobody has heard of for that long is not there any more)
     if (this._due && now >= this._due && this._drag === null) this._toNow(); // (the timers of a phone in a pocket stand still: who takes it out again sees now)
     if (now - Math.max(this._loadedAt, this._tried) > 6 * 3600) this._read(); // the old days fall out, the new ones come in
     else if (now - this._listedAt >= LISTED && !this._stale && !this._loading) this._record();
@@ -440,6 +442,7 @@ class SimpleStatusCard extends HTMLElement {
       root.innerHTML = `<style>${STYLES}${this._rules || ""}</style><ha-card><div class="screen"><div class="wide"><div class="top"></div><div class="grow"></div><div class="slot"></div></div>
         <div class="line" role="slider" tabindex="0" aria-label="The day. Drag back to see what happened, forward to see what comes next."><div class="marks"></div><div class="knob"></div><div class="hours"></div></div><div class="aloud" aria-live="polite"></div></div></ha-card>`;
       if (!this._wired) root.addEventListener("click", (e) => this._click(e));
+      if (!this._wired) this._mind = mind(root);
       if (!this._wired) root.addEventListener("error", (e) => { const p = e.target?.dataset?.pic; if (p) { this._pics.set(p, { url: "", at: Date.now() }); this._refresh(); } }, true); // a picture that is gone: the next one, or none
       this._wired = true;
       const line = root.querySelector(".line");

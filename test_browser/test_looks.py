@@ -78,6 +78,43 @@ def test_home_again_the_end_of_the_trip_s_line_is_now(page, look):
     assert now() and read(pg) == live and pg.evaluate(CALLS) == []
 
 
+# A finger made by hand: it comes down on the line, goes where it is sent, and is lifted only when that is said.
+TOUCH = """([id, what, x, y]) => { const l = card.shadowRoot.querySelector('.line'); l.dispatchEvent(new PointerEvent('pointer' + what, { pointerId: id, pointerType: 'touch', isPrimary: true, bubbles: true, composed: true, cancelable: true, clientX: x, clientY: y })); }"""
+
+
+@ALL
+def test_a_finger_whose_lift_is_never_told_does_not_leave_the_card_in_the_past(page, look):
+    pg = page("G", engine="webkit", width=370, height=640, own=True, look=look)
+    pg.wait_for_timeout(600)
+    live, now = read(pg), lambda: pg.evaluate("() => card._scrub === null && card._pick === null && card._drag === null")
+    x, y, w, h = pg.evaluate("() => { const b = Element.prototype.getBoundingClientRect.call(card.shadowRoot.querySelector('.line')); return [b.left, b.top, b.width, b.height]; }")
+    at = (lambda f: [x + w - 8, y + 4 + f * (h - 10)]) if look == "margin" else (lambda f: [x + f * w, y + 35])
+
+    def slide(finger, a, b):
+        pg.evaluate(TOUCH, [finger, "down", *at(a)])
+        pg.wait_for_timeout(250)  # (Pages: a finger that rests on the dots takes the line)
+        for i in range(1, 21):
+            pg.evaluate(TOUCH, [finger, "move", *at(a + (b - a) * i / 20)])
+            pg.wait_for_timeout(16)
+        pg.wait_for_timeout(900)
+
+    slide(7, 0.6, 0.36)
+    assert not now()
+    pg.evaluate("() => { const p = performance.now.bind(performance), d = Date.now; performance.now = () => p() + 61000; Date.now = () => d() + 61000; card._tick(); }")
+    pg.wait_for_timeout(900)
+    assert now() and read(pg)[0] == live[0], "a minute without a word of it: now"
+    slide(8, 0.6, 0.36)
+    assert not now()
+    pg.evaluate("() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }")
+    assert pg.evaluate("() => card._drag === null"), "the app was swiped away: no finger stays"
+    slide(9, 0.6, 0.36)
+    assert not now()
+    slide(10, 0.5, 0.995)  # the next finger is taken, though the one before was never lifted
+    pg.evaluate(TOUCH, [10, "up", *at(0.995)])
+    pg.wait_for_timeout(700)
+    assert now() and read(pg)[0] == live[0] and pg.evaluate(CALLS) == []
+
+
 @ALL
 def test_a_finger_that_only_rests_changes_nothing(page, look):
     pg = page("B", engine="webkit", width=370, height=560, own=True, look=look)

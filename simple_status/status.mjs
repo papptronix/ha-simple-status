@@ -1,4 +1,4 @@
-// Simple Status 0.16.1 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.16.2 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -895,6 +895,32 @@ var alone = (q, now) => {
   const said = new Set((q?.out || []).flatMap((o) => o.things.map((x) => x.key)));
   return (q?.things || []).filter((x) => !x.watched && !said.has(x.key) && now - x.since >= WORTH);
 };
+
+// src/finger.js
+function mind(root) {
+  let f = null;
+  const drop = (older = 0) => {
+    if (!f || performance.now() - f.at < older) return false;
+    const { id, on } = f;
+    f = null;
+    for (const e of /* @__PURE__ */ new Set([...on.isConnected ? [on] : [], ...root.querySelectorAll(".line, .wide")])) e.dispatchEvent(new PointerEvent("pointercancel", { pointerId: id, bubbles: true }));
+    return true;
+  };
+  const over = (e) => {
+    if (f?.id === e.pointerId) f = null;
+  };
+  root.addEventListener("pointerdown", (e) => {
+    if (e.isPrimary === false) return;
+    drop();
+    f = { id: e.pointerId, at: performance.now(), on: e.target };
+  }, true);
+  root.addEventListener("pointermove", (e) => {
+    if (f?.id === e.pointerId) f.at = performance.now();
+  }, true);
+  root.addEventListener("pointerup", over, true);
+  root.addEventListener("pointercancel", over, true);
+  return drop;
+}
 
 // src/next.js
 var DAY = 86400;
@@ -4935,7 +4961,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.16.1" : "dev";
+var VERSION = true ? "0.16.2" : "dev";
 var TAG = "simple-status-card";
 var esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -5068,6 +5094,7 @@ var SimpleStatusCard = class extends HTMLElement {
     this._fails = 0;
     this._tried = 0;
     this._vis = () => {
+      this._mind?.();
       this._look(!document.hidden);
       if (!document.hidden) this._tick();
     };
@@ -5590,6 +5617,7 @@ var SimpleStatusCard = class extends HTMLElement {
     if (!this._woke(now) && ran && !this._stale && this._hass.connected !== false) this._heard = now;
     this._beat = now;
     if (document.hidden) return;
+    if (this._mind?.(HOLD)) this._toNow();
     if (this._due && now >= this._due && this._drag === null) this._toNow();
     if (now - Math.max(this._loadedAt, this._tried) > 6 * 3600) this._read();
     else if (now - this._listedAt >= LISTED && !this._stale && !this._loading) this._record();
@@ -5617,6 +5645,7 @@ var SimpleStatusCard = class extends HTMLElement {
       root.innerHTML = `<style>${STYLES}${this._rules || ""}</style><ha-card><div class="screen"><div class="wide"><div class="top"></div><div class="grow"></div><div class="slot"></div></div>
         <div class="line" role="slider" tabindex="0" aria-label="The day. Drag back to see what happened, forward to see what comes next."><div class="marks"></div><div class="knob"></div><div class="hours"></div></div><div class="aloud" aria-live="polite"></div></div></ha-card>`;
       if (!this._wired) root.addEventListener("click", (e) => this._click(e));
+      if (!this._wired) this._mind = mind(root);
       if (!this._wired) root.addEventListener("error", (e) => {
         const p = e.target?.dataset?.pic;
         if (p) {
