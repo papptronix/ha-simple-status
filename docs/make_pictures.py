@@ -14,11 +14,11 @@ try:
     with sync_playwright() as p:
         b = p.webkit.launch()
 
-        def shot(moment, w, h, card, touch=None, bar=True, pick=None, drag=None, look="one-line"):
+        def shot(moment, w, h, card, touch=None, bar=True, pick=None, drag=None, look="one-line", caret=None):
             pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
             pg.goto(f"http://127.0.0.1:8097/demo/?s={moment}&bare=1&own&look={look}&height={card}px")
             pg.wait_for_selector("simple-status-card h1")
-            dark = moment in "ABDGMNQ"
+            dark = moment in "ABDGMNQYZ"
             pg.wait_for_timeout(300)
             tint = pg.evaluate("getComputedStyle(document.querySelector('hui-view-background')).backgroundColor")  # (a page of the card's own: all of it is its paper)
             if bar:
@@ -34,6 +34,12 @@ try:
             if drag is not None:  # the day, slid to this hour and let go there
                 pg.evaluate("(at) => { const l = card.shadowRoot.querySelector('.line').getBoundingClientRect(); card._drag = 1; card._scrubTo(l.x + l.width * at, performance.now()); card._lift(); }", (drag - 6) / 24)
                 pg.wait_for_timeout(900)
+            if caret == "ring":  # where to tap
+                pg.evaluate("""() => { const r = card.shadowRoot.querySelector('.more').getBoundingClientRect();
+                    document.body.insertAdjacentHTML('beforeend', `<i style="position:fixed;left:${r.left}px;top:${r.top + 5 - 13}px;width:26px;height:26px;box-sizing:border-box;border:2px solid #e3b341;border-radius:50%"></i>`); }""")
+            if caret == "open":  # all that was checked
+                pg.locator("simple-status-card .more").first.click()
+                pg.wait_for_timeout(700)
             png = pg.screenshot()
             pg.close()
             return png
@@ -47,6 +53,9 @@ try:
         pg.close()
 
         fan(b, [shot("A", 390, 790, 700, "climate.home"), shot("B", 390, 790, 700), shot("D", 390, 790, 700)], HERE / "screens.png")
+
+        # What one sentence holds: a home with much in it, calm; the same with the caret tapped; and at bedtime with two loose ends and a silent sensor.
+        fan(b, [shot("Y", 390, 790, 700, caret="ring"), shot("Y", 390, 790, 700, caret="open"), shot("Z", 390, 790, 700, caret="open")], HERE / "checked.png")
 
         fan(b, [shot("F", 390, 790, 700), shot("E", 390, 790, 700), shot("H", 390, 790, 700)], HERE / "away.png")
 

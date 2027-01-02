@@ -10,13 +10,21 @@
 [![HACS validation](https://github.com/papptronix/ha-simple-status/actions/workflows/hacs.yml/badge.svg)](https://github.com/papptronix/ha-simple-status/actions/workflows/hacs.yml)
 [![CodeQL](https://github.com/papptronix/ha-simple-status/actions/workflows/codeql.yml/badge.svg)](https://github.com/papptronix/ha-simple-status/actions/workflows/codeql.yml)
 
-**Your whole home in one sentence, with one button.** It tells you what needs you, and when nothing does, it says so.
+**Your whole home in one sentence, with one button.** It is this simple because so much goes into it. The card reads every lock,
+door, window, light, leak sensor, smoke alarm, thermostat, TV, speaker and robot you have, who is home, who came by and what was
+delivered, and it knows from your last ten days what is usual at this hour. What needs you becomes the sentence. When nothing
+does, it says "All is well.", and a tap on the small ⌄ shows everything behind those three words.
 
 <p align="center"><img src="docs/hero.gif" alt="Simple Status in use: “The back door is still unlocked, and the garage lights are still on.” The button “Lock up, lights off” is tapped twice, and it says “All is well.” Then “68° → 70°” is touched, the button turns into minus and plus, and the thermostat goes to 72°" width="800"></p>
+
+<p align="center"><img src="docs/checked.png" alt="What one sentence holds, on three phones. Left: “All is well.” and one grey line, with a gold ring around the small ⌄ at its end. Middle: the same screen after a tap on it: the TV is on in the living room, lights are on in 4 rooms, everyone home, 70°, 3 doors locked, 11 doors and windows closed, 6 leak sensors dry, 5 alarms quiet, nothing on that is usually off, the lights dim at 9:30. Right: bedtime, “The back door is still unlocked, and the garage lights are still on.”, and under it, opened: locked and off at this hour on 10 of the last 10 nights; in gold, 2 of 3 doors locked, and hall washing machine not answering" width="800"></p>
+
+<p align="center"><sub><b>Left:</b> what you see. <b>Middle:</b> one tap on ⌄, and everything that went into it. <b>Right:</b> bedtime with two loose ends: why they count, and in gold what is not as it should be.</sub></p>
 
 ## Why Simple Status
 
 - 🏠 **One sentence.** "The back door is still unlocked." No rows of tiles to read through.
+- 🔎 **Everything is in it.** Ten sensors or a hundred, it stays one sentence. Tap the small ⌄ for all that was checked, in a few lines: what is fine, what isn't (in gold), and what doesn't answer and so can't be known.
 - 👆 **One button.** It names what it will do, asks again before it locks or closes, then tells you whether it worked.
 - ✍️ **Every word is a control.** Touch "TV", "5 rooms" or "70°" and the button becomes Pause, Turn all off, or − and +.
 - 📊 **It knows what's normal.** It learns from your home's last ten days, so your usual evening is never news.
@@ -25,7 +33,6 @@
 - 🕘 **Your day under a finger.** Slide sideways: who came by, when the package came, which lights were on last Friday at three. Whatever happened there becomes the sentence.
 - 🚪 **Nobody home? It becomes your trip.** "All quiet", or "2 visits, a package" with their pictures, from when you left until now.
 - 🚨 **Danger first.** Smoke, gas, carbon monoxide and water take over the whole screen.
-- 🔎 **It shows its work.** One tap on the small ⌄, and you see everything that was checked, and what can't be seen.
 - 📱 **Fits every screen.** Phones, foldables (closed, open or sideways) and wall tablets. On a page of its own the page is the card: no frame, just the words.
 - ⚡ **Nothing to set up.** It reads the doors, locks, lights, sensors, TVs and people you already have.
 - 📲 **On your Lock Screen too.** The same sentence as a sensor, for a widget, a notification or a voice.

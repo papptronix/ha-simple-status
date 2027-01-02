@@ -29,6 +29,8 @@ export const MOMENTS = {
   T: { now: at("2026-02-11T20:50:00Z"), title: "Out: a door open since 1 PM", dark: false },
   W: { now: at("2026-02-12T03:00:00Z"), title: "Out: lights, and a camera offline", dark: true },
   X: { now: at("2026-02-11T20:50:00Z"), title: "Out: small things", dark: false },
+  Y: { now: at("2026-02-12T03:10:00Z"), title: "A home with much in it", dark: true },         // Wednesday 9:10 PM
+  Z: { now: at("2026-02-12T04:50:00Z"), title: "The same, with two loose ends and a silent sensor", dark: true },
 };
 
 const AREAS = { kitchen: "Kitchen", living_room: "Living room", hall: "Hall", garage: "Garage", bedroom: "Bedroom", office: "Office" };
@@ -69,6 +71,18 @@ const BED = { supported_features: 409, hvac_modes: ["off", "heat", "cool", "dry"
 // A garage of things that came by three integrations, and a fan of its own: what each device is known by.
 const KIT = { "media_player.garage_radio": "sonos", "switch.garage_bench": "matter", "light.garage": "hue", "fan.bedroom": "esphome" };
 const EXTRA = { R: { "media_player.garage_radio": ["Garage radio", "garage", { device_class: "speaker" }, "idle"], "switch.garage_bench": ["Workbench outlet", "garage", {}, "on"], "fan.bedroom": ["Bedroom fan", "bedroom", {}, "off"] }, N: { "climate.sams_bed": ["Sam’s bed", "bedroom", BED, "off"], "climate.alexs_bed": ["Alex’s bed", "bedroom", { ...BED, temperature: 84 }, "off"] }, K: { "binary_sensor.bedroom_window": ["Bedroom window", "bedroom", { device_class: "window" }, "off"], "binary_sensor.dishwasher_door": ["Dishwasher door", "kitchen", { device_class: "door" }, "off"] } };
+// A home with much more in it: what one sentence has to hold.
+const MORE_AREAS = { dining_room: "Dining room", nursery: "Nursery", bathroom: "Bathroom", basement: "Basement" };
+const sensors = (cls, kind, list) => Object.fromEntries(list.map(([id, name, area]) => [`binary_sensor.${id}_${kind}`, [name, area, { device_class: cls }, "off"]]));
+const FULL = {
+  "lock.side_door": ["Side door", "garage", { supported_features: 0 }, "locked"],
+  ...sensors("door", "door", [["patio", "Patio door", "living_room"], ["basement", "Basement door", "basement"]]),
+  ...sensors("window", "window", [["kitchen", "Kitchen window", "kitchen"], ["living_room", "Living room window", "living_room"], ["dining_room", "Dining room window", "dining_room"], ["bedroom", "Bedroom window", "bedroom"], ["nursery", "Nursery window", "nursery"], ["bathroom", "Bathroom window", "bathroom"], ["office", "Office window", "office"], ["basement", "Basement window", "basement"]]),
+  ...sensors("moisture", "leak", [["dishwasher", "Dishwasher leak sensor", "kitchen"], ["bathroom", "Bathroom leak sensor", "bathroom"], ["laundry", "Laundry leak sensor", "basement"], ["sump", "Sump leak sensor", "basement"]]),
+  ...sensors("smoke", "smoke", [["bedroom", "Bedroom smoke alarm", "bedroom"], ["nursery", "Nursery smoke alarm", "nursery"], ["basement", "Basement smoke alarm", "basement"]]),
+  ...sensors("carbon_monoxide", "co", [["hall", "Hall carbon monoxide alarm", "hall"]]),
+  "light.dining_room": ["Dining room", "dining_room", {}, "off"], "light.nursery": ["Nursery", "nursery", {}, "off"], "light.basement": ["Basement", "basement", {}, "off"],
+};
 /** The card's options for this home. */
 export const OPTIONS = {
   type: "custom:simple-status-card",
@@ -124,7 +138,7 @@ export function history(now) {
   return { ev, log, start };
 }
 
-const t0 = (now) => midnight(now, TZ);
+const t0 = (now) => midnight(now, TZ), full = (key) => key === "Y" || key === "Z";
 /** What makes each moment what it is: the changes of its last hours. */
 function moment(key, now, ev, log) {
   const put = (e, t, s, a) => { ev[e] = (ev[e] || []).filter((r) => r[0] < t); ev[e].push([t, s, a]); };
@@ -175,7 +189,17 @@ function moment(key, now, ev, log) {
     for (let d = 11; d >= 0; d--) for (const h of [11, 15, 20]) if (t(d, h) < now && (t(d, h) < ev.down[0] || t(d, h) > ev.down[1])) ev["binary_sensor.kitchen_motion"].push([t(d, h), "on"], [t(d, h) + 90, "off"]);
     ev["sensor.camera_timeline"] = [[t(1, 14.2), "1", { entries: [{ t: t(1, 14.2), k: ["person"], n: "Garden", c: "Gardener raking by the fence", picture: "/demo/garden.svg", path: "/demo/?clip=4" }] }]];
   }
-  if (key === "M" || key === "Q") { // a home with Best Nest Camera, after a workday: its recordings of the whole day, of which its timeline lists those made while nobody was home
+  if (full(key)) { // the other rooms are lit every evening like the first ones
+    for (let d = 10; d >= 0; d--) {
+      const t = (h) => t0(now) - d * DAY + h * H, span = (e, from, to) => { for (const [h, s] of [[from, "on"], [to, "off"]]) if (t(h) <= now) (ev[e] ||= []).push([t(h), s]); };
+      span("light.dining_room", 17.9, 21.7); span("light.nursery", 19, 19.6);
+    }
+    if (key === "Z") { // at 10:50 PM
+      put("lock.back_door", now - 80 * 60, "unlocked"); put("light.garage", now - 40 * 60, "on"); put("binary_sensor.washing_machine_leak", now - 3 * H, "unavailable");
+      while (log.length && log[log.length - 1].when > now - 6 * H) log.pop(); // nobody has said good night yet
+    }
+  }
+  if (key === "M" || key === "Q" || full(key)) { // a home with Best Nest Camera, after a workday: its recordings of the whole day, of which its timeline lists those made while nobody was home
     const t = (h) => t0(now) + h * H, back = (p) => ev[p].filter((r) => r[1] === "home").pop()[0], two = (n) => String(n).padStart(2, "0");
     // [when, camera, what was seen, the zones of its picture, seconds, what was written about it, its picture, the camera as the timeline names it]
     ev.seen = [
@@ -186,7 +210,7 @@ function moment(key, now, ev, log) {
       [back("person.alex") - 60, "driveway", "person", "D-Drive", 16, "", "drive"],                      // and Alex
       [t(18.33), "garage_inside", "person", "-", 9, "", "drive"],                                        // indoors
       [t(18.58), "front_door", "ring,person", "D-Porch", 16, "Neighbour with a watering can", "neighbour"],
-      ...(key === "M" ? [[t(20.1), "side_gate", "person", "-", 9, "", "drive"]] : [[t(20.92), "front_door", "person", "D-Porch", 19, "", "driver"]]), // nothing was written about it; and a courier, two minutes before the back door is opened
+      ...(key !== "Q" ? [[t(20.1), "side_gate", "person", "-", 9, "", "drive"]] : [[t(20.92), "front_door", "person", "D-Porch", 19, "", "driver"]]), // nothing was written about it; and a courier, two minutes before the back door is opened
     ].map(([at, cam, kinds, zones, len, said, pic, name]) => {
       const l = local(at, TZ), day = `${l.y}-${two(l.mo)}-${two(l.d)}`;
       return { t: at, cam, kinds: kinds.split(","), day, base: `${two(l.h)}${two(l.mi)}${two(l.s)}.${cam}.${kinds}.${zones}.0.${len}.m0`, said, pic, name };
@@ -228,10 +252,10 @@ function moment(key, now, ev, log) {
 
 /** The home at one of the moments, as Home Assistant would hand it to a card. */
 export function makeHome(key = "A") {
-  const { now, dark } = MOMENTS[key] || MOMENTS.A, { ev, log, start } = history(now), things = { ...THINGS, ...(EXTRA[key] || {}) };
+  const { now, dark } = MOMENTS[key] || MOMENTS.A, { ev, log, start } = history(now), things = { ...THINGS, ...(EXTRA[key] || (full(key) ? FULL : {})) };
   moment(key, now, ev, log);
   const states = {}, entities = {}, areas = {};
-  for (const [id, name] of Object.entries(AREAS)) areas[id] = { area_id: id, name };
+  for (const [id, name] of Object.entries({ ...AREAS, ...(full(key) ? MORE_AREAS : {}) })) areas[id] = { area_id: id, name };
   for (const [e, [name, area, attrs, before]] of Object.entries(things)) {
     const rows = ev[e] || [], last = rows[rows.length - 1];
     states[e] = { entity_id: e, state: last ? last[1] : before, attributes: { friendly_name: name, ...attrs, ...(last?.[2] || {}) }, last_changed: new Date((last ? last[0] : start - DAY) * 1000).toISOString(), last_updated: new Date((last ? last[0] : start - DAY) * 1000).toISOString() };
