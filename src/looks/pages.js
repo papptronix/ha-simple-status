@@ -223,8 +223,8 @@ export function lay(P) {
     s.hint = setTimeout(() => { const l = pages(c), at = stand(c, l); if (s.g || c._drag !== null || !l[at.i]?.now || at.before < 0 || c._view.open || c._view.sel || c._said?.tone === "alarm") return; s.hinted = wide(c).animate([{ transform: "none" }, { transform: "translateX(22px)", offset: 0.38, easing: "cubic-bezier(.3,0,.3,1)" }, { transform: "none" }], { duration: 900, easing: "cubic-bezier(.3,.7,.3,1)" }); }, 2600);
   }
   const { _checked, _click } = P;
-  P._checked = function (said) {
-    const h = _checked.call(this, said);     const n = this._next?.first, next = n && !this._trip?.out && said.tone === "calm" ? `<li><em>→</em><span>${esc(n.say.slice(0, 1).toUpperCase() + n.say.slice(1))} ${/^around /.test(n.at) ? "" : "at "}${n.at}</span></li>` : "", clear = fresh(this) ? `<li><em>·</em><span><button class="u" data-act="seen">Clear what is new</button></span></li>` : "";
+  P._checked = function (said, apart) {
+    const h = _checked.call(this, said, apart);     const n = this._next?.first, next = n && !this._trip?.out && said.tone === "calm" ? `<li><em>→</em><span>${esc(n.say.slice(0, 1).toUpperCase() + n.say.slice(1))} ${/^around /.test(n.at) ? "" : "at "}${n.at}</span></li>` : "", clear = fresh(this) ? `<li><em>·</em><span><button class="u" data-act="seen">Clear what is new</button></span></li>` : "";
     return h.replace(/<\/ul>$/, `${next}${clear}</ul>`);
   };
   P._click = function (e) { if (this._view.open && e.composedPath().find((n) => n.dataset?.act)?.dataset.act === "seen") { if (!this._settled(performance.now())) return; this._view.open = null; this._goAt -= 1000; } return _click.call(this, e); };

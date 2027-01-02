@@ -57,6 +57,11 @@ export function touch(w, said, k, T, hass, keep) {
     const p = said.package;
     return p && { title: "Package", text: `${p.where || "at the door"} since ${since(p.since, T, w.tz, { h12, ampm: false })}`, keys: p.path ? [{ label: "See the package", act: "package" }] : [] };
   }
+  const d = (said.didnt || []).find((x) => x.key === k);
+  if (d) { // what did not happen: the automation that was to do it (its name opens it), and the same by hand
+    const r = d.rule, kind = r && (r.script ? "script" : "automation"), name = r && bare(r.name), on = d.call && `Turn ${d.call.name} on`;
+    return { title: name || d.what, text: r ? `${new RegExp(`${kind}s?$`, "i").test(name) ? "" : `${kind} `}${r.did}` : d.usual ? `${d.text.trim()}` : "", open: r?.entity || own(d.units[0].key), keys: d.call ? [{ label: on.length > 32 ? "Turn the lights on" : on, calls: [d.call], ask: false, quiet: true }] : [] };
+  }
   const a = said.aside.find((x) => x.key === k);
   if (a) { // left as it is, called normal, or a danger that was silenced
     const text = a.alarm ? (a.until ? `silenced until ${clock(a.until, w.tz, o)}` : "marked as handled") : a.how === "hush" ? (a.until ? `snoozed until ${clock(a.until, w.tz, o)}` : "snoozed until it ends") : "always snoozed at this hour";
@@ -126,16 +131,17 @@ export function touch(w, said, k, T, hass, keep) {
   return out;
 }
 
-const DOING = { lock: "Locking", close: "Closing", off: "Turning off", pause: "Pausing", play: "Starting", stop: "Stopping", dock: "Sending home", shut: "Shutting off" };
+const DOING = { on: "Turning on", lock: "Locking", close: "Closing", off: "Turning off", pause: "Pausing", play: "Starting", stop: "Stopping", dock: "Sending home", shut: "Shutting off" };
 /** What a button says while the home does it: one fixed word for what it does, "Putting it right…" for a fix of several kinds. */
 export const doing = (calls) => `${calls.every((c) => c.how === calls[0].how) ? DOING[calls[0].how] : "Putting it right"}…`;
-const PAST = { lock: "locked", close: "closed", off: "off", pause: "paused", play: "playing", stop: "stopped", dock: "heading back", shut: "shut off" };
-const NOT = { lock: "did not lock", close: "did not close", off: "did not turn off", pause: "did not pause", play: "did not start", stop: "did not stop", dock: "did not turn back", shut: "is still open" };
+const PAST = { on: "on", lock: "locked", close: "closed", off: "off", pause: "paused", play: "playing", stop: "stopped", dock: "heading back", shut: "shut off" };
+const NOT = { on: "did not turn on", lock: "did not lock", close: "did not close", off: "did not turn off", pause: "did not pause", play: "did not start", stop: "did not stop", dock: "did not turn back", shut: "is still open" };
 /** How long a thing may take before it is said not to have worked (seconds). */
 export const patience = (calls) => Math.max(...calls.map((c) => ({ close: 45, shut: 45, lock: 20, dock: 20 }[c.how] || 12)));
 /** Has the home done it: read from the thing's own state. */
 export function did(c, w, states) {
   const s = states[c.entity]?.state, u = w.byKey.get(c.key);
+  if (c.how === "on") return !!u && u.ents.some((e) => states[e]?.state === "on");
   if (c.how === "lock") return s === "locked";
   if (c.how === "close" || c.how === "shut") return s === "closed" || s === "off";
   if (c.how === "off" && u?.kind === "bed") return s === "off"; // (one that only stopped answering may be warming still)

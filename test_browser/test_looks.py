@@ -46,7 +46,7 @@ def move(pg, *path, hold=0, lift=True):
 @pytest.mark.parametrize("size", SIZES)
 def test_all_that_is_said_is_in_sight(page, look, own, size):
     w, h = SIZES[size]
-    for moment in "ABDEFHIMOQRSTX":
+    for moment in "ABDEFHIMOQRSTUVX":
         pg = page(moment, engine="webkit", width=w, height=h, own=own, look=look)
         pg.wait_for_timeout(500)
         assert pg.evaluate(OUT) == [], moment
@@ -639,11 +639,11 @@ NAMED = """
   return { hass, now, ev, log };
 """ % EVIL
 # Each screen a finger can bring up: at rest, opened, every word touched, a message, and each thing on the line. -> [where markup became an element, how often it was seen as text]
-WALK = """() => { const r = card.shadowRoot, v = card._view, bad = [], told = (w) => { card._render(); if (r.querySelector('.evil')) bad.push(w); if (r.querySelector('.screen').textContent.includes('<img')) seen++; }; let seen = 0;
+WALK = """async () => { const r = card.shadowRoot, v = card._view, bad = [], told = (w) => { card._render(); if (r.querySelector('.evil')) bad.push(w); if (r.querySelector('.screen').textContent.includes('<img')) seen++; }; let seen = 0;
   const clear = () => { v.sel = null; v.open = null; v.note = ''; v.more = null; card._scrub = null; card._held = null; card._pick = null; card._with = null; };
   told('at rest'); const words = [...new Set([...r.querySelectorAll('[data-act=word]')].map((b) => b.dataset.k))];
-  for (const o of ['checked', 'list']) { clear(); v.open = o; told('opened ' + o); for (const b of r.querySelectorAll('[data-act=word]')) words.push(b.dataset.k); }
-  for (const k of new Set(words)) { clear(); v.sel = k; told('touched ' + k); }
+  for (const o of ['checked', 'list']) { clear(); v.open = o; card._render(); await new Promise((d) => setTimeout(d, 120)); told('opened ' + o); for (const b of r.querySelectorAll('[data-act=word]')) words.push(b.dataset.k); }
+  for (const k of new Set(words)) { clear(); if (/^didnt/.test(k)) v.open = 'checked'; v.sel = k; told('touched ' + k); }
   clear(); v.note = 'Living room TV %s off.'; told('a message'); v.open = 'checked'; told('a message, opened');
   for (const m of card._marks) { clear(); card._scrub = m.on; card._held = m.key; told('mark ' + m.key); }
   for (const e of card._events) { clear(); card._pick = e.key; told('event ' + e.key); }
@@ -667,7 +667,7 @@ def test_a_name_is_never_markup(page, browsers, look, monkeypatch):
         return pg
     monkeypatch.setattr(BrowserContext, "new_page", new_page)
     wrong, seen = [], 0
-    for moment in "ABDEFGHIKMNOPQWX":
+    for moment in "ABDEFGHIKMNOPQUVWX":
         pg = page(moment, engine="chromium", width=370, height=560, own=True, look=look)
         bad, n = pg.evaluate(WALK)
         wrong += [f"{moment}: {b}" for b in bad]
@@ -818,3 +818,35 @@ def test_one_line_who_came_last_night_did_not_come_today(page):
     word("1 of 2").click()
     pg.wait_for_timeout(600)
     assert "8:41 PM" in said(pg)[1] and "2 of 2" in said(pg)[1]
+
+
+@ALL
+@pytest.mark.parametrize("size", SIZES)
+def test_what_did_not_happen_is_told_with_its_reason_and_done_by_hand(page, look, size):
+    w, h = SIZES[size]
+    pg = page("U", engine="webkit", width=w, height=h, own=True, look=look)
+    rows = "() => [...card.shadowRoot.querySelectorAll('.list li')].map((e) => e.textContent.replace(/\\s+/g, ' '))"
+    pg.locator("simple-status-card [data-act=proof]").last.click()
+    pg.wait_for_timeout(700)
+    told = [r for r in pg.evaluate(rows) if "stayed" in r or "usually on by now" in r]
+    assert [t.lstrip("!· ") for t in told] == ["Living room lights are usually on by now: the automation is switched off", "Office lights stayed off: Guest mode was on"]
+    # Only what failed has the colour of a warning, and no word of it is cut off at the side.
+    ink = pg.evaluate("() => Object.fromEntries([...card.shadowRoot.querySelectorAll('.list [data-k^=didnt]')].map((e) => [e.textContent, [!!e.closest('.amiss'), e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= innerWidth]]))")
+    assert ink == {"Living room lights": [True, True], "Office lights": [False, True]}
+    # Both are seen without scrolling: it is what the finger came for.
+    assert pg.evaluate("() => { const l = card.shadowRoot.querySelector('.list').getBoundingClientRect(), end = Math.min(innerHeight, l.bottom); return [...card.shadowRoot.querySelectorAll('.list [data-k^=didnt]')].every((e) => { const b = e.closest('li').getBoundingClientRect(); return b.top >= l.top - 1 && b.top < end - 14; }); }")
+    pg.locator("simple-status-card .list button", has_text="Office lights").click()
+    pg.wait_for_timeout(700)
+    words = pg.evaluate("() => card.shadowRoot.querySelector('.screen').textContent").replace("\u00a0", " ")
+    assert "Office lights on motion" in words and "utomation stopped at 7:37 PM" in words
+    on = pg.locator("simple-status-card button", has_text="Turn the office lights on")
+    on.scroll_into_view_if_needed()
+    assert on.bounding_box()["height"] >= 40 and pg.evaluate(CALLS) == []
+    pg.locator("simple-status-card [data-k='automation.office_lights']").first.click()
+    assert pg.evaluate("window.lastMoreInfo") == "automation.office_lights"
+    pg.wait_for_timeout(500)
+    on.click()
+    pg.wait_for_timeout(1200)
+    assert pg.evaluate(CALLS) == ["turn_on"]
+    words = pg.evaluate("() => card.shadowRoot.querySelector('.screen').textContent").replace("\u00a0", " ")
+    assert "Office lights on, 7:40" in words and "Office lights stayed off" not in words

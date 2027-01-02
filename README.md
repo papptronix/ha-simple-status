@@ -28,6 +28,7 @@ does, it says "All is well.", and a tap on the small ⌄ shows everything behind
 - 👆 **One button.** It names what it will do, asks again before it locks or closes, then tells you whether it worked.
 - ✍️ **Every word is a control.** Touch "TV", "5 rooms" or "70°" and the button becomes Pause, Turn all off, or − and +.
 - 📊 **It knows what's normal.** It learns from your home's last ten days, so your usual evening is never news.
+- 🤔 **"Why didn't it?"** A light that should have come on and didn't: tap ⌄ and read the reason. "Office lights stayed off: Guest mode was on."
 - 🕰️ **It knows what you do about now.** The coffee maker at 6:45, the radio, "good night": offered when it is time, one quiet button.
 - 🎨 **Four looks.** One line, Pages, One thing, Margin: the same home, said in the form you like. Pick one in the card's settings.
 - 🕘 **Your day under a finger.** Slide sideways: who came by, when the package came, which lights were on last Friday at three. Whatever happened there becomes the sentence.
@@ -134,6 +135,32 @@ that. Three rooms at once is "Much of the house is not answering.", since that m
 for the names; **Snooze** lets it be. Any other device that has not answered for half an hour is named only under
 what was checked: "Not answering: Bedroom fan". Give a thing that is meant to be off at times a label, and name that label
 in `may_be_offline`: then it is never said.
+
+### Why didn't it?
+
+You walk into the office and it stays dark. Tap the small ⌄: the list begins with what did **not** happen, and why.
+
+<p align="center"><img src="docs/why.png" alt="Why something did not happen, on three phones. Left: “All is well.”, opened: in gold “Living room lights are usually on by now: the automation is switched off”, and “Office lights stayed off: Guest mode was on”. Middle: “Office lights” touched: “Office lights on motion automation stopped at 7:37 PM”, and the button “Turn the office lights on”. Right: bedtime with two loose ends, opened: in gold “Garage lights stayed on: Garage motion is not answering”, and “Back door stayed unlocked: Movie night was on”" width="800"></p>
+
+It is told for three things:
+
+- **Just now:** lights, switches and TVs that an automation or script set out to turn on in the last ten minutes and didn't.
+  (By day not a lamp that only waits for the evening.)
+- **By now:** lights that are on at this hour on nine of ten days and have not been on today. The reason is that of the
+  automation which turned them on, at about that hour, on the days before.
+- **Left on, unlocked or open:** why the automation that turns it off, locks it or closes it did not.
+
+The reason is the condition that stopped it, in plain words: "Guest mode was on", "Den brightness was 140 lx, not under 50 lx",
+"the automation runs only from 10 PM to 6 AM", "House mode was Evening, not Night". Gold means that something failed: the
+automation stopped with an error or is switched off, its sensor doesn't answer, or the light didn't.
+
+Touch the line for the automation behind it, by name, and a button that turns the lights on by hand. Touch the name to open it.
+
+It works with automations made in the editor, in YAML and from blueprints, with scripts, scenes, devices, areas, floors and
+labels. There is nothing to set up. A reason it can't read, such as a long template of your own, is left out and never guessed: give that
+condition a name in the editor (**Rename**), and the name is told. An automation that was never set off stopped at nothing; that
+is said only where you would miss it: "the automation has not run today". And Home Assistant tells administrators only what
+became of an automation: other people see what is missing, without the reason.
 
 ### The day
 
@@ -435,7 +462,7 @@ Home Assistant and talks only to it; what it writes is the one sensor.
 
 ## Development
 
-`npm ci`, then `npm test` for what it says, `npm run demo` for the card on a made-up home at twenty moments, and
+`npm ci`, then `npm test` for what it says, `npm run demo` for the card on a made-up home at its moments, and
 `npm run build && pytest test_browser` for the browser tests (`pip install pytest playwright pillow`, then
 `playwright install chromium webkit`). The app is `app/` (the card on a stand-in for a page, and the line to Home
 Assistant) built into `simple_status/status.mjs`; `HA_URL=… HA_TOKEN=… node simple_status/status.mjs --dry` runs it by

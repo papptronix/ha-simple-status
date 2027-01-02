@@ -1,4 +1,4 @@
-// Simple Status 0.17.4 | MIT License | built from app/ and src/: do not edit
+// Simple Status 0.18.0 | MIT License | built from app/ and src/: do not edit
 
 // app/dom.js
 var kept = /* @__PURE__ */ new Map();
@@ -215,8 +215,8 @@ var hoursOn = (a, b, now, tz, o) => {
   const end = to.slice(day(to).length), half = end.match(/\s?[AP]M$/)?.[0] || "";
   return `${half && from.endsWith(half) ? from.slice(0, -half.length) : from} \u2013 ${end}`;
 };
-function byDay(list2, now, tz) {
-  const day = midnight(now, tz), five = wall(day, 5 * 3600, tz), up = now >= five, late = list2.filter((m) => m.on >= (up ? five : day)), early = list2.filter((m) => !late.includes(m));
+function byDay(list3, now, tz) {
+  const day = midnight(now, tz), five = wall(day, 5 * 3600, tz), up = now >= five, late = list3.filter((m) => m.on >= (up ? five : day)), early = list3.filter((m) => !late.includes(m));
   return [{ day: up ? "today" : "tonight", list: late }, { day: early.every((m) => m.on >= day || hourOf(m.on, tz) >= 18) ? "last night" : "yesterday", list: early }].filter((d) => d.list.length);
 }
 function since(T, now, tz, o) {
@@ -240,9 +240,9 @@ function homeBand(w, from, to) {
   for (const l of lines2) for (const [t] of l) if (t > from && t < to) at2.add(t);
   const out = [];
   for (const t of [...at2].sort((a, b) => a - b)) {
-    const empty = people2.every((u) => w.through(u, t) === false), last2 = out[out.length - 1];
-    if (last2 && last2.out === empty) continue;
-    if (last2) last2.to = t;
+    const empty = people2.every((u) => w.through(u, t) === false), last3 = out[out.length - 1];
+    if (last3 && last3.out === empty) continue;
+    if (last3) last3.to = t;
     out.push({ from: t, to, out: empty });
   }
   return out.filter((s) => !(s.out && s.to - s.from < 300 && s.to < to)).reduce((l, s) => {
@@ -262,6 +262,80 @@ function fit(items, from, to, gap = 14) {
     edge = left + m.width + gap;
   });
   return out;
+}
+
+// src/usual.js
+var DAY = 86400;
+function daysLike(w, u, T, n = 10, over = null) {
+  let days = 0, on = 0, near = false;
+  const marks2 = [], sec = secondOfDay(T, w.tz), read2 = over || ((a, b) => w.overlap(u, a, b));
+  const shifts = (to) => (sec - secondOfDay(to, w.tz)) % DAY !== 0;
+  const look2 = (mid, at2) => {
+    const o = read2(mid - 1800, mid + 1800);
+    let known2 = o.known, lit = o.on;
+    if (at2 !== void 0 && Math.abs(at2 - mid) > 60) {
+      const o2 = read2(at2 - 1800, at2 + 1800);
+      known2 = Math.max(known2, o2.known);
+      lit = Math.max(lit, o2.on);
+    }
+    if (known2 < 1800) return null;
+    days++;
+    const was2 = lit >= 600;
+    if (was2) on++;
+    return was2;
+  };
+  const back = [];
+  if (shifts(T - n * DAY)) for (let k = 1, day = midnight(T, w.tz); k <= n; k++) {
+    day = dayBefore(day, w.tz);
+    back[k] = wall(day, sec, w.tz);
+  }
+  for (let k = n; k >= 1; k--) marks2.push(look2(T - k * DAY, back[k]));
+  if (!over && days < ENOUGH) {
+    const lit = w.active(u, T).on === true;
+    for (let k = 1, day = midnight(T, w.tz); days < n && T + k * DAY + 1800 <= w.now; k++) {
+      const mid = T + k * DAY, moved = shifts(mid);
+      day = nextDay(day, w.tz);
+      if (lit) {
+        const o = w.overlap(u, T, mid - 1800);
+        if (o.known - o.on < 600) continue;
+      }
+      if (look2(mid, moved ? wall(day, sec, w.tz) : void 0) !== null) near = true;
+    }
+  }
+  return { days, on, marks: marks2, near };
+}
+var emptyLike = (w, u, T, before = T, n = 10) => daysLike(w, u, T, n, (a, b) => {
+  const sum = { known: 0, on: 0 };
+  for (const s of homeBand(w, a, Math.min(b, before))) if (s.out) {
+    const o = w.overlap(u, s.from, s.to);
+    sum.known += o.known;
+    sum.on += o.on;
+  }
+  return sum;
+});
+var scans = /* @__PURE__ */ new WeakMap();
+function everRare(w, u, from, T, step = 900) {
+  let m = scans.get(w);
+  if (!m) scans.set(w, m = /* @__PURE__ */ new Map());
+  const k = `${u.key}|${from}`;
+  let s = m.get(k);
+  if (!s) m.set(k, s = { hit: Infinity, next: from });
+  for (; s.hit === Infinity && s.next < T; s.next += step) if (rare(daysLike(w, u, s.next))) s.hit = s.next;
+  return s.hit < T;
+}
+var ENOUGH = 7;
+var rare = (d) => d.days >= ENOUGH && d.on <= Math.floor(d.days * 0.1 + 1e-9);
+var uncommon = (d) => d.days >= ENOUGH && d.on <= d.days * 0.3;
+var common = (d) => d.days >= 3 && d.on >= d.days * 0.5;
+var mostly = (d, least = ENOUGH) => d.on >= least && d.on * 10 >= d.days * 7;
+function usualRun(w, u) {
+  if (u._run !== void 0 && u._runAt === w.raw) return u._run;
+  const l = w.line(u), runs = [], from = Math.max(w.start, l[0]?.[0] ?? w.now);
+  for (let i = 0; i + 1 < l.length; i++) if (l[i][1] === true && l[i][0] > w.start && l[i + 1][0] < w.now - DAY) runs.push(l[i + 1][0] - l[i][0]);
+  runs.sort((a, b) => a - b);
+  u._run = runs.length >= 5 && w.now - from >= (ENOUGH - 0.1) * DAY ? runs[Math.floor(runs.length * 0.9)] : null;
+  u._runAt = w.raw;
+  return u._run;
 }
 
 // src/world.js
@@ -376,7 +450,7 @@ function units(home, opts = {}) {
     const at2 = areaOfAll(m), a = areaOf(e);
     return a ? [...at2].some((x) => x !== a) : at2.size > 1;
   };
-  const stands = (e) => !(members(e) || []).some((x) => x !== e && ok(x));
+  const stands2 = (e) => !(members(e) || []).some((x) => x !== e && ok(x));
   const tvRooms = new Set(ids.filter((e) => e.startsWith("media_player.") && cls(e) === "tv" && ok(e)).map(areaOf).filter(Boolean));
   const unit = (key2, kind, nm, area, ents, more) => out.push({ key: key2, kind, name: nm, area, ents, quiet: ents.every(quiet2), ...more });
   const bedIds = new Set(Array.isArray(opts.beds) ? opts.beds : []);
@@ -391,7 +465,7 @@ function units(home, opts = {}) {
     const d = e.split(".")[0], at2 = states[e].attributes || {}, n = norm(name(e));
     const c = d === "cover" && !cls(e) && !has(n, NO_DOOR) ? ((x) => !x ? void 0 : x.startsWith("garage") ? "garage" : x.startsWith("door") ? "door" : "gate")(COVER_NAME.exec(n)?.[1]) : cls(e);
     let a = areaOf(e);
-    if (d !== "light" && !stands(e)) continue;
+    if (d !== "light" && !stands2(e)) continue;
     if (d === "light" && !a && members(e)) a = [...areaOfAll(members(e))][0] || null;
     if (d === "light") {
       if (!main.has(e) || at2.hue_type === "zone" || group(e)) continue;
@@ -418,11 +492,11 @@ function units(home, opts = {}) {
     else if (d === "person" && Array.isArray(at2.device_trackers) && !at2.device_trackers.length && !known(states[e].state)) continue;
     else if (d === "person") unit(e, "person", name(e), null, [e]);
   }
-  let list2 = out.filter((u) => !(u.kind === "lock" && u.key.startsWith("binary_sensor.") && entities[u.key]?.device_id && lockDevices.has(entities[u.key].device_id)));
-  const moved = new Set(list2.filter((u) => u.key.startsWith("binary_sensor.") && u.act).map((u) => u.act));
-  list2 = list2.filter((u) => !moved.has(u.key));
-  for (const [a, ents] of rooms) list2.push({ key: `lights:${a}`, kind: "lights", name: areas[a].name, area: a, ents, quiet: ents.every(quiet2) });
-  for (const u of list2) if (SWITCHED.has(u.kind)) {
+  let list3 = out.filter((u) => !(u.kind === "lock" && u.key.startsWith("binary_sensor.") && entities[u.key]?.device_id && lockDevices.has(entities[u.key].device_id)));
+  const moved = new Set(list3.filter((u) => u.key.startsWith("binary_sensor.") && u.act).map((u) => u.act));
+  list3 = list3.filter((u) => !moved.has(u.key));
+  for (const [a, ents] of rooms) list3.push({ key: `lights:${a}`, kind: "lights", name: areas[a].name, area: a, ents, quiet: ents.every(quiet2) });
+  for (const u of list3) if (SWITCHED.has(u.kind)) {
     const own = new Set(u.ents), devs = new Set(u.ents.map((e) => entities[e]?.device_id).filter(Boolean));
     u.about = ids.filter((e) => ABOUT.has(e.split(".")[0]) && (own.has(e) || (members(e) || []).some((x) => own.has(x)) || u.area && areaOf(e) === u.area || devs.has(entities[e]?.device_id)));
   }
@@ -431,7 +505,7 @@ function units(home, opts = {}) {
     if (!motion.has(a)) motion.set(a, /* @__PURE__ */ new Set());
     motion.get(a).add(e);
   };
-  for (const e of ids) if (e.startsWith("binary_sensor.") && SEEN.has(cls(e)) && ok(e) && stands(e)) {
+  for (const e of ids) if (e.startsWith("binary_sensor.") && SEEN.has(cls(e)) && ok(e) && stands2(e)) {
     const a = areaOf(e);
     if (a) see(a, e);
   }
@@ -443,7 +517,7 @@ function units(home, opts = {}) {
     return areaNames.some(([a, nm]) => nm === x && !has(norm(areas[a].name), OUTDOORS));
   };
   const areaName = (a) => areas[a] ? norm(areas[a].name) : "";
-  for (const u of list2) u.place = areaName(u.area) ? the(areaName(u.area)) : "";
+  for (const u of list3) u.place = areaName(u.area) ? the(areaName(u.area)) : "";
   const label2 = (u, short3) => {
     let n = norm(u.name);
     if (u.kind === "lock" || u.kind === "door" || u.kind === "lid") {
@@ -458,7 +532,7 @@ function units(home, opts = {}) {
       return the(n);
     }
     if (u.kind === "bed") {
-      const mates = list2.filter((x) => x.kind === "bed");
+      const mates = list3.filter((x) => x.kind === "bed");
       if (u.person && mates.filter((x) => x.person === u.person).length === 1) return `${name(u.person).trim().split(/\s+/)[0]}\u2019s bed`;
       return mates.length === 1 ? "the bed" : the(n);
     }
@@ -482,7 +556,7 @@ function units(home, opts = {}) {
   const one = (a, b) => !!a.area && a.area === b.area || sort(a) === "door" && a.kind !== b.kind && (!!dev(a) && dev(a) === dev(b) || !a.area || !b.area);
   const twins = () => {
     const by = /* @__PURE__ */ new Map(), many = /* @__PURE__ */ new Map();
-    for (const u of list2) {
+    for (const u of list3) {
       const k = sort(u) + "|" + u.label;
       if (!by.has(k)) by.set(k, []);
       by.get(k).push(u);
@@ -494,26 +568,26 @@ function units(home, opts = {}) {
     }
     return (u) => many.get(sort(u) + "|" + u.label);
   };
-  for (const u of list2) u.label = label2(u, true);
-  for (const u of list2.slice()) {
+  for (const u of list3) u.label = label2(u, true);
+  for (const u of list3.slice()) {
     if (u.kind !== "lock" && u.kind !== "door") continue;
-    const o = list2.find((x) => x !== u && x.kind === u.kind && x.label === u.label && (!!dev(x) && dev(x) === dev(u) || !!x.area && x.area === u.area));
-    if (!o || !list2.includes(u)) continue;
+    const o = list3.find((x) => x !== u && x.kind === u.kind && x.label === u.label && (!!dev(x) && dev(x) === dev(u) || !!x.area && x.area === u.area));
+    if (!o || !list3.includes(u)) continue;
     const [keep, drop] = !u.act && o.act ? [o, u] : [u, o];
     keep.ents = [...keep.ents, ...drop.ents];
     keep.quiet = keep.quiet && drop.quiet;
-    list2.splice(list2.indexOf(drop), 1);
+    list3.splice(list3.indexOf(drop), 1);
   }
   let twin = twins();
-  for (const u of list2.filter(twin)) u.label = label2(u, false);
+  for (const u of list3.filter(twin)) u.label = label2(u, false);
   twin = twins();
-  for (const u of list2.filter(twin)) {
+  for (const u of list3.filter(twin)) {
     const a = areaName(u.area), n = u.label.replace(/^the /, "");
     if (a && u.label !== u.place && u.label.startsWith("the ") && !(" " + n + " ").includes(` ${a} `)) u.label = the(`${a} ${n}`);
   }
-  const locked = new Set(list2.filter((u) => u.kind === "lock").map((u) => u.label));
-  for (const u of list2) if (u.kind === "door") u.plain = !u.act && u.ents.every((e) => e.startsWith("binary_sensor.")) && u.cls !== "garage_door" && !GATE.test(norm(u.name)) && !locked.has(u.label);
-  return { units: list2, motion, inside: inside2, indoors, areaOf, quiet: quiet2, cls, excluded };
+  const locked = new Set(list3.filter((u) => u.kind === "lock").map((u) => u.label));
+  for (const u of list3) if (u.kind === "door") u.plain = !u.act && u.ents.every((e) => e.startsWith("binary_sensor.")) && u.cls !== "garage_door" && !GATE.test(norm(u.name)) && !locked.has(u.label);
+  return { units: list3, motion, inside: inside2, indoors, areaOf, quiet: quiet2, cls, excluded };
 }
 function followed(found) {
   const ids = /* @__PURE__ */ new Set();
@@ -574,16 +648,16 @@ var World = class {
   push(e, state, t, arrived, unseen = false) {
     let rows = this.raw.get(e);
     if (!rows) this.raw.set(e, rows = []);
-    const last2 = rows[rows.length - 1], had = this._stamp.get(e);
-    const anew = unseen && !!last2 && last2[1] === state && known(state) && Number.isFinite(t) && Number.isFinite(had) && t > had + 1;
+    const last3 = rows[rows.length - 1], had = this._stamp.get(e);
+    const anew = unseen && !!last3 && last3[1] === state && known(state) && Number.isFinite(t) && Number.isFinite(had) && t > had + 1;
     if (Number.isFinite(t) && !(t <= had)) this._stamp.set(e, t);
-    if (last2 && last2[1] === state && !anew) return false;
+    if (last3 && last3[1] === state && !anew) return false;
     if (!Number.isFinite(t) || Number.isFinite(arrived) && t > arrived) t = Number.isFinite(arrived) ? arrived : this.now;
     if (anew) {
-      const gap = Math.max(last2[0] + 1e-3, Math.min(this.now, t - 1e-3));
+      const gap = Math.max(last3[0] + 1e-3, Math.min(this.now, t - 1e-3));
       rows.push([gap, null, true]);
       if (t <= gap) t = gap + 1e-3;
-    } else if (last2 && t <= last2[0]) t = last2[0] + 1e-3;
+    } else if (last3 && t <= last3[0]) t = last3[0] + 1e-3;
     rows.push([t, state]);
     this._clean.delete(e);
     const u = this.unitOf.get(e);
@@ -658,9 +732,9 @@ var World = class {
           if (x) any = true;
           if (x !== null) some = true;
         }
-        const v2 = any ? true : some ? false : null, last2 = out[out.length - 1], cut22 = v2 === null && cuts.size > 0;
-        if (!last2 || last2[1] !== v2) out.push(cut22 ? [t, v2, true] : [t, v2]);
-        else if (cut22) last2[2] = true;
+        const v2 = any ? true : some ? false : null, last3 = out[out.length - 1], cut22 = v2 === null && cuts.size > 0;
+        if (!last3 || last3[1] !== v2) out.push(cut22 ? [t, v2, true] : [t, v2]);
+        else if (cut22) last3[2] = true;
       }
     }
     this._line.set(u.key, out);
@@ -782,8 +856,8 @@ var World = class {
     const was2 = this.now;
     this.now = now;
     for (const [e, rows] of this.raw) {
-      const last2 = rows[rows.length - 1];
-      if (last2 && (!known(last2[1]) || last2[0] > was2)) {
+      const last3 = rows[rows.length - 1];
+      if (last3 && (!known(last3[1]) || last3[0] > was2)) {
         this._clean.delete(e);
         const u = this.unitOf.get(e);
         if (u) this._line.delete(u.key);
@@ -848,6 +922,541 @@ var World = class {
     return this.celsius ? Math.round(x * 2) / 2 : Math.round(x);
   }
 };
+
+// src/didnt.js
+var JUST = 600;
+var LOOKS = 14;
+var RULES = 40;
+var CALLS = 8;
+var MOST = 3;
+var AGAIN = 600;
+var PLUMBING = /^(?:time pattern|Home Assistant (?:starting|stopping))/;
+var LATELY = 4 * 86400;
+var DID = { on: "off", off: "on", lock: "unlocked", close: "open" };
+var list = (v) => Array.isArray(v) ? v : v === void 0 || v === null || v === "" ? [] : typeof v === "string" ? v.split(",").map((s) => s.trim()).filter(Boolean) : [v];
+var isId = (e) => typeof e === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(e);
+var plural = (n) => /(?:lights|lamps|doors|windows|blinds|shades|curtains|speakers)$/i.test(n);
+var words2 = (l) => l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}`;
+var sentence = (s) => s.slice(0, 1).toUpperCase() + s.slice(1);
+var VERB = { turn_on: "on", turn_off: "off", lock: "lock", close_cover: "close", media_play: "on" };
+var THINGS = /* @__PURE__ */ new Set(["light", "switch", "fan", "humidifier", "media_player", "lock", "cover", "homeassistant"]);
+var condition = (c) => typeof c === "string" ? { condition: "template", value_template: c } : ["and", "or", "not"].reduce((x, k) => x && typeof x === "object" && x.condition === void 0 && x[k] !== void 0 ? { condition: k, conditions: x[k], alias: x.alias } : x, c);
+var conditional = (a) => typeof a === "string" || !!a && typeof a === "object" && (a.condition !== void 0 || ["and", "or", "not"].some((k) => k in a));
+function aimed(hass, domain, a, ids = {}) {
+  const t = { ...a.data && typeof a.data === "object" ? a.data : {}, ...a.target && typeof a.target === "object" ? a.target : {}, ...a.entity_id ? { entity_id: a.entity_id } : {}, ...a.type && a.device_id ? { device_id: void 0 } : {} };
+  const reg = hass.entities || {}, out = /* @__PURE__ */ new Set(), fits = (e) => domain === "homeassistant" ? THINGS.has(e.split(".")[0]) : e.startsWith(`${domain}.`);
+  const add = (test) => {
+    for (const e of Object.keys(hass.states || {})) if (fits(e) && !reg[e]?.hidden && !reg[e]?.entity_category && test(reg[e] || {}, hass.devices?.[reg[e]?.device_id] || {})) out.add(e);
+  };
+  for (const x of list(t.entity_id)) {
+    const e = ids[x] || x;
+    if (e === "all") add(() => true);
+    else if (isId(e) && fits(e)) out.add(e);
+  }
+  const room2 = (r, d) => r.area_id || d.area_id;
+  for (const x of list(t.area_id)) add((r, d) => room2(r, d) === x);
+  for (const x of list(t.floor_id)) add((r, d) => hass.areas?.[room2(r, d)]?.floor_id === x);
+  for (const x of list(t.device_id)) add((r) => r.device_id === x);
+  for (const x of list(t.label_id)) add((r, d) => [...r.labels || [], ...d.labels || [], ...hass.areas?.[room2(r, d)]?.labels || []].includes(x));
+  return [...out];
+}
+function effects(hass, config, { root = "action", ids = {}, scripts = {} } = {}) {
+  const out = [], all = config?.[`${root}s`] ?? config?.[root];
+  if (!all || /"(?:action|service)":"scene\.create"/.test(JSON.stringify(all))) return out;
+  const scene = (e, path2, gates) => {
+    if (isId(e) && !/(?:^|_)off(?:_|$)/.test(e.split(".")[1]) && !/\boff\b/i.test(hass.states?.[e]?.attributes?.friendly_name || "")) out.push({ how: "on", ents: [], scene: e, path: path2, gates });
+  };
+  const script = (e, path2, gates) => {
+    if (!scripts[e]) {
+      if (isId(e)) out.push({ how: "script", ents: [], script: e, path: path2, gates });
+      return;
+    }
+    for (const x of effects(hass, scripts[e], { root: "sequence", ids })) if (!x.gates.length) out.push({ ...x, script: e, path: path2, gates });
+  };
+  const walk = (seq, at2, before) => {
+    const gates = before.slice();
+    (Array.isArray(seq) ? seq : [seq]).forEach((a, i) => {
+      const path2 = `${at2}/${i}`, here2 = gates.slice();
+      if (!a || a.enabled === false) return;
+      if (conditional(a)) {
+        gates.push({ path: path2, c: a });
+        return;
+      }
+      if (typeof a !== "object") return;
+      const conds = (v, p) => (Array.isArray(v) ? v : [v]).filter((c) => c !== void 0).map((c, k) => ({ path: `${p}/${k}`, c }));
+      if (a.if !== void 0) {
+        walk(a.then || [], `${path2}/then`, [...here2, ...conds(a.if, `${path2}/if/condition`)]);
+        if (a.else) walk(a.else, `${path2}/else`, [...here2, { path: `${path2}/else`, other: true }]);
+        return;
+      }
+      if (a.choose !== void 0) {
+        list(a.choose).forEach((o, k) => walk(o?.sequence || [], `${path2}/choose/${k}/sequence`, [...here2, ...conds(o?.conditions, `${path2}/choose/${k}/conditions`)]));
+        if (a.default) walk(a.default, `${path2}/default`, [...here2, { path: `${path2}/default`, other: true }]);
+        return;
+      }
+      if (a.repeat?.sequence) return walk(a.repeat.sequence, `${path2}/repeat/sequence`, here2);
+      if (a.parallel) return list(a.parallel).forEach((p, k) => walk(p?.sequence || [p], `${path2}/parallel/${k}/sequence`, here2));
+      if (a.sequence) return walk(a.sequence, `${path2}/sequence`, here2);
+      if (a.scene) return scene(a.scene, path2, here2);
+      const act = a.action ?? a.service ?? (a.device_id && a.domain && a.type ? `${a.domain}.${a.type}` : null);
+      if (typeof act !== "string") return;
+      const [d, s] = act.split(".");
+      if (d === "scene" && s === "turn_on") return list(a.target?.entity_id ?? a.entity_id ?? a.data?.entity_id).forEach((e) => scene(ids[e] || e, path2, here2));
+      if (d === "script") return (s === "turn_on" ? list(a.target?.entity_id ?? a.entity_id ?? a.data?.entity_id) : [act]).forEach((e) => script(e, path2, here2));
+      if (!VERB[s] || !THINGS.has(d) || s === "turn_on" && [a.data?.brightness, a.data?.brightness_pct].some((v) => v === 0)) return;
+      const ents = aimed(hass, d, a, ids);
+      if (ents.length) out.push({ how: VERB[s], ents, path: path2, gates: here2 });
+    });
+  };
+  walk(all, root, []);
+  return out;
+}
+var last = (trace, path2) => {
+  const l = trace?.[path2];
+  return Array.isArray(l) ? l[l.length - 1] : null;
+};
+function leaves(trace, c0, path2, no = false) {
+  const c = condition(c0), kind = c?.condition, el = last(trace, path2);
+  if (!c || c.enabled === false) return [];
+  if (kind === "and" || kind === "or" || kind === "not") {
+    const inner2 = no !== (kind === "not"), found = list(c.conditions).map((x, i) => [x, `${path2}/conditions/${i}`]).filter(([, p]) => last(trace, p)?.result?.result === inner2);
+    const l = (kind === "and" && !no ? found.slice(0, 1) : found).flatMap(([x, p]) => leaves(trace, x, p, inner2));
+    return l.length ? l : c.alias ? [{ c: { alias: c.alias }, r: {}, no }] : [];
+  }
+  const each = list(c.entity_id).map((e, i) => ({ c: { ...c, entity_id: e }, r: last(trace, `${path2}/entity_id/${i}`)?.result || (i ? null : el?.result), no })).filter((x) => x.r && x.r.result === no);
+  return each.length ? each : [{ c, r: el?.result || {}, no }];
+}
+function stopped(run2, fx, root = "action") {
+  const how = run2.script_execution, trace = run2.trace || {};
+  if (/^failed_(?:single|max_runs)$/.test(how)) return "busy";
+  const own = list(run2.config?.conditions ?? run2.config?.condition).map((c, i) => ({ path: `condition/${i}`, c }));
+  const at2 = last(trace, fx.path);
+  if (at2) return at2.error ? "error" : "told";
+  for (const g2 of [...root === "action" ? own : [], ...fx.gates]) {
+    if (g2.other) return null;
+    if (last(trace, g2.path)?.result?.result === false) {
+      const l = leaves(trace, g2.c, g2.path);
+      return l.length ? l : null;
+    }
+    if (last(trace, g2.path)?.error) return "error";
+  }
+  return how === "error" ? "error" : null;
+}
+var OPEN = ["open", "closed"];
+var CLASS = { door: OPEN, garage_door: OPEN, window: OPEN, opening: OPEN, lock: ["unlocked", "locked"], moisture: ["wet", "dry"], battery: ["low", "not low"], plug: ["plugged in", "unplugged"], connectivity: ["connected", "not connected"] };
+var SEES = /* @__PURE__ */ new Set(["motion", "occupancy", "presence"]);
+function called(x, e) {
+  const u = x.w.unitOf?.get(e), n = String(x.hass.states?.[e]?.attributes?.friendly_name || e).trim();
+  return u && u.ents.length === 1 && u.kind !== "person" && /^the /.test(u.label || "") ? u.label : /:/.test(n) ? `\u201C${n}\u201D` : n;
+}
+function then(x, e, t) {
+  const s = x.hass.states?.[e];
+  if (!s) return null;
+  if (Date.parse(s.last_changed) / 1e3 <= t + 1) return s.state;
+  return x.w.raw?.get(e)?.length ? x.w.stateAt(e, t)[0] : null;
+}
+var number = (n) => Number.isInteger(n) ? n : Math.abs(n) >= 10 ? Math.round(n) : Math.round(n * 10) / 10;
+function fact(x, e, state, want, attribute) {
+  const d = e.split(".")[0], n = called(x, e), cls = x.hass.states?.[e]?.attributes?.device_class, be = plural(n) ? "were" : "was", plain2 = (s) => String(s).replace(/_/g, " ");
+  if (state === void 0 || state === null) return "";
+  if (attribute) return typeof state === "object" ? "" : `the ${plain2(attribute)} of ${n} ${be === "were" ? "was" : be} ${plain2(state)}`;
+  if (!known(state)) return `${n} ${be} not answering`;
+  if (d === "zone" && /^\d+(\.0+)?$/.test(String(state))) {
+    const k = +state, where = e === "zone.home" ? "home" : `at ${n}`;
+    return k === 0 ? `nobody was ${where}` : k === 1 ? `someone was ${where}` : `${k} people were ${where}`;
+  }
+  if (d === "person" || d === "device_tracker") return `${n} was ${state === "home" ? "home" : state === "not_home" ? "out" : `at ${state}`}`;
+  if (e === "sun.sun") return `the sun was ${state === "above_horizon" ? "up" : "down"}`;
+  if (d === "binary_sensor" && SEES.has(cls)) return `${n} saw ${state === "on" ? "someone" : "nobody"}`;
+  if (d === "binary_sensor" && CLASS[cls]) return `${n} ${be} ${CLASS[cls][state === "on" ? 0 : 1]}`;
+  const two2 = ["on", "off"].includes(state) || ["lock", "cover"].includes(d);
+  return `${n} ${be} ${plain2(state)}${!two2 && typeof want === "string" && known(want) && want !== state && !isId(want) ? `, not ${plain2(want)}` : ""}`;
+}
+function measured(x, e, value, r, attribute) {
+  const v = Number(value), unit = attribute ? "" : x.hass.states?.[e]?.attributes?.unit_of_measurement || "", u = /^°/.test(unit) ? "\xB0" : unit === "%" ? " %" : unit ? ` ${unit}` : "";
+  if (e.startsWith("zone.")) return fact(x, e, value);
+  if (!Number.isFinite(v)) return known(value) ? "" : fact(x, e, value ?? "unavailable");
+  const low = r.wanted_state_above, high = r.wanted_state_below, want = low ?? high, w = Number(want), near = Number.isFinite(w) && number(w) === number(v), say2 = (n2) => `${near ? Math.round(n2 * 100) / 100 : number(n2)}${u}`;
+  const n = called(x, e);
+  return `${attribute ? `the ${String(attribute).replace(/_/g, " ")} of ${n}` : n} was ${say2(v)}${want !== void 0 && want !== null && Number.isFinite(w) ? `, not ${low !== void 0 && low !== null ? "over" : "under"} ${say2(w)}` : ""}`;
+}
+function hour(v, h12) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(v ?? ""));
+  if (!m) return "";
+  const h = +m[1], mi = m[2];
+  return h12 ? `${h % 12 || 12}${mi === "00" ? "" : `:${mi}`} ${h < 12 ? "AM" : "PM"}` : `${String(h).padStart(2, "0")}:${mi}`;
+}
+var WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+var DAY2 = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+var ONLY = "the automation runs only ";
+function onTime(x, c, r, no) {
+  const min = (v) => {
+    const m = /^(\d{1,2}):(\d{2})/.exec(String(v ?? ""));
+    return m ? +m[1] * 60 + +m[2] : null;
+  };
+  let a = min(r.after ?? c.after), b = min(r.before ?? c.before);
+  const now = min(r.now_time), A = hour(r.after ?? c.after, x.h12), B2 = hour(r.before ?? c.before, x.h12);
+  if (a === 0) a = null;
+  if (b !== null && b >= 1439) b = null;
+  const inside2 = now === null || (a === null || b === null || a < b ? (a === null || now >= a) && (b === null || now < b) : now >= a || now < b), days = list(r.weekday ?? c.weekday);
+  if ((no ? inside2 : !inside2) && (a !== null || b !== null)) return a !== null && b !== null ? `${ONLY}${no ? `from ${B2} to ${A}` : `from ${A} to ${B2}`}` : `${ONLY}${a !== null !== no ? "after" : "before"} ${a !== null ? A : B2}`;
+  if (!days.length || days.length > 6) return "";
+  const on = WEEK.filter((d) => days.includes(d) !== no), key2 = on.join();
+  return `${ONLY}${key2 === "mon,tue,wed,thu,fri" ? "on weekdays" : key2 === "sat,sun" ? "on weekends" : `on ${words2(on.map((d) => `${DAY2[d]}s`))}`}`;
+}
+function bySun(c, no) {
+  const off = (v) => {
+    if (v === void 0 || v === null || v === "") return 0;
+    if (typeof v === "number") return v;
+    if (typeof v === "object") return (v.hours || 0) * 3600 + (v.minutes || 0) * 60 + (v.seconds || 0);
+    const m = /^([-+]?)(\d+):(\d{2})(?::(\d{2}))?$/.exec(String(v).trim());
+    return m ? (m[1] === "-" ? -1 : 1) * (+m[2] * 3600 + +m[3] * 60 + +(m[4] || 0)) : NaN;
+  };
+  const at2 = (what, o) => {
+    const s = Math.round(Math.abs(o) / 60);
+    return !s ? what : `${s % 60 === 0 ? `${s / 60} h` : `${s} min`} ${o < 0 ? "before" : "after"} ${what}`;
+  };
+  let { after, before } = c;
+  const oa = off(c.after_offset), ob = off(c.before_offset);
+  if (!after && !before || !Number.isFinite(oa) || !Number.isFinite(ob)) return "";
+  let a = after && at2(after, oa), b = before && at2(before, ob);
+  if (no) [a, b] = [b, a];
+  const edge = (t, w) => /^\d/.test(t) ? w === "after" ? `from ${t}` : `until ${t}` : `${w} ${t}`;
+  return `${ONLY}${a && b ? `from ${a} to ${b}` : a ? edge(a, "after") : edge(b, "before")}`;
+}
+var ENTITY = "'([a-z_]+\\.[a-z0-9_]+)'";
+var STR = "'([^']*)'";
+var LIST = "\\[((?:\\s*'[^']*'\\s*,?)+)\\]";
+var CAST = "(?:\\s*\\|\\s*(?:int|float|round)(?:\\([^()]*\\))?)*";
+var NUM = "(-?\\d+(?:\\.\\d+)?)";
+var FORMS = [
+  [new RegExp(`^is_state\\(\\s*${ENTITY}\\s*,\\s*(?:${STR}|${LIST})\\s*\\)$`), (m) => ({ e: m[1], want: m[2] !== void 0 ? [m[2]] : strings(m[3]) })],
+  [new RegExp(`^states\\(\\s*${ENTITY}\\s*\\)\\s*(==|!=)\\s*${STR}$`), (m) => ({ e: m[1], want: [m[3]], not: m[2] === "!=" })],
+  [new RegExp(`^states\\(\\s*${ENTITY}\\s*\\)\\s*(not )?\\s*in\\s*${LIST}$`), (m) => ({ e: m[1], want: strings(m[3]), not: !!m[2] })],
+  [new RegExp(`^states\\.([a-z_]+\\.[a-z0-9_]+)\\.state\\s*(==|!=)\\s*${STR}$`), (m) => ({ e: m[1], want: [m[3]], not: m[2] === "!=" })],
+  [new RegExp(`^\\(*states\\(\\s*${ENTITY}\\s*\\)${CAST}\\)*${CAST}\\s*(<=|>=|==|<|>)\\s*${NUM}$`), (m) => ({ e: m[1], op: m[2], n: +m[3] })]
+];
+var strings = (s) => [...String(s).matchAll(/'([^']*)'/g)].map((m) => m[1]);
+function split(s, word) {
+  const out = [];
+  let deep = 0, quote = false, from = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "'") quote = !quote;
+    else if (quote) continue;
+    else if ("([{".includes(s[i])) deep++;
+    else if (")]}".includes(s[i])) deep--;
+    else if (!deep && s.startsWith(` ${word} `, i)) {
+      out.push(s.slice(from, i));
+      from = i + word.length + 2;
+      i = from - 1;
+    }
+  }
+  return [...out, s.slice(from)].map((p) => p.trim());
+}
+function template(x, src, entities, t) {
+  let s = String(src || "").replace(/"/g, "'").replace(/\s+/g, " ").trim();
+  if (/\btrigger\b/.test(s)) return [];
+  const m = /^\{\{-? ?([^{}]*?) ?-?\}\}$/.exec(s), timed = /\b(?:now|utcnow|today_at|as_timestamp|last_changed|last_updated|last_triggered)\b/.test(s);
+  const bare5 = (p) => {
+    let y = p.trim();
+    while (y.startsWith("(") && y.endsWith(")")) {
+      let d = 0, whole = true;
+      for (let i = 0; i < y.length - 1; i++) {
+        d += y[i] === "(" ? 1 : y[i] === ")" ? -1 : 0;
+        if (!d) {
+          whole = false;
+          break;
+        }
+      }
+      if (!whole) break;
+      y = y.slice(1, -1).trim();
+    }
+    return y;
+  };
+  const read2 = (p0) => {
+    let p = bare5(p0);
+    const or = split(p, "or");
+    if (or.length > 1) {
+      const l = or.map(read2);
+      return { ok: l.some((i) => i.ok) ? true : l.some((i) => i.ok === null) ? null : false, say: l.flatMap((i) => i.say) };
+    }
+    const and3 = split(p, "and");
+    if (and3.length > 1) {
+      const l = and3.map(read2), bad = l.filter((i) => i.ok === false);
+      return { ok: bad.length ? false : l.some((i) => i.ok === null) ? null : true, say: (bad.length ? bad : l).flatMap((i) => i.say) };
+    }
+    let not = false;
+    while (/^not\b/.test(p)) {
+      not = !not;
+      p = bare5(p.slice(3));
+    }
+    if (not && (split(p, "or").length > 1 || split(p, "and").length > 1)) {
+      const r2 = read2(p);
+      return { ok: r2.ok === null ? null : !r2.ok, say: r2.say };
+    }
+    for (const [rx, make] of FORMS) {
+      const f = rx.exec(p);
+      if (!f) continue;
+      const g2 = make(f), state = then(x, g2.e, t);
+      if (state === null) return { ok: null, say: [] };
+      if (g2.op) {
+        const v = Number(state), ok = !Number.isFinite(v) ? null : g2.op === "<" ? v < g2.n : g2.op === ">" ? v > g2.n : g2.op === "<=" ? v <= g2.n : g2.op === ">=" ? v >= g2.n : v === g2.n;
+        return { ok: ok === null ? null : ok !== not, say: [measured(x, g2.e, state, not || g2.op === "==" ? {} : g2.op[0] === "<" ? { wanted_state_below: g2.n } : { wanted_state_above: g2.n })].filter(Boolean) };
+      }
+      return { ok: g2.want.includes(state) !== (!!g2.not !== not), say: [fact(x, g2.e, state, g2.want.length === 1 && !g2.not && !not ? g2.want[0] : void 0)].filter(Boolean) };
+    }
+    return { ok: null, say: [] };
+  };
+  const r = m ? read2(m[1]) : { ok: null, say: [] };
+  if (r.ok === false && r.say.length) return r.say;
+  const seen2 = [...new Set(list(entities))].filter((e) => isId(e) && x.hass.states?.[e]);
+  if (seen2.length === 1 && !timed) {
+    const state = then(x, seen2[0], t), f = state === null || String(state).length > 24 ? "" : fact(x, seen2[0], state);
+    if (f) return [f];
+  }
+  return [];
+}
+function because(x, leaf, t) {
+  const c = { ...leaf.c?.options && typeof leaf.c.options === "object" ? leaf.c.options : {}, ...leaf.c }, r = leaf.r || {}, e = x.ids?.[c.entity_id] || c.entity_id, kind = c.condition, one = (s) => s ? [s] : [];
+  let out = [];
+  if (kind === "state" && isId(e)) out = one(r.duration && r.state !== void 0 && !leaf.no ? `${called(x, e)} had not been ${String(fact(x, e, r.state)).split(/ (?:was|were) /)[1] || r.state} for long enough` : fact(x, e, r.state ?? (c.attribute ? null : then(x, e, t)), r.wanted_state, c.attribute));
+  else if (kind === "numeric_state" && isId(e)) out = one(c.value_template ? "" : measured(x, e, r.state ?? then(x, e, t), leaf.no ? {} : r, c.attribute));
+  else if (kind === "time") out = one(onTime(x, c, r, leaf.no));
+  else if (kind === "sun") out = one(bySun(c, leaf.no));
+  else if (kind === "zone" && isId(e)) out = one(fact(x, e, then(x, e, t)));
+  else if (kind === "template") out = leaf.no ? [] : template(x, c.value_template ?? c.template, r.entities, t);
+  else if (kind === "trigger") return [];
+  else if (typeof kind === "string" && (kind === "device" ? /^is_/.test(c.type || "") : /^[a-z_]+\.is_/.test(kind))) {
+    const at2 = kind === "device" ? [e].filter(isId) : aimed(x.hass, kind.split(".")[0], { target: c.target }, x.ids).concat(list(c.target?.entity_id).map((i) => x.ids?.[i] || i).filter(isId));
+    const l = [...new Set(at2)];
+    out = l.length === 1 ? one(fact(x, l[0], then(x, l[0], t))) : [];
+  }
+  return out.length ? out : c.alias ? [`\u201C${String(c.alias).trim()}\u201D was not so`] : [];
+}
+var daily = (x, l) => {
+  const c = l.c || {}, lit = (e) => e === "sun.sun" || x.hass.states?.[e]?.attributes?.device_class === "illuminance" || /^lx$/i.test(x.hass.states?.[e]?.attributes?.unit_of_measurement || ""), seen2 = list(l.r?.entities);
+  return ["time", "sun"].includes(c.condition) || ["numeric_state", "state"].includes(c.condition) && lit(c.entity_id) || c.condition === "template" && seen2.length > 0 && seen2.every(lit);
+};
+function joined(l) {
+  const some = [...new Set(l)].slice(0, 2);
+  return some.map((s, i) => i && s.startsWith(ONLY) && some[0].startsWith(ONLY) ? `another only ${s.slice(ONLY.length)}` : s).join(", and ");
+}
+function about(x, fx) {
+  const { w, hass } = x, out = /* @__PURE__ */ new Map(), st = hass.states || {}, put = (u) => {
+    if (u) out.set(u.key, u);
+  }, room2 = (a) => a && w.byKey.get(`lights:${a}`);
+  const one = (e) => {
+    const u = w.unitOf.get(e);
+    if (u) return put(u);
+    const d = e.split(".")[0], m = Array.isArray(st[e]?.attributes?.entity_id) ? st[e].attributes.entity_id : [];
+    if (d === "light") {
+      const own = m.map((i) => w.unitOf.get(i)).filter(Boolean);
+      return own.length ? own.forEach(put) : put(room2(w.areaOf(e)));
+    }
+    const r = hass.entities?.[e];
+    if (["switch", "fan", "humidifier"].includes(d) && st[e] && !r?.hidden && !r?.entity_category && !w.excluded(e) && !w.quiet(e)) put({ key: e, kind: "thing", name: st[e].attributes?.friendly_name || e, label: the(norm(st[e].attributes?.friendly_name || e)), area: w.areaOf(e), ents: [e] });
+  };
+  for (const e of fx.ents) one(e);
+  if (fx.scene && !w.excluded(fx.scene)) {
+    const m = list(st[fx.scene]?.attributes?.entity_id);
+    if (m.length) m.filter((e) => e.startsWith("light.")).forEach(one);
+    else put(room2(w.areaOf(fx.scene)));
+  }
+  return [...out.values()].filter((u) => !u.quiet && ({ on: ["lights", "light", "tv", "speaker", "thing"], off: ["lights", "light", "tv", "speaker", "thing"], lock: ["lock"], close: ["door"] }[fx.how] || []).includes(u.kind));
+}
+function stands(x, u) {
+  if (u.kind !== "thing") return x.w.active(u, x.now);
+  const s = x.hass.states[u.key];
+  return { on: !known(s?.state) ? null : s.state !== "off", since: Date.parse(s?.last_changed) / 1e3 };
+}
+function missed(w, T) {
+  const usual2 = (u, t) => {
+    const d = daysLike(w, u, t);
+    return d.days >= ENOUGH && d.on >= 0.9 * d.days;
+  }, out = [];
+  for (const u of w.units) {
+    if (u.kind !== "lights" && u.kind !== "light" || u.quiet) continue;
+    const a = w.active(u, T);
+    if (a.on !== false || a.since > T - 3600 || !usual2(u, T) || !usual2(u, T - 1800)) continue;
+    let from = T - 1800;
+    while (T - from < 6 * 3600 && a.since <= from - 3600 && usual2(u, from - 1800)) from -= 1800;
+    if (a.since <= from - 3600) out.push({ u, from, start: T - from < 6 * 3600 });
+  }
+  return out;
+}
+var rules = /* @__PURE__ */ new WeakMap();
+var RANK = { told: 0, error: 1, off: 2, silent: 3, busy: 4, why: 5, idle: 6 };
+var FAULT = /* @__PURE__ */ new Set([RANK.told, RANK.error, RANK.off, RANK.silent]);
+async function didnt(hass, w, { now, loose = [], home = true, guarded = /* @__PURE__ */ new Set(), h12 = true } = {}) {
+  const x = { hass, w, now, h12, ids: {} }, st = hass.states || {}, ask = (m) => Promise.resolve().then(() => hass.callWS(m)).catch(() => null);
+  const found = /* @__PURE__ */ new Map();
+  const put = (u, how, usual2 = false) => {
+    const k = `${how}|${u.key}|${usual2}`;
+    if (!found.has(k)) found.set(k, { u, how, usual: usual2, whys: [] });
+    return found.get(k);
+  };
+  const miss = home ? missed(w, now) : [], guards = (a) => (w.opts.protect || []).filter((p) => p.areas.includes(a) && st[p.entity]?.state === "on").map((p) => p.entity);
+  const want = [];
+  for (const { u, from, start } of miss) {
+    const at2 = put(u, "on", true), g2 = u.area ? guards(u.area) : [];
+    if (g2.length) at2.whys.push({ rank: RANK.why, text: fact(x, g2[0], "on").replace(/ was /, " is ").replace(/ were /, " are "), rule: null, t: now });
+    else want.push({ u, how: "on", from: from - 1800, at: at2, start: start ? from : null });
+  }
+  for (const f of loose) {
+    const u = w.byKey.get(f.key), how = { lit: "off", tv: "off", speaker: "off", unlocked: "lock", open: "close" }[f.group];
+    if (u && how && f.held === void 0) want.push({ u, how, from: f.since, at: null });
+  }
+  const lists = await Promise.all(["automation", "script"].map((domain) => ask({ type: "trace/list", domain }))), may = lists.some(Array.isArray);
+  const traces = lists.flatMap((l, i) => list(Array.isArray(l) ? l : null).map((r) => ({ ...r, domain: ["automation", "script"][i] }))).filter((r) => r && r.state === "stopped" && !r.not_triggered && Number.isFinite(Date.parse(r.timestamp?.start))).map((r) => ({ ...r, t: Date.parse(r.timestamp.start) / 1e3 })).sort((a, b) => b.t - a.t);
+  const byItem = /* @__PURE__ */ new Map();
+  for (const [e, s] of Object.entries(st)) if (e.startsWith("automation.") && s.attributes?.id) byItem.set(`automation|${s.attributes.id}`, e);
+  const ruleOf = (r) => {
+    const e = r.domain === "script" ? `script.${r.item_id}` : byItem.get(`automation|${r.item_id}`);
+    return e && st[e] && !w.excluded(e) ? { entity: e, name: String(st[e].attributes?.friendly_name || e), script: r.domain === "script" } : null;
+  };
+  const runs = /* @__PURE__ */ new Map(), full = (r) => {
+    if (!runs.has(r.run_id)) runs.set(r.run_id, ask({ type: "trace/get", domain: r.domain, item_id: r.item_id, run_id: r.run_id }));
+    return runs.get(r.run_id);
+  };
+  const numbered = (config2) => {
+    if (/"entity_id":(?:\[)?"[0-9a-f]{32}"/.test(JSON.stringify(config2 || {}))) x.asked ||= ask({ type: "config/entity_registry/list" }).then((l) => {
+      for (const e of list(l)) if (e?.id) x.ids[e.id] = e.entity_id;
+    });
+    return x.asked;
+  };
+  const kept2 = rules.get(w) || rules.set(w, /* @__PURE__ */ new Map()).get(w), config = async (e) => {
+    const k = kept2.get(e);
+    if (k && now - k.at < AGAIN) return k.config;
+    const r = await ask({ type: `${e.split(".")[0]}/config`, entity_id: e });
+    kept2.set(e, { at: now, config: r?.config || null });
+    return r?.config || null;
+  };
+  const would = async (c, root = "action") => {
+    await numbered(c);
+    const need = [...new Set(effects(hass, c, { root, ids: x.ids }).filter((f) => f.how === "script" && st[f.script]).map((f) => f.script))].slice(0, CALLS);
+    const scripts = Object.fromEntries((await Promise.all(need.map(async (s) => [s, await config(s)]))).filter(([, v]) => v));
+    for (const v of Object.values(scripts)) await numbered(v);
+    return effects(hass, c, { root, ids: x.ids, scripts });
+  };
+  const tell2 = (r, run2, fxs, only = null) => {
+    const root = r.domain === "script" ? "sequence" : "action", rule = ruleOf(r);
+    if (!rule) return;
+    const by = /^(?:numeric )?state of ([a-z_]+\.[a-z0-9_]+)/.exec(r.trigger || "")?.[1];
+    for (const fx of fxs) {
+      const us = about(x, fx).filter((u) => !(by && (u.ents.includes(by) || (u.about || []).includes(by))) && (!only || only.u.key === u.key && only.how === fx.how));
+      if (!us.length) continue;
+      const s = stopped(run2, fx, root);
+      if (!s) continue;
+      if (s === "told" && (r.script_execution !== "finished" || now - r.t < 20 || fx.scene || fx.script)) continue;
+      const what = rule.script ? "script" : "automation";
+      for (const u of us) {
+        const a = stands(x, u), at0 = only?.at || found.get(`${fx.how}|${u.key}|false`);
+        if (a.on !== (fx.how !== "on") || a.since > (s === "told" ? r.t - 1 : r.t + 2) || s === "told" && !["lights", "light", "thing"].includes(u.kind) && fx.how === "on" || at0?.whys.some((i) => i.rule?.entity === rule.entity)) continue;
+        const own = (e) => typeof e === "string" && (u.ents.includes(e) || (u.about || []).includes(e) && e.split(".")[0] === u.ents[0]?.split(".")[0] || e.startsWith("light.") && !!u.area && w.areaOf(e) === u.area);
+        const why = (Array.isArray(s) ? s.filter((l) => !own(l.c?.entity_id) && !list(l.r?.entities).some(own)).flatMap((l) => because(x, l, r.t)) : [s === "error" ? `the ${what} stopped with an error` : s === "busy" ? `the ${what} was still busy` : `told to at ${clock(r.t, w.tz, { h12 })}, without an answer`]).slice(0, 2);
+        if (!why.length) continue;
+        if (!only && Array.isArray(s) && st["sun.sun"]?.state === "above_horizon" && s.every((l) => daily(x, l))) {
+          const d = u.kind === "thing" ? { days: ENOUGH, on: 0 } : daysLike(w, u, now);
+          if (d.days >= ENOUGH && !d.on) continue;
+        }
+        const at2 = only?.at || put(u, fx.how);
+        at2.whys.push({ rank: Array.isArray(s) ? RANK.why : RANK[s], text: joined(why), rule: { ...rule, did: `${s === "told" ? "ran" : "stopped"} at ${clock(r.t, w.tz, { h12 })}` }, t: r.t, fx });
+      }
+    }
+  };
+  if (home) {
+    const late = [], had = /* @__PURE__ */ new Set();
+    for (const r of traces) {
+      if (r.t < now - JUST) break;
+      const k = `${r.domain}|${r.item_id}`;
+      if (had.has(k) || PLUMBING.test(r.trigger || "") || r.script_execution === "cancelled") continue;
+      had.add(k);
+      late.push(r);
+    }
+    await Promise.all(late.slice(0, LOOKS).map(async (r) => {
+      const run2 = await full(r);
+      if (!run2?.config) return;
+      tell2(r, run2, (await would(run2.config, r.domain === "script" ? "sequence" : "action")).filter((f) => f.how === "on"));
+    }));
+  }
+  if (want.length && may) {
+    const related = async (type, id) => id ? await ask({ type: "search/related", item_type: type, item_id: id }) || {} : {};
+    await Promise.all(want.map(async (q) => {
+      const near = await Promise.all([related("area", q.u.area), ...q.u.ents.slice(0, 8).map((e) => related("entity", e))]), scripts = [...new Set(near.flatMap((r) => list(r.script)))].slice(0, 12);
+      const over = await Promise.all(scripts.map((s) => related("script", s))), autos = [...new Set([...near, ...over].flatMap((r) => list(r.automation)))].filter((e) => st[e] && !w.excluded(e)).slice(0, RULES);
+      const mine3 = (await Promise.all(autos.map(async (e) => {
+        const c = await config(e);
+        if (!c) return null;
+        const fxs = (await would(c)).filter((f) => f.how === q.how && about(x, f).some((u) => u.key === q.u.key));
+        return fxs.length ? { e, c, fxs } : null;
+      }))).filter(Boolean);
+      const usually = async (m) => {
+        const id = st[m.e].attributes?.id, near2 = (t) => q.start === null || Math.abs(((t - q.start) % 86400 + 129600) % 86400 - 43200) < 7200;
+        for (const r of traces.filter((i) => i.domain === "automation" && i.item_id === id && i.t < q.from && i.t > now - LATELY && near2(i.t))) {
+          const run2 = await full(r);
+          if (run2?.trace && m.fxs.some((f) => stopped({ ...run2, config: run2.config || m.c }, f) === "told")) return true;
+        }
+        return false;
+      };
+      if (q.at) {
+        const l = await Promise.all(mine3.map(usually));
+        mine3.splice(0, mine3.length, ...mine3.filter((_, i) => l[i]));
+      }
+      if (!mine3.length) return;
+      const at2 = q.at || { u: q.u, how: q.how, usual: false, whys: [] }, rule = (e, did2) => ({ entity: e, name: String(st[e].attributes?.friendly_name || e), did: did2 });
+      const off = mine3.filter((m) => st[m.e].state === "off");
+      if (off.length) {
+        const rows2 = q.at ? null : await ask({ type: "history/history_during_period", start_time: new Date((now - LATELY) * 1e3).toISOString(), end_time: new Date(now * 1e3).toISOString(), entity_ids: off.map((m) => m.e), minimal_response: true, no_attributes: true, significant_changes_only: false }) || {};
+        for (const m of off) if (!rows2 || list(rows2[m.e]).some((r) => r?.s === "on")) at2.whys.push({ rank: RANK.off, text: "the automation is switched off", rule: rule(m.e, "is switched off"), t: now, fx: m.fxs[0] });
+      }
+      await Promise.all(mine3.filter((m) => st[m.e].state !== "off").map(async (m) => {
+        const r = traces.find((i) => i.domain === "automation" && i.item_id === st[m.e].attributes?.id && i.t >= q.from && !PLUMBING.test(i.trigger || "")), had = at2.whys.length;
+        if (r) {
+          const run2 = await full(r);
+          if (run2?.trace) tell2(r, { ...run2, config: run2.config || m.c }, m.fxs, { ...q, at: at2 });
+        }
+        if (at2.whys.length > had || r) return;
+        const mute = list(m.c.triggers ?? m.c.trigger).flatMap((i) => [...list(i?.entity_id), ...list(i?.target?.entity_id)]).map((e) => x.ids[e] || e).filter((e) => isId(e) && st[e]?.state === "unavailable");
+        if (mute.length) at2.whys.push({ rank: RANK.silent, text: fact(x, mute[0], "unavailable").replace(/ was /, " is ").replace(/ were /, " are "), rule: rule(m.e, "waits for its sensor"), t: now, fx: m.fxs[0] });
+        else if (q.at && !(Date.parse(st[m.e].attributes?.last_triggered) / 1e3 >= midnight(now, w.tz))) at2.whys.push({ rank: RANK.idle, text: "the automation has not run today", rule: rule(m.e, "has not run today"), t: now, fx: m.fxs[0] });
+      }));
+      if (!q.at && at2.whys.length) found.set(`${q.how}|${q.u.key}|false`, at2);
+    }));
+  }
+  const out = /* @__PURE__ */ new Map(), rows = [...found.values()].map((f) => {
+    const whys = f.whys.sort((a, b) => a.rank - b.rank || b.t - a.t), best = whys.filter((i) => i.rank === whys[0].rank);
+    return { ...f, best: best[0], why: joined(best.map((i) => i.text)), no: !!best[0] && FAULT.has(best[0].rank) };
+  });
+  for (const f of rows.sort((a, b) => b.no - a.no || b.usual - a.usual || (a.u.kind === "thing") - (b.u.kind === "thing") || (b.best?.t || 0) - (a.best?.t || 0))) {
+    const other = rows.find((o) => o !== f && o.u === f.u && o.how === f.how);
+    if (f.usual ? !f.why && other?.why : !f.why || other && other.why) continue;
+    const k = `${f.how}|${f.usual}|${f.why}`;
+    if (!out.has(k)) out.set(k, { how: f.how, no: f.no, usual: f.usual, why: f.why, units: [], rule: f.best?.rule || null, t: f.best?.t ?? now, fx: f.best?.fx || null });
+    out.get(k).units.push(f.u);
+  }
+  return [...out.values()].slice(0, MOST).map((r) => {
+    const us = r.units, name = (u2) => (u2.label || u2.name).replace(/^the /, ""), many = us.length > 2, what = many ? us.every((u2) => u2.kind === "lights") ? `lights in ${us.length} rooms` : `${us.length} things` : words2(us.map(name)), be = many || us.length > 1 || plural(what) ? "are" : "is";
+    const u = us.length === 1 && r.how === "on" && (us[0].kind === "lights" || us[0].kind === "light") && !guarded.has(us[0].area) ? us[0] : null;
+    const only = (fx) => {
+      const l = about(x, { how: "on", ents: [], ...fx });
+      return l.length === 1 && l[0] === u;
+    }, lamps = u ? (r.fx?.ents || []).filter((e) => e.startsWith("light.") && st[e] && only({ ents: [e] })) : [];
+    return {
+      key: `didnt:${r.how}:${us[0].key}`,
+      how: r.how,
+      no: r.no,
+      units: us,
+      what: sentence(what),
+      text: r.usual ? ` ${be} usually on by now` : ` stayed ${DID[r.how]}`,
+      why: r.why,
+      t: r.t,
+      usual: r.usual,
+      rule: r.rule,
+      call: u ? { how: "on", key: u.key, entity: u.key, ask: false, name: u.label || u.name, ...r.fx?.scene && st[r.fx.scene] && only({ scene: r.fx.scene }) ? { scene: r.fx.scene } : { lamps: (lamps.length ? lamps : u.ents).filter((e) => known(st[e]?.state)) } } : null
+    };
+  });
+}
+var still = (w, r, now, states = w.states) => r.units.every((u) => u.kind === "thing" ? states[u.key]?.state === (r.how === "on" ? "off" : "on") : w.active(u, now).on === (r.how !== "on"));
 
 // src/quiet.js
 var SETTLE = 120;
@@ -927,14 +1536,14 @@ function mind(root) {
 }
 
 // src/next.js
-var DAY = 86400;
+var DAY3 = 86400;
 var EARLY = 4 * 3600;
 var NEAR = 75 * 60;
-var dayNo = (T, tz) => Math.round(midnight(T - EARLY, tz) / DAY);
-var timeOfDay = (T, tz) => (secondOfDay(T, tz) - EARLY + DAY) % DAY + EARLY;
+var dayNo = (T, tz) => Math.round(midnight(T - EARLY, tz) / DAY3);
+var timeOfDay = (T, tz) => (secondOfDay(T, tz) - EARLY + DAY3) % DAY3 + EARLY;
 var apart = (a, b) => {
-  const d = Math.abs(a - b) % DAY;
-  return Math.min(d, DAY - d);
+  const d = Math.abs(a - b) % DAY3;
+  return Math.min(d, DAY3 - d);
 };
 var median = (l) => {
   const s = l.slice().sort((a, b) => a - b);
@@ -954,7 +1563,7 @@ function planned(schedule, states, T, tz, within = 24 * 3600) {
       if (Number.isFinite(h)) for (const d of [day, nextDay(day, tz)]) times.push(wall(d, h * 3600 + (m || 0) * 60 + (sec || 0), tz));
     } else if (s.sun) {
       const iso2 = sun[s.sun === "sunrise" ? "next_rising" : "next_setting"], t = Date.parse(iso2) / 1e3;
-      if (t) for (const k of [-1, 0, 1]) times.push(t + k * DAY + (+s.offset || 0));
+      if (t) for (const k of [-1, 0, 1]) times.push(t + k * DAY3 + (+s.offset || 0));
     }
     for (const t of times) if (t > T && t <= T + within && onDay(s, t)) out.push({ t, say: String(s.say), entity: s.entity || null, kind: "set" });
   }
@@ -967,22 +1576,22 @@ var BEGUN = { media_player: (s) => s === "playing" || s === "on", cover: (s) => 
 var begun = (d, s) => BEGUN[d] ? BEGUN[d](s) : s === "on";
 function moves(rows, tz, names = {}, skip = () => false, span2 = null, nameOf = () => null) {
   const hand = /* @__PURE__ */ new Map(), runs = /* @__PURE__ */ new Map(), first = /* @__PURE__ */ new Map(), who = /* @__PURE__ */ new Map();
-  const list2 = (rows || []).filter((r) => r && r.entity_id && Number.isFinite(r.when)).sort((a, b) => a.when - b.when);
-  if (!list2.length) return [];
-  const from = Number.isFinite(span2?.from) ? span2.from : list2[0].when, to = Number.isFinite(span2?.to) ? span2.to : midnight(list2[list2.length - 1].when - EARLY, tz) + EARLY + DAY + 7200;
+  const list3 = (rows || []).filter((r) => r && r.entity_id && Number.isFinite(r.when)).sort((a, b) => a.when - b.when);
+  if (!list3.length) return [];
+  const from = Number.isFinite(span2?.from) ? span2.from : list3[0].when, to = Number.isFinite(span2?.to) ? span2.to : midnight(list3[list3.length - 1].when - EARLY, tz) + EARLY + DAY3 + 7200;
   const today2 = dayNo(to, tz);
-  for (const r of list2) if (r.message === "started" && r.context_id && !first.has(r.context_id)) first.set(r.context_id, r);
+  for (const r of list3) if (r.message === "started" && r.context_id && !first.has(r.context_id)) first.set(r.context_id, r);
   const add = (m, e, t) => {
     if (!m.has(e)) m.set(e, []);
     m.get(e).push(t);
   };
   const later = /* @__PURE__ */ new Map(), slip = /* @__PURE__ */ new Set();
-  for (let i = list2.length - 1; i >= 0; i--) {
-    const r = list2[i], d = r.entity_id.split(".")[0], n = later.get(r.entity_id);
+  for (let i = list3.length - 1; i >= 0; i--) {
+    const r = list3[i], d = r.entity_id.split(".")[0], n = later.get(r.entity_id);
     if (!STARTED.has(d) && begun(d, r.state) && n && !begun(d, n.state) && n.state !== "unavailable" && n.state !== "unknown" && n.when - r.when < 60) slip.add(r);
     later.set(r.entity_id, r);
   }
-  for (const r of list2) {
+  for (const r of list3) {
     const e = r.entity_id, d = e.split(".")[0];
     if (slip.has(r)) continue;
     let started2, direct;
@@ -1009,7 +1618,7 @@ function moves(rows, tz, names = {}, skip = () => false, span2 = null, nameOf = 
   const out = [];
   for (const [entity, every] of hand) {
     const tod = every.filter((t) => dayNo(t, tz) < today2).map((t) => [timeOfDay(t, tz), dayNo(t, tz)]);
-    const near = (s, c) => s + DAY * Math.round((c - s) / DAY), occasion = (s, day, c) => day - Math.round((c - s) / DAY);
+    const near = (s, c) => s + DAY3 * Math.round((c - s) / DAY3), occasion = (s, day, c) => day - Math.round((c - s) / DAY3);
     let best = null;
     for (const [c] of tod) {
       const by = /* @__PURE__ */ new Map();
@@ -1021,12 +1630,12 @@ function moves(rows, tz, names = {}, skip = () => false, span2 = null, nameOf = 
       if (!best || by.size > best.days || by.size === best.days && inside2 > best.inside) best = { days: by.size, inside: inside2, at: median([...by.values()]), c };
     }
     if (!best) continue;
-    best.at = ((best.at - EARLY) % DAY + DAY) % DAY + EARLY;
+    best.at = ((best.at - EARLY) % DAY3 + DAY3) % DAY3 + EARLY;
     const could = /* @__PURE__ */ new Set();
-    for (let base = midnight(from - EARLY, tz), i = 0; i < 400 && Math.round(base / DAY) < today2; base = nextDay(base, tz), i++) if (wall(base, best.at, tz) >= from) could.add(Math.round(base / DAY));
+    for (let base = midnight(from - EARLY, tz), i = 0; i < 400 && Math.round(base / DAY3) < today2; base = nextDay(base, tz), i++) if (wall(base, best.at, tz) >= from) could.add(Math.round(base / DAY3));
     const days = new Set(tod.filter(([s]) => apart(s, best.c) <= NEAR).map(([s, day]) => occasion(s, day, best.at)).filter((o) => could.has(o))).size, of2 = could.size;
     if (days < 3 || days < 0.3 * of2 || best.inside < 0.6 * tod.length) continue;
-    const given = names[entity], name = (typeof given === "string" ? given : given?.say) || nameOf(entity) || rowName(list2, entity);
+    const given = names[entity], name = (typeof given === "string" ? given : given?.say) || nameOf(entity) || rowName(list3, entity);
     out.push({ entity, name: String(name), does: typeof given === "object" && given?.does || "", at: best.at, days, of: of2, runs: runs.get(entity) || [], by: who.get(entity) || {}, hands: every.length });
   }
   return out.sort((a, b) => a.at - b.at);
@@ -1060,7 +1669,7 @@ function usualReturn(w, person2, T) {
   const mid = median(times), close = times.filter((s) => Math.abs(s - mid) <= 3600);
   return close.length >= 3 && close.length >= 0.6 * times.length ? { t: wall(day, median(close), w.tz), days: close.length } : null;
 }
-var about = (t) => Math.round(t / 300) * 300;
+var about2 = (t) => Math.round(t / 300) * 300;
 function when(t, T, tz, h12) {
   const far = t - T > 11 * 3600, other = local(t, tz).d !== local(T, tz).d && t - T > 6 * 3600;
   const c = clockWord(t, tz, { h12, ampm: far || other });
@@ -1080,81 +1689,7 @@ function next(w, T, { schedule, found, skip, h12 = true, me = null, kept: kept2 
   soon.sort((a, b) => a.t - b.t);
   const offer = hab.filter((m) => T >= m.t - 2400).sort((a, b) => Math.abs(a.t - T) - Math.abs(b.t - T))[0] || null;
   const s = soon.find((x) => !offer || x.entity !== offer.entity);
-  return { soon, offer, first: s ? { say: s.say, at: s.kind === "set" ? when(s.t, T, w.tz, h12) : `around ${when(about(s.t), T, w.tz, h12)}`, entity: s.entity } : null };
-}
-
-// src/usual.js
-var DAY2 = 86400;
-function daysLike(w, u, T, n = 10, over = null) {
-  let days = 0, on = 0, near = false;
-  const marks2 = [], sec = secondOfDay(T, w.tz), read2 = over || ((a, b) => w.overlap(u, a, b));
-  const shifts = (to) => (sec - secondOfDay(to, w.tz)) % DAY2 !== 0;
-  const look2 = (mid, at2) => {
-    const o = read2(mid - 1800, mid + 1800);
-    let known2 = o.known, lit = o.on;
-    if (at2 !== void 0 && Math.abs(at2 - mid) > 60) {
-      const o2 = read2(at2 - 1800, at2 + 1800);
-      known2 = Math.max(known2, o2.known);
-      lit = Math.max(lit, o2.on);
-    }
-    if (known2 < 1800) return null;
-    days++;
-    const was2 = lit >= 600;
-    if (was2) on++;
-    return was2;
-  };
-  const back = [];
-  if (shifts(T - n * DAY2)) for (let k = 1, day = midnight(T, w.tz); k <= n; k++) {
-    day = dayBefore(day, w.tz);
-    back[k] = wall(day, sec, w.tz);
-  }
-  for (let k = n; k >= 1; k--) marks2.push(look2(T - k * DAY2, back[k]));
-  if (!over && days < ENOUGH) {
-    const lit = w.active(u, T).on === true;
-    for (let k = 1, day = midnight(T, w.tz); days < n && T + k * DAY2 + 1800 <= w.now; k++) {
-      const mid = T + k * DAY2, moved = shifts(mid);
-      day = nextDay(day, w.tz);
-      if (lit) {
-        const o = w.overlap(u, T, mid - 1800);
-        if (o.known - o.on < 600) continue;
-      }
-      if (look2(mid, moved ? wall(day, sec, w.tz) : void 0) !== null) near = true;
-    }
-  }
-  return { days, on, marks: marks2, near };
-}
-var emptyLike = (w, u, T, before = T, n = 10) => daysLike(w, u, T, n, (a, b) => {
-  const sum = { known: 0, on: 0 };
-  for (const s of homeBand(w, a, Math.min(b, before))) if (s.out) {
-    const o = w.overlap(u, s.from, s.to);
-    sum.known += o.known;
-    sum.on += o.on;
-  }
-  return sum;
-});
-var scans = /* @__PURE__ */ new WeakMap();
-function everRare(w, u, from, T, step = 900) {
-  let m = scans.get(w);
-  if (!m) scans.set(w, m = /* @__PURE__ */ new Map());
-  const k = `${u.key}|${from}`;
-  let s = m.get(k);
-  if (!s) m.set(k, s = { hit: Infinity, next: from });
-  for (; s.hit === Infinity && s.next < T; s.next += step) if (rare(daysLike(w, u, s.next))) s.hit = s.next;
-  return s.hit < T;
-}
-var ENOUGH = 7;
-var rare = (d) => d.days >= ENOUGH && d.on <= Math.floor(d.days * 0.1 + 1e-9);
-var uncommon = (d) => d.days >= ENOUGH && d.on <= d.days * 0.3;
-var common = (d) => d.days >= 3 && d.on >= d.days * 0.5;
-var mostly = (d, least = ENOUGH) => d.on >= least && d.on * 10 >= d.days * 7;
-function usualRun(w, u) {
-  if (u._run !== void 0 && u._runAt === w.raw) return u._run;
-  const l = w.line(u), runs = [], from = Math.max(w.start, l[0]?.[0] ?? w.now);
-  for (let i = 0; i + 1 < l.length; i++) if (l[i][1] === true && l[i][0] > w.start && l[i + 1][0] < w.now - DAY2) runs.push(l[i + 1][0] - l[i][0]);
-  runs.sort((a, b) => a - b);
-  u._run = runs.length >= 5 && w.now - from >= (ENOUGH - 0.1) * DAY2 ? runs[Math.floor(runs.length * 0.9)] : null;
-  u._runAt = w.raw;
-  return u._run;
+  return { soon, offer, first: s ? { say: s.say, at: s.kind === "set" ? when(s.t, T, w.tz, h12) : `around ${when(about2(s.t), T, w.tz, h12)}`, entity: s.entity } : null };
 }
 
 // src/facts.js
@@ -1214,8 +1749,8 @@ function facts(w, T, { live = false, teach = {} } = {}) {
       else out.push(f);
       continue;
     }
-    const lasted = Math.max(0, T - a.since), d = () => fact.usual ??= daysLike(w, u, T);
-    const fact = { u, since: a.since, lasted, atLeast: a.atLeast, open: a.open, ...held === void 0 ? {} : { held } };
+    const lasted = Math.max(0, T - a.since), d = () => fact2.usual ??= daysLike(w, u, T);
+    const fact2 = { u, since: a.since, lasted, atLeast: a.atLeast, open: a.open, ...held === void 0 ? {} : { held } };
     const stays = (minLast) => {
       if (rare(d())) return lasted >= minLast;
       return uncommon(d()) && everRare(w, u, a.since + minLast, T);
@@ -1224,28 +1759,28 @@ function facts(w, T, { live = false, teach = {} } = {}) {
     const empty = (minLast) => gone2 && d().days < ENOUGH && T - Math.max(a.since, sinceAway ?? a.since) >= minLast;
     const run2 = usualRun(w, u), long = run2 !== null && lasted > Math.max(2 * run2, 900);
     const add = (tier, group, more) => {
-      Object.assign(fact, { tier, group }, more);
+      Object.assign(fact2, { tier, group }, more);
       if (u.area && guarded.has(u.area)) {
-        fact.fix = null;
-        fact.guarded = true;
+        fact2.fix = null;
+        fact2.guarded = true;
       }
-      if (tier === "loose" && hushed(u, a, fact.why)) {
-        aside.push({ ...fact, aside: "hush", until: teach.hush[u.key].until });
-        fact.tier = "going";
-        fact.why = "";
-      } else if (tier === "loose" && fact.why !== "away" && normal(u)) {
-        aside.push({ ...fact, aside: "normal" });
-        fact.tier = "going";
-        fact.why = "";
+      if (tier === "loose" && hushed(u, a, fact2.why)) {
+        aside.push({ ...fact2, aside: "hush", until: teach.hush[u.key].until });
+        fact2.tier = "going";
+        fact2.why = "";
+      } else if (tier === "loose" && fact2.why !== "away" && normal(u)) {
+        aside.push({ ...fact2, aside: "normal" });
+        fact2.tier = "going";
+        fact2.why = "";
       }
-      out.push(fact);
+      out.push(fact2);
     };
     if (k === "bad") {
       if (ALARM.has(u.cls)) {
         const water = u.cls === "moisture", more = { tier: "alarm", group: u.cls, fix: water ? can.water() : null, shut: water && ["closed", "off"].includes(w.states[opts.water_valve]?.state) };
-        if (hushed(u, a)) aside.push({ ...fact, ...more, aside: "hush", until: teach.hush[u.key].until });
-        else out.push({ ...fact, ...more });
-      } else if (live) out.push({ ...fact, tier: "small", group: "look" });
+        if (hushed(u, a)) aside.push({ ...fact2, ...more, aside: "hush", until: teach.hush[u.key].until });
+        else out.push({ ...fact2, ...more });
+      } else if (live) out.push({ ...fact2, tier: "small", group: "look" });
     } else if (k === "lid") {
       if (long) add("loose", "open", { why: "long", fix: null, run: run2 });
     } else if (k === "lock" || k === "door") {
@@ -1276,10 +1811,10 @@ function facts(w, T, { live = false, teach = {} } = {}) {
       add(odd ? "loose" : "going", k, { why: odd ? gone2 ? "away" : "night" : "", fix: can[k](u), seen: seen2 });
     } else if (k === "climate") {
       const r = w.climateAt(u, T), gap = r && known(r.target) && known(r.current) ? r.target - r.current : NaN, least = w.celsius ? 0.5 : 1;
-      if (r && (r.action === "heating" && gap >= least || r.action === "cooling" && gap <= -least)) out.push({ ...fact, tier: "going", group: r.action, target: Math.round(r.target * 10) / 10, current: w.deg(r.current) });
+      if (r && (r.action === "heating" && gap >= least || r.action === "cooling" && gap <= -least)) out.push({ ...fact2, tier: "going", group: r.action, target: Math.round(r.target * 10) / 10, current: w.deg(r.current) });
     } else if (k === "bed") {
       const off = (w.states[u.key]?.attributes?.hvac_modes || []).includes("off") || feat(u.key) & 128;
-      out.push({ ...fact, tier: "going", group: "bed", why: "", fix: off ? ["off", u.key] : null, ...w.bedAt(u, T) });
+      out.push({ ...fact2, tier: "going", group: "bed", why: "", fix: off ? ["off", u.key] : null, ...w.bedAt(u, T) });
     } else if (k === "vacuum") {
       const back = w.stateAt(u.key, T)[0] === "returning";
       add("going", back ? "returning" : "cleaning", { why: "", fix: back ? null : can.vacuum(u) });
@@ -1322,12 +1857,12 @@ function upkeep(home, found, opts = {}) {
 var ORDER = ["cold", "unlocked", "open", "power", "running", "lit", "bed", "tv", "speaker", "heating", "cooling", "cleaning", "returning"];
 var BED2 = { heat: "warming", cool: "cooling", dry: "drying", fan_only: "airing" };
 var STATE = { unlocked: ["unlocked", "locked"], open: ["open", "closed"], lit: ["on", "off"], tv: ["on", "off"], speaker: ["playing", "off"], running: ["running", "off"] };
-var VERB = { lock: "Lock", close: "Close", off: "Turn off", pause: "Pause", stop: "Stop", dock: "Send home" };
+var VERB2 = { lock: "Lock", close: "Close", off: "Turn off", pause: "Pause", stop: "Stop", dock: "Send home" };
 var SHORT = { unlocked: "lock up", open: "close up", lit: "lights off", tv: "TV off", speaker: "music off", running: "water off" };
 var DANGER = { moisture: "Water", smoke: "Smoke", gas: "Gas", carbon_monoxide: "Carbon monoxide" };
-var RANK = { carbon_monoxide: 0, smoke: 1, gas: 2, moisture: 3 };
-var worst = (a, b) => (RANK[a.group] ?? 4) - (RANK[b.group] ?? 4) || (a.since || 0) - (b.since || 0);
-var heads = (list2) => list2.filter((f, i) => list2.findIndex((g2) => g2.group === f.group) === i).slice(0, 2);
+var RANK2 = { carbon_monoxide: 0, smoke: 1, gas: 2, moisture: 3 };
+var worst = (a, b) => (RANK2[a.group] ?? 4) - (RANK2[b.group] ?? 4) || (a.since || 0) - (b.since || 0);
+var heads = (list3) => list3.filter((f, i) => list3.findIndex((g2) => g2.group === f.group) === i).slice(0, 2);
 var cap = (s) => s.slice(0, 1).toUpperCase() + s.slice(1);
 var text = (parts2) => parts2.map((p) => typeof p === "string" ? p : p.t).join("");
 function capParts(parts2) {
@@ -1336,16 +1871,16 @@ function capParts(parts2) {
   out[0] = typeof out[0] === "string" ? cap(out[0]) : { ...out[0], t: cap(out[0].t) };
   return out;
 }
-function and(list2, last2 = " and ") {
+function and(list3, last3 = " and ") {
   const out = [];
-  list2.forEach((p, i) => {
-    if (i) out.push(i === list2.length - 1 ? last2 : ", ");
+  list3.forEach((p, i) => {
+    if (i) out.push(i === list3.length - 1 ? last3 : ", ");
     out.push(...p);
   });
   return out;
 }
-var joined = (list2, by) => list2.flatMap((p, i) => i ? [by, ...p] : p);
-var words2 = (list2) => list2.length < 2 ? list2.join("") : list2.slice(0, -1).join(", ") + " and " + list2[list2.length - 1];
+var joined2 = (list3, by) => list3.flatMap((p, i) => i ? [by, ...p] : p);
+var words3 = (list3) => list3.length < 2 ? list3.join("") : list3.slice(0, -1).join(", ") + " and " + list3[list3.length - 1];
 function named(u, m, l = u.label || u.name) {
   return /^the /.test(l) ? ["the ", { t: l.slice(4), k: u.key, m }] : [{ t: l, k: u.key, m }];
 }
@@ -1356,7 +1891,7 @@ var whenAt = (t, T, tz, o) => {
   const s = since(t, T, tz, o);
   return / ago$/.test(s) ? s : /^yesterday /.test(s) ? s.replace(" ", " at ") : /^\d/.test(s) ? `at ${s}` : `on ${s}`;
 };
-function last(fs, m) {
+function last2(fs, m) {
   const f = fs[0], state = f.how || f.group, lock = f.how === "jammed" && !/(?:lock|deadbolt)$/.test(f.u.label || "") ? " lock" : "";
   if (fs.length === 1) return [...named(f.u, m), `${lock} was ${state} when it stopped answering ${f.when}`];
   return [...and(fs.map((x) => named(x.u, m))), ` were ${state} when they stopped answering`];
@@ -1367,27 +1902,27 @@ function lasting(fs) {
   return `${t[1] && t[0] === t[1] ? "Both for" : "For"} ${[...new Set(t)].join(" and ")}.`;
 }
 function clause(w, group, fs, m) {
-  const n = fs.length, be = n === 1 ? "is" : "are", still2 = m && fs.some((f) => f.lasted >= 1800) ? " still" : "";
+  const n = fs.length, be = n === 1 ? "is" : "are", still3 = m && fs.some((f) => f.lasted >= 1800) ? " still" : "";
   const X = (t, f) => ({ t, k: f ? f.u.key : `group:${group}`, m });
   const places = [...new Set(fs.map((f) => f.u.place).filter(Boolean))];
   if (group === "unlocked" || group === "open") {
-    if (group === "unlocked" && n === 1 && fs[0].how === "jammed") return [...named(fs[0].u, m), `${/(?:lock|deadbolt)$/.test(fs[0].u.label || "") ? "" : " lock"} is${still2} jammed`];
+    if (group === "unlocked" && n === 1 && fs[0].how === "jammed") return [...named(fs[0].u, m), `${/(?:lock|deadbolt)$/.test(fs[0].u.label || "") ? "" : " lock"} is${still3} jammed`];
     const state = group === "open" ? "open" : fs.some((f) => f.how) ? "not locked" : "unlocked";
     if (n > 3) {
       const kind = (f) => f.u.cls === "window" ? "window" : f.u.cls === "gate" ? "gate" : "door", count = (k, one) => k === 1 ? `a ${one}` : `${k} ${one}s`;
       const tally = ["door", "window", "gate"].map((one) => [one, fs.filter((f) => kind(f) === one).length]).filter(([, k]) => k).sort((a, b) => b[1] - a[1]);
-      return [X(tally.length === 1 ? `${n} ${tally[0][0]}s` : words2(tally.map(([one, k]) => count(k, one)))), ` are${still2} ${state}`];
+      return [X(tally.length === 1 ? `${n} ${tally[0][0]}s` : words3(tally.map(([one, k]) => count(k, one)))), ` are${still3} ${state}`];
     }
     const usual2 = !m && fs.every((f) => f.asUsual) ? ", as usual at this hour" : "";
-    return [...and(fs.map((f) => named(f.u, m))), ` ${be}${still2} ${state}${usual2}`];
+    return [...and(fs.map((f) => named(f.u, m))), ` ${be}${still3} ${state}${usual2}`];
   }
   if (group === "lit") {
     if (n > 2) {
       const what = fs.every((f) => f.u.kind === "lights") ? "rooms" : "places", all = (why2) => fs.every((f) => f.why === why2), more = !all("rare") && !all("long") && fs.every((f) => f.why !== "away");
       const where = `${n} ${more ? "more " : ""}${what}`, why = all("rare") ? " where they usually are not" : all("long") ? " longer than usual" : more ? " than usual" : "";
-      return [X("lights"), ` are${why ? "" : still2} on in ${where}${why}`];
+      return [X("lights"), ` are${why ? "" : still3} on in ${where}${why}`];
     }
-    return [...and(fs.map((f) => named(f.u, m))), ` ${n === 1 && fs[0].u.kind === "light" && !several(fs[0].u) ? "is" : "are"}${still2} on`];
+    return [...and(fs.map((f) => named(f.u, m))), ` ${n === 1 && fs[0].u.kind === "light" && !several(fs[0].u) ? "is" : "are"}${still3} on`];
   }
   if (group === "cold") return [`it\u2019s only `, X(`${fs[0].current}\xB0`, fs[0]), ` ${w.units.filter((u) => u.kind === "climate").length > 1 && fs[0].u.place ? `in ${fs[0].u.place}` : "inside"}`];
   if (group === "power") return fs[0].u.area ? [...and(fs.map((f) => named(f.u, m))), " may have lost power"] : [X(fs[0].u.label, fs[0]), " is not answering"];
@@ -1399,19 +1934,19 @@ function clause(w, group, fs, m) {
     return [`${own(a)} is${is(a)}`, word(a), ...more];
   }
   if (group === "tv") {
-    if (n === 1) return fs[0].u.place ? ["the ", X("TV", fs[0]), ` is${still2} on in ${fs[0].u.place}`] : [X(fs[0].u.name, fs[0]), ` is${still2} on`];
-    return places.length === n ? [X("TVs"), ` are on in ${words2(places)}`] : [X(`${n} TVs`), " are on"];
+    if (n === 1) return fs[0].u.place ? ["the ", X("TV", fs[0]), ` is${still3} on in ${fs[0].u.place}`] : [X(fs[0].u.name, fs[0]), ` is${still3} on`];
+    return places.length === n ? [X("TVs"), ` are on in ${words3(places)}`] : [X(`${n} TVs`), " are on"];
   }
   if (group === "speaker") {
     const rooms = new Set(fs.map((f) => f.u.area || f.u.key)).size;
-    if (places.length === rooms && rooms <= 2) return [X("music", n === 1 ? fs[0] : null), ` is${still2} playing in ${words2(places)}`];
-    if (n === 1) return [X(fs[0].u.name, fs[0]), ` is${still2} playing`];
+    if (places.length === rooms && rooms <= 2) return [X("music", n === 1 ? fs[0] : null), ` is${still3} playing in ${words3(places)}`];
+    if (n === 1) return [X(fs[0].u.name, fs[0]), ` is${still3} playing`];
     return [X("music"), ` is playing in ${rooms} rooms`];
   }
   if (group === "heating" || group === "cooling") {
     const verb = group === "heating" ? "warming" : "cooling", all = w.units.filter((u) => u.kind === "climate" && !u.quiet).length;
     if (all === 1 || !places.length) return ["the house is ", { ...X(`${verb} to ${fs[0].target}\xB0`, fs[0]), p: fs[0].progress }];
-    return [X(`the ${group}`, n === 1 ? fs[0] : null), ` is on in ${words2(places)}`];
+    return [X(`the ${group}`, n === 1 ? fs[0] : null), ` is on in ${words3(places)}`];
   }
   if (group === "cleaning") {
     if (n > 1) return [X(`${n} robots`), " are cleaning"];
@@ -1423,7 +1958,7 @@ function clause(w, group, fs, m) {
     if (n > 1) return [X(`${n} robots`), " are heading back"];
     return w.units.filter((u) => u.kind === "vacuum").length === 1 ? ["the ", X("robot", fs[0]), " is heading back"] : [X(fs[0].u.name, fs[0]), " is heading back"];
   }
-  if (group === "running") return [...and(fs.slice(0, 2).map((f) => [X(f.u.name, f)])), ` ${be}${still2} running`];
+  if (group === "running") return [...and(fs.slice(0, 2).map((f) => [X(f.u.name, f)])), ` ${be}${still3} running`];
   return [];
 }
 function clauses(w, fs, m) {
@@ -1432,7 +1967,7 @@ function clauses(w, fs, m) {
     if (!by.has(sort(f))) by.set(sort(f), []);
     by.get(sort(f)).push(f);
   }
-  return [...by.values()].map((l) => ({ group: l[0].group, facts: l, parts: l[0].held === void 0 ? clause(w, l[0].group, l, m) : last(l, m) })).filter((c) => c.parts.length);
+  return [...by.values()].map((l) => ({ group: l[0].group, facts: l, parts: l[0].held === void 0 ? clause(w, l[0].group, l, m) : last2(l, m) })).filter((c) => c.parts.length);
 }
 var chill = (f) => `set to ${f.target}\xB0${f.lasted >= 60 ? `, and under ${f.least}\xB0 for ${f.atLeast ? "more than " : ""}${span(f.lasted)}` : ""}`;
 var outOf = (d) => d.near ? `${d.days}` : `the last ${d.days}`;
@@ -1440,7 +1975,7 @@ var gone = (f, T, w) => `${f.things.length} things${f.u.area ? " there" : ""} st
 function reason(w, T, f, many, inside2) {
   const st = STATE[f.group] || ["on", "off"], h = local(T, w.tz).h, nights = h >= 18 || h < 6 ? "nights" : "days", it = f.u.kind === "lights" || several(f.u) ? "they were" : "it was";
   if (f.group === "cold") return `${f.current}\xB0, ${chill(f)}.`;
-  if (f.group === "power") return `${gone(f, T, w)}: ${words2(f.things.map((i) => i.name))}.`;
+  if (f.group === "power") return `${gone(f, T, w)}: ${words3(f.things.map((i) => i.name))}.`;
   const first = f.held !== void 0 ? `${f.how || st[0]} when it stopped answering ${f.when}` : `${f.how || st[0]} ${f.atLeast ? "for more than" : "for"} ${span(f.lasted)}`;
   const d = f.usual || (f.why === "night" ? daysLike(w, f.u, T) : null);
   let ev = "";
@@ -1451,7 +1986,7 @@ function reason(w, T, f, many, inside2) {
   const lead = many ? `${cap((f.u.label || f.u.name).replace(/^the /, ""))}: ${first}` : cap(first);
   return `${lead}${ev ? `; ${ev}` : ""}.`;
 }
-function because(w, T, told3, brief = false) {
+function because2(w, T, told3, brief = false) {
   const h = local(T, w.tz).h, nights = h >= 18 || h < 6 ? "nights" : "days", ev = [];
   for (const f of told3) {
     const st = STATE[f.group] || ["on", "off"], d = f.usual || (f.why === "night" ? daysLike(w, f.u, T) : null);
@@ -1481,7 +2016,7 @@ function button(fix) {
   if (water) return { label: "Shut off the water", count: 1, does: "Closes the main water valve.", calls: [{ how: "shut", key: water.u.key, entity: water.fix[1], ask: false, name: "the water" }] };
   if (fix.length === 1) {
     const f = fix[0];
-    label2 = `${VERB[f.fix[0]]} ${f.group === "tv" ? "the TV" : f.group === "speaker" ? "the music" : f.u.label || f.u.name}`;
+    label2 = `${VERB2[f.fix[0]]} ${f.group === "tv" ? "the TV" : f.group === "speaker" ? "the music" : f.u.label || f.u.name}`;
   } else label2 = cap([...new Set(fix.map((f) => SHORT[f.group] || "put right"))].join(", "));
   const once = fix.filter((f, i) => fix.findIndex((g2) => g2.fix[1] === f.fix[1]) === i);
   return { label: label2, count: once.length, calls: once.map((f) => ({ how: f.fix[0], key: f.u.key, entity: f.fix[1], ask: f.fix[0] === "lock" || f.fix[0] === "close", name: f.u.label || f.u.name })) };
@@ -1494,16 +2029,16 @@ function checked(w, T, x, going, past2, live) {
   });
   const stuck = new Set(x.facts.filter((f) => f.how).map((f) => f.u.key));
   const usualOpen = /* @__PURE__ */ new Set([...x.passing, ...x.facts.filter((f) => f.tier === "going" && (f.group === "unlocked" || f.group === "open")).map((f) => f.u.key)]);
-  const tell2 = (list2, fine, one2, many2) => {
-    if (!list2.length) return null;
-    const blind2 = list2.filter((i) => i.a.on === null && i.a.since !== null && !i.u.quiet), on = list2.filter((i) => i.a.on === true), seen2 = list2.filter((i) => i.a.on !== null);
+  const tell2 = (list3, fine, one2, many2) => {
+    if (!list3.length) return null;
+    const blind2 = list3.filter((i) => i.a.on === null && i.a.since !== null && !i.u.quiet), on = list3.filter((i) => i.a.on === true), seen2 = list3.filter((i) => i.a.on !== null);
     if (!seen2.length && !blind2.length) return null;
     const n2 = seen2.length - on.length, bits = [], bare5 = (i) => (i.u.label || i.u.name).replace(/^the /, "");
     const odd = on.some((i) => !usualOpen.has(i.u.key)), mark = (t) => odd ? { t, no: true } : t;
     if (seen2.length > 1 || seen2.length && !on.length) bits.push([on.length ? mark(`${n2} of ${seen2.length} ${seen2.length === 1 ? one2 : many2} ${fine}`) : seen2.length === 1 ? `${fine === "quiet" ? `${(DANGER[seen2[0].u.cls] || "").toLowerCase()} alarm`.trim() : bare5(seen2[0])} ${fine}` : `${seen2.length} ${many2} ${fine}`]);
-    if (on.length && seen2.length === 1) bits.push([mark(`${words2(on.slice(0, 3).map(bare5))} ${fine === "dry" ? "wet" : fine === "locked" ? on.some((i) => stuck.has(i.u.key)) ? "not locked" : "unlocked" : fine === "quiet" ? "sounding" : "open"}`)]);
+    if (on.length && seen2.length === 1) bits.push([mark(`${words3(on.slice(0, 3).map(bare5))} ${fine === "dry" ? "wet" : fine === "locked" ? on.some((i) => stuck.has(i.u.key)) ? "not locked" : "unlocked" : fine === "quiet" ? "sounding" : "open"}`)]);
     if (blind2.length) bits.push([...and(blind2.slice(0, 3).map((i) => [{ t: bare5(i), k: i.u.key }])), " not answering"].map((p) => typeof p === "string" ? { t: p, no: true } : { ...p, no: true }));
-    const parts2 = joined(bits, ", ");
+    const parts2 = joined2(bits, ", ");
     return { ok: !on.length && !blind2.length, blind: blind2.length > 0, on: on.length, parts: parts2, text: text(parts2), all: seen2.length > 0 && !on.length && !blind2.length };
   };
   const shut = at2((u) => u.kind === "door"), wins = shut.filter((i) => i.u.cls === "window").length;
@@ -1512,7 +2047,7 @@ function checked(w, T, x, going, past2, live) {
   const leaks = tell2(at2((u) => u.kind === "bad" && u.cls === "moisture"), "dry", "leak sensor", "leak sensors");
   const smoke = tell2(at2((u) => u.kind === "bad" && ALARM.has(u.cls) && u.cls !== "moisture"), "quiet", "alarm", "alarms");
   const rows = [], join = (...p) => {
-    const parts2 = joined(p.filter(Boolean).map((r) => r.parts), " \xB7 ");
+    const parts2 = joined2(p.filter(Boolean).map((r) => r.parts), " \xB7 ");
     return { parts: parts2, text: text(parts2) };
   };
   const loose = x.facts.filter((f) => f.tier === "loose");
@@ -1526,10 +2061,10 @@ function checked(w, T, x, going, past2, live) {
   rows.push({ name: "In order", ok: !loose.length, text: loose.length ? `${loose.length} ${loose.length === 1 ? "thing" : "things"} out of the ordinary` : !past2 ? "nothing left open or on that should not be" : learning ? `nothing left open or on that should not be; what is usual here is still being learned (${Math.max(0, days)} of ${ENOUGH} days)` : [...x.lit, ...going.filter((f) => f.group === "tv" || f.group === "speaker").map((f) => f.u)].some((u) => rare(daysLike(w, u, T))) ? "nothing that needs you" : "nothing on that is usually off", more: set });
   const watch = at2((u) => u.kind === "lock" || u.kind === "door" || u.kind === "bad" && ALARM.has(u.cls)).filter((i) => i.a.on !== null || i.a.since !== null && !i.u.quiet), blind = watch.filter((i) => i.a.on === null);
   const sort = (i) => i.u.kind === "bad" ? "safety" : i.u.cls === "window" ? "window" : "door", sorts = ["door", "window", "safety"].filter((k) => watch.some((i) => sort(i) === k));
-  const n = watch.length, kinds2 = `${words2(sorts)} ${n === 1 ? "sensor" : "sensors"}`;
+  const n = watch.length, kinds2 = `${words3(sorts)} ${n === 1 ? "sensor" : "sensors"}`;
   if (n) rows.push({ name: "Seen", ok: !blind.length, blind: blind.length > 0, text: blind.length ? `${n - blind.length} of ${n} ${kinds2} connected` : n === 1 ? `the one ${kinds2} is connected` : `${n === 2 ? "both" : `all ${n}`} ${kinds2} connected` });
   const mute = live ? alone(w.quiets, T) : [], few = mute.length > 4 ? mute.slice(0, 3) : mute;
-  if (mute.length) rows.push({ name: "Silent", ok: false, blind: true, parts: ["Not answering: ", ...and([...few.map((i) => [{ t: i.name, k: i.key, no: true }]), ...mute.length > few.length ? [[{ t: `${mute.length - few.length} more`, k: "silent", no: true }]] : []])], text: `not answering: ${words2(mute.map((i) => i.name))}` });
+  if (mute.length) rows.push({ name: "Silent", ok: false, blind: true, parts: ["Not answering: ", ...and([...few.map((i) => [{ t: i.name, k: i.key, no: true }]), ...mute.length > few.length ? [[{ t: `${mute.length - few.length} more`, k: "silent", no: true }]] : []])], text: `not answering: ${words3(mute.map((i) => i.name))}` });
   const sum = [];
   if (x.lit.length) sum.push(`${x.lit.length} ${x.lit.length === 1 ? "room" : "rooms"} lit`);
   for (const c of clauses(w, going.filter((f) => ["tv", "speaker", "heating", "cooling", "cleaning", "returning"].includes(f.group)), false)) sum.push(text(c.parts).replace(/^the house is (warming|cooling) to .*$/, (m, v) => `the ${v === "warming" ? "heating" : "cooling"} on`).replace(/ is(?: still)? (on|playing)/, " $1").replace(/ are (on|playing)/, " $1"));
@@ -1550,8 +2085,8 @@ function people(w, T, x, h12) {
     return `Nobody\u2019s been home since ${days <= 0 ? clock(x.sinceAway, w.tz, { h12, ampm: false }) : since(x.sinceAway, T, w.tz, { h12 })}.`;
   }
   if (!home.length && !out.length) return "Who is home cannot be told.";
-  const told3 = [home.length && `${words2(home)} ${is(home)} home`, out.length && `${words2(out)} ${is(out)} out`].filter(Boolean).join(", ");
-  return `${told3}${unsure.length ? `; where ${words2(unsure)} ${is(unsure)} cannot be told` : ""}.`;
+  const told3 = [home.length && `${words3(home)} ${is(home)} home`, out.length && `${words3(out)} ${is(out)} out`].filter(Boolean).join(", ");
+  return `${told3}${unsure.length ? `; where ${words3(unsure)} ${is(unsure)} cannot be told` : ""}.`;
 }
 function whereabouts(w, T, x, h12) {
   const n = x.people.length, home = x.home.map((u) => u.name), out = x.out.map((u) => u.name);
@@ -1598,8 +2133,8 @@ function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone: alone2 = 
     const end = [...more ? [", and ", { t: `${more} more`, k: "group:more", m: true }] : [], x.away && inside2 ? ", and someone is inside." : x.away && !alone2 ? ", and nobody\u2019s home." : "."];
     hero = capParts([...and(shown.map((c) => c.parts), ", and "), ...end]);
     const named3 = shown.flatMap((c) => c.facts);
-    evidence = because(w, T, named3);
-    odd = because(w, T, named3, true);
+    evidence = because2(w, T, named3);
+    odd = because2(w, T, named3, true);
     why = lasting(named3) || odd;
   } else {
     tone = "calm";
@@ -1632,9 +2167,9 @@ function say(w, T, { live = false, teach, upkeep: upkeep2 = [], alone: alone2 = 
   const go = button(fix), does0 = go?.does || ((alarm.length ? alarm : quieted).some((f) => f.shut) ? "The main water valve is closed." : "");
   let does = does0;
   const unfixable = loose.filter((f) => !f.fix);
-  if (tone === "note" && unfixable.length && unfixable.length < loose.length && !go?.does) does = `${cap(words2(unfixable.slice(0, 2).map((f) => f.u.label || f.u.name)))} ${unfixable.length === 1 ? "needs" : "need"} a hand.`;
+  if (tone === "note" && unfixable.length && unfixable.length < loose.length && !go?.does) does = `${cap(words3(unfixable.slice(0, 2).map((f) => f.u.label || f.u.name)))} ${unfixable.length === 1 ? "needs" : "need"} a hand.`;
   const later = [...small.filter((f) => f.group === "look").map((f) => [`${f.u.name.toLowerCase()} needs a look`]), ...upkeep2.map((i) => [{ t: i.name, k: i.entity }, ` ${i.what}${i.since ? ` since ${since(i.since, T, w.tz, { h12 })}` : ""}`])];
-  const wait = [...joined(later.slice(0, 3), " \xB7 "), ...later.length > 3 ? [` \xB7 ${later.length - 3} more`] : []];
+  const wait = [...joined2(later.slice(0, 3), " \xB7 "), ...later.length > 3 ? [` \xB7 ${later.length - 3} more`] : []];
   return {
     t: T,
     because: evidence,
@@ -1683,7 +2218,7 @@ var SAME = 300;
 var PARCEL = 600;
 var STILL = 900;
 var SETTLE2 = 300;
-var AGAIN = 3600;
+var AGAIN2 = 3600;
 var ENTER = 600;
 var LAG = 60;
 var SEEN2 = 300;
@@ -1699,19 +2234,19 @@ function away(w, now) {
   if (!people2.length) return null;
   const read2 = w.since < w.now;
   const of2 = (b, out) => {
-    const last2 = people2.map((u) => w.active(u, b.from)).reduce((x, y) => y.since > x.since ? y : x), open = b.from <= w.start + 1 || last2.open;
+    const last3 = people2.map((u) => w.active(u, b.from)).reduce((x, y) => y.since > x.since ? y : x), open = b.from <= w.start + 1 || last3.open;
     const to = out ? now : b.to, from = open && read2 ? Math.min(to, Math.max(b.from, w.start, w.since)) : b.from;
     return { from, to, out, open, least: open && read2, far: open && read2 && from <= w.start + 1 };
   };
   return { people: people2, bands: homeBand(w, w.start, now), of: of2 };
 }
 function trip(w, now, tells = () => true) {
-  const all = away(w, now), bands = all?.bands || [], last2 = bands[bands.length - 1];
-  if (!last2) return null;
+  const all = away(w, now), bands = all?.bands || [], last3 = bands[bands.length - 1];
+  if (!last3) return null;
   const { people: people2, of: of2 } = all;
-  if (last2.out && now - last2.from >= LEFT) return of2(last2, true);
-  if (!last2.out && !people2.some((u) => w.active(u, now).on === true)) return null;
-  for (let i = bands.length - (last2.out ? 3 : 2); i >= 0 && now - bands[i].to < LONGEST; i -= 2) {
+  if (last3.out && now - last3.from >= LEFT) return of2(last3, true);
+  if (!last3.out && !people2.some((u) => w.active(u, now).on === true)) return null;
+  for (let i = bands.length - (last3.out ? 3 : 2); i >= 0 && now - bands[i].to < LONGEST; i -= 2) {
     if (bands[i].to - bands[i].from < WORTH2) continue;
     const was2 = of2(bands[i], false);
     if (now - was2.to < (was2.far ? LONGEST : Math.min(LONGEST, Math.max(TOLD, (was2.to - was2.from) / 24))) && tells(was2)) return was2;
@@ -1731,15 +2266,15 @@ function trips(w, from, now) {
   return l.filter((b, i) => b.out && b.to > from && (i < l.length - 1 || now - b.from >= LEFT)).map((b) => all.of(b, b === l[l.length - 1]));
 }
 var NOBODY = /^(?:no ?(?:one|body)|nothing|no person|empty)\b/i;
-var list = (v) => Array.isArray(v) ? v : typeof v === "string" ? [v] : [];
+var list2 = (v) => Array.isArray(v) ? v : typeof v === "string" ? [v] : [];
 var str = (v) => typeof v === "string" ? v.trim() : "";
 var DELIVERED = /^(?!.*\b(?:with|pick\w*|tak\w*|carry\w*|hold\w*)\b).*(?:\b(?:leaving|leaves|left|drop\w*|plac\w*|put\w*|sets|setting|deliver\w*)\b.*\b(?:packages?|parcels?|box(?:es)?|envelopes?)\b|\b(?:package|parcel|box|envelope) (?:left|delivered|dropped)\b)/i;
-var brought = (kind, words4) => (kind === "seen" || kind === "ring") && DELIVERED.test(words4 || "") ? "package" : kind;
+var brought = (kind, words5) => (kind === "seen" || kind === "ring") && DELIVERED.test(words5 || "") ? "package" : kind;
 function noted(entries, wrong = false) {
   const out = [];
-  for (const e of list(entries)) {
+  for (const e of list2(entries)) {
     if (!e || typeof e !== "object" || !Number.isFinite(e.t)) continue;
-    const k = list(e.k), kind = k.includes("package") ? "package" : k.includes("ring") ? "ring" : k.includes("person") ? "seen" : k.includes("open") || k.includes("unlock") ? "door" : null;
+    const k = list2(e.k), kind = k.includes("package") ? "package" : k.includes("ring") ? "ring" : k.includes("person") ? "seen" : k.includes("open") || k.includes("unlock") ? "door" : null;
     if (!kind) continue;
     const c = str(e.c), no = NOBODY.test(c), file = (n) => /^[\w.,-]+$/.test(str(n)), pics = [], which = { cam: str(e.s), file: file(e.d) && file(e.b) ? `${e.d}/${e.b}` : "" };
     if (no && kind === "seen") {
@@ -1757,10 +2292,10 @@ function noted(entries, wrong = false) {
 }
 var at = (place2) => `${/(?:stairs|stairway|staircase|landing|bridge)$/.test(place2) ? "on" : "in"} ${place2}`;
 var stretches = (l, cut2 = 0) => l.slice().sort((a, b) => a.t - b.t).reduce((out, h) => {
-  const last2 = out[out.length - 1];
-  if (last2 && h.t - last2.end < STILL && !(last2.t <= cut2 && h.t > cut2)) {
-    last2.end = Math.max(last2.end, h.end);
-    if (!last2.places.includes(h.place)) last2.places.push(h.place);
+  const last3 = out[out.length - 1];
+  if (last3 && h.t - last3.end < STILL && !(last3.t <= cut2 && h.t > cut2)) {
+    last3.end = Math.max(last3.end, h.end);
+    if (!last3.places.includes(h.place)) last3.places.push(h.place);
   } else out.push({ t: h.t, end: h.end, places: [h.place] });
   return out;
 }, []);
@@ -1853,12 +2388,12 @@ function switches(w, tr) {
   }
   return out.sort((a, b) => a.t - b.t);
 }
-function judged(w, list2) {
+function judged(w, list3) {
   const out = /* @__PURE__ */ new Map();
-  for (const c of list2) {
+  for (const c of list3) {
     let who = w.causes?.get(c.key);
     if (who === "own" && c.on && c.u.kind.startsWith("light")) {
-      const before = list2.filter((x) => x.u === c.u && x.t < c.t).pop();
+      const before = list3.filter((x) => x.u === c.u && x.t < c.t).pop();
       if (before && !before.on && c.t - before.t <= ECHO && ["ha", "app", "echo"].includes(out.get(before.key))) who = "echo";
     }
     if (who) out.set(c.key, who);
@@ -1866,7 +2401,7 @@ function judged(w, list2) {
   return out;
 }
 function switched(w, tr) {
-  const list2 = switches(w, tr), who = judged(w, list2), own = list2.filter((c) => who.get(c.key) === "own");
+  const list3 = switches(w, tr), who = judged(w, list3), own = list3.filter((c) => who.get(c.key) === "own");
   const events = [], often = [];
   for (const u of new Set(own.map((c) => c.u))) {
     const mine3 = own.filter((c) => c.u === u), lit = u.kind.startsWith("light"), ons = mine3.filter((c) => c.on);
@@ -1889,16 +2424,16 @@ function switched(w, tr) {
 function dangers(w, from, to, cut2 = 0) {
   const out = [];
   for (const u of w.units) if (u.kind === "bad" && ALARM.has(u.cls)) {
-    let last2 = null;
+    let last3 = null;
     w.line(u).filter((r) => r[1] !== null).filter((r, i, l) => !i || l[i - 1][1] !== r[1]).forEach(([t, on], i, l) => {
       if (!on || !i || t < from || t > to) return;
       const over = l[i + 1]?.[1] === false && l.at(-1)[1] === false;
-      if (last2 && t - last2.end < AGAIN && !(last2.t <= cut2 && t > cut2)) {
-        last2.end = l[i + 1]?.[0] ?? to;
-        last2.over = over;
+      if (last3 && t - last3.end < AGAIN2 && !(last3.t <= cut2 && t > cut2)) {
+        last3.end = l[i + 1]?.[0] ?? to;
+        last3.over = over;
         return;
       }
-      out.push(last2 = { t, end: l[i + 1]?.[0] ?? to, place: u.label === u.place ? `in ${u.place}` : `at ${u.label || u.name}`, cls: u.cls, over });
+      out.push(last3 = { t, end: l[i + 1]?.[0] ?? to, place: u.label === u.place ? `in ${u.place}` : `at ${u.label || u.name}`, cls: u.cls, over });
     });
   }
   return out;
@@ -1907,17 +2442,17 @@ function happened(w, tr, moved = movement(w, tr), own = switched(w, tr), cut2 = 
   const from = tr.from + GOING, to = tr.out ? tr.to : tr.to - COMING, within = (t, end = to) => t >= from && t <= end;
   const all = noted(w.states[w.timeline]?.attributes?.entries), seen2 = w.timeline ? all : w.sightings || [], out = [];
   for (const e of seen2.filter((x) => x.kind !== "door" && within(x.t, x.kind === "ring" ? tr.to : to)).sort((a, b) => a.t - b.t)) {
-    const last2 = out[out.length - 1];
-    if (last2 && !e.after && e.t - last2.end < SAME && !(last2.end <= cut2 && e.t > cut2)) {
-      last2.end = e.t;
-      last2.pics.push(...e.pics || []);
-      last2.of.push(e);
-      if (e.kind === "package" || e.kind === "ring" && last2.kind !== "package") last2.kind = e.kind;
-      if (!last2.words && e.words) {
-        last2.words = e.words;
-        last2.place = e.place;
-        last2.path = e.path;
-        last2.pics = [...e.pics || [], ...last2.pics];
+    const last3 = out[out.length - 1];
+    if (last3 && !e.after && e.t - last3.end < SAME && !(last3.end <= cut2 && e.t > cut2)) {
+      last3.end = e.t;
+      last3.pics.push(...e.pics || []);
+      last3.of.push(e);
+      if (e.kind === "package" || e.kind === "ring" && last3.kind !== "package") last3.kind = e.kind;
+      if (!last3.words && e.words) {
+        last3.words = e.words;
+        last3.place = e.place;
+        last3.path = e.path;
+        last3.pics = [...e.pics || [], ...last3.pics];
       }
     } else out.push({ ...e, pics: [...e.pics || []], end: e.t, of: [e] });
   }
@@ -1985,7 +2520,7 @@ var person = (e) => {
   const p = norm(e.place).replace(/^the /, "");
   return p ? `Person ${ON.test(p) ? "on" : IN.test(p) ? "in" : "at"} ${the(p)}` : "Someone was seen";
 };
-var hour = (t, tz, o) => `${o?.now && dayOf(t, tz, o.now) ? `${dayOf(t, tz, o.now)} ` : ""}${clock(t, tz, { ...o, ampm: !!o?.full || !!(o?.now && dayOf(t, tz, o.now)) })}`;
+var hour2 = (t, tz, o) => `${o?.now && dayOf(t, tz, o.now) ? `${dayOf(t, tz, o.now)} ` : ""}${clock(t, tz, { ...o, ampm: !!o?.full || !!(o?.now && dayOf(t, tz, o.now)) })}`;
 var stay = (e) => !e.going && e.end - e.t >= 60 ? span(e.end - e.t) : "";
 var turned = (e, brief = false) => {
   const over = e.on && e.end !== null && e.end - e.t >= 60, run2 = over && !brief ? ` for ${span(e.end - e.t)}` : "";
@@ -1993,11 +2528,11 @@ var turned = (e, brief = false) => {
   if (e.what === "music") return `Music ${over ? "played" : "started"} ${e.place}${run2}`;
   return `${e.what === "tv" ? "The TV" : "Lights"} ${!e.on ? "went off" : over ? `${e.what === "tv" ? "was" : "were"} on` : "came on"} ${e.place}${run2}`;
 };
-var words3 = (e, tz, o) => e.kind === "entry" ? e.going ? `Someone is inside, since ${hour(e.t, tz, o)}` : `Someone came in${stay(e) && ` for ${stay(e)}`}` : headline(e) ? headline(e) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? e.old ? `A package ${e.place || "at the door"}` : "A package came" : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "switch" ? turned(e) : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${e.more ? "more than " : ""}${span(e.end - e.t)}` : person(e);
+var words4 = (e, tz, o) => e.kind === "entry" ? e.going ? `Someone is inside, since ${hour2(e.t, tz, o)}` : `Someone came in${stay(e) && ` for ${stay(e)}`}` : headline(e) ? headline(e) : e.kind === "ring" ? "Someone rang" : e.kind === "package" ? e.old ? `A package ${e.place || "at the door"}` : "A package came" : e.kind === "door" ? `${bare(e.place)} ${e.how}` : e.kind === "motion" ? `Motion ${e.place}` : e.kind === "switch" ? turned(e) : e.kind === "danger" ? `${DANGER[e.cls]} ${e.place}${e.over ? `, now ${e.cls === "moisture" ? "dry" : "clear"}` : ""}` : e.kind === "offline" ? `The house was offline for ${e.more ? "more than " : ""}${span(e.end - e.t)}` : person(e);
 function told(events, sure = true, tz, o) {
   if (!events.length) return sure ? "All quiet." : "All seems quiet.";
   const one = events.length === 1 ? events[0] : events.find((e) => e.going);
-  if (one) return `${words3(one, tz, o)}${one.kind === "switch" && one.on && one.end !== null && one.end - one.t >= 60 ? `, until ${hour(one.end, tz, o)}` : ""}.`;
+  if (one) return `${words4(one, tz, o)}${one.kind === "switch" && one.on && one.end !== null && one.end - one.t >= 60 ? `, until ${hour2(one.end, tz, o)}` : ""}.`;
   const bits = kinds(events, o), say2 = (l) => cap(l.map((b) => b.text).join(", "));
   if (bits.length <= 3) return `${say2(bits)}.`;
   const first = foremost(bits);
@@ -2006,8 +2541,8 @@ function told(events, sure = true, tz, o) {
 var foremost = (bits) => [...bits].sort((a, b) => a.rank - b.rank).slice(0, 2);
 function kinds(events, o) {
   const of2 = (...k) => events.filter((e) => k.includes(e.kind)), bits = [], times = (l) => l.length > 1 ? ` ${l.length} times` : "";
-  const bit = (list2, rank, text2) => {
-    if (list2.length) bits.push({ n: list2.length, rank, text: text2(list2), list: list2 });
+  const bit = (list3, rank, text2) => {
+    if (list3.length) bits.push({ n: list3.length, rank, text: text2(list3), list: list3 });
   };
   bit(of2("danger"), 0, (l) => l.length > 1 ? `${l.length} alarms` : `${DANGER[l[0].cls].toLowerCase()} ${l[0].place}`);
   bit(of2("entry"), 1, (l) => `someone came in${times(l)}`);
@@ -2032,9 +2567,9 @@ function kinds(events, o) {
   return bits;
 }
 function label(e, alone2, tz, o) {
-  const other = o?.now && dayOf(e.t, tz, o.now), at2 = e.old ? `before ${other || hour(e.t, tz, o)}` : `${e.after ? "by " : ""}${hour(e.t, tz, o)}`, place2 = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
+  const other = o?.now && dayOf(e.t, tz, o.now), at2 = e.old ? `before ${other || hour2(e.t, tz, o)}` : `${e.after ? "by " : ""}${hour2(e.t, tz, o)}`, place2 = ["door", "motion", "danger", "offline", "switch"].includes(e.kind) ? "" : bare(e.place);
   if (e.kind === "entry") return [at2 + (!alone2 && stay(e) ? ` \xB7 ${stay(e)}` : ""), e.words && cap(e.words) || place2];
-  return [at2, alone2 && !(e.kind === "package" && e.words) ? place2 : e.words && cap(e.words) || e.kind === "seen" && place2 || words3(e)];
+  return [at2, alone2 && !(e.kind === "package" && e.words) ? place2 : e.words && cap(e.words) || e.kind === "seen" && place2 || words4(e)];
 }
 function ends(tr, tz, o) {
   const long = tr.to - tr.from > 20 * 3600, now = o?.now ?? tr.to, day = (t) => dayOf(t, tz, now) || local(t, tz).weekday.slice(0, 3), week = /\d/.test(day(tr.from)), at2 = (t) => `${long ? `${day(t)} ` : ""}${clock(t, tz, { ...o, ampm: false })}`;
@@ -2120,7 +2655,7 @@ function slide(x, notches) {
 // src/visits.js
 var NEAR2 = 180;
 var ENTER2 = 45;
-var AGAIN2 = 600;
+var AGAIN3 = 600;
 var TWIN = 120;
 var STREET = /(?:^| )(?:street|side ?walk|pavement|road|neighbou?r)/;
 var FILE = /^(\d{2})(\d{2})(\d{2})\.([a-z0-9_]+)\.([a-z,]+)\.([A-Za-z0-9,_-]+)\.\d+\.\d+\.m[01]\.(jpg|webp|mp4)$/;
@@ -2156,15 +2691,15 @@ function visits(w, from, now, trs = trips(w, from, now), { seen: seen2, free } =
     return !tr ? "home" : t < tr.from + GOING ? "going" : !tr.out && t > tr.to - COMING ? "coming" : "out";
   };
   const own = household(w), ours2 = (t) => theirs(own, t);
-  const groups = [], last2 = /* @__PURE__ */ new Map();
+  const groups = [], last3 = /* @__PURE__ */ new Map();
   for (const x of seen2.filter((s) => s.t >= from && s.t <= now).sort((a, b) => a.t - b.t)) {
-    const g2 = last2.get(x.cam);
-    if (g2 && x.t - g2.end < AGAIN2) {
+    const g2 = last3.get(x.cam);
+    if (g2 && x.t - g2.end < AGAIN3) {
       g2.end = x.t;
       g2.of.push(x);
     } else {
       groups.push({ t: x.t, end: x.t, of: [x] });
-      last2.set(x.cam, groups[groups.length - 1]);
+      last3.set(x.cam, groups[groups.length - 1]);
     }
   }
   const out = [];
@@ -2204,17 +2739,17 @@ function parcels(w, from, now, told3, rest, seen2) {
   const p = w.opts.package;
   if (!p?.entity) return;
   const said = w.parcels || [], came = w.series(p.entity).filter(([, s], i, l) => s === "on" && i > 0 && l[i - 1][1] === "off").map(([t]) => ({ t, what: "" }));
-  const all = [...said, ...came.filter((c) => !said.some((x) => Math.abs(x.t - c.t) < TWIN))].sort((a, b) => a.t - b.t), newest = all[all.length - 1], own = Object.values(household(w)).flat(), about2 = (a, b) => own.some((x) => x >= a && x <= b), door = /[?&]camera=([a-z0-9_]+)/i.exec(p.path || "")?.[1] || "";
+  const all = [...said, ...came.filter((c) => !said.some((x) => Math.abs(x.t - c.t) < TWIN))].sort((a, b) => a.t - b.t), newest = all[all.length - 1], own = Object.values(household(w)).flat(), about3 = (a, b) => own.some((x) => x >= a && x <= b), door = /[?&]camera=([a-z0-9_]+)/i.exec(p.path || "")?.[1] || "";
   for (const c of all) {
     if (c.t < from || c.t > now) continue;
-    const near = (m) => c.t - (m.end ?? m.t) <= PARCEL && m.t - c.t <= TWIN, list2 = [...told3, ...rest].filter(near), had = list2.find((m) => m.kind === "package");
+    const near = (m) => c.t - (m.end ?? m.t) <= PARCEL && m.t - c.t <= TWIN, list3 = [...told3, ...rest].filter(near), had = list3.find((m) => m.kind === "package");
     const shows = p.camera && c === newest && w.stateAt(p.entity, w.now)[0] === "on" ? [p.camera] : [];
     if (had) {
       had.box ||= c.t;
       continue;
     }
-    const cam = (x) => (x.of?.[0] || x).cam, at2 = (x) => cam(x) === door, on = (x) => list2.some((m) => m.of?.includes(x) || cam(m) === x.cam && Math.abs((m.end ?? m.t) - x.t) < TWIN), who = list2.filter((m) => m.kind === "seen" || m.kind === "ring"), by = door ? who.filter(at2).pop() : who.pop();
-    const left = seen2.filter((x) => !x.mine && x.t <= c.t && c.t - x.t <= PARCEL && x.t >= from && (!door || at2(x)) && !about2(x.t - NEAR2, x.t) && !on(x)).sort((a, b) => a.t - b.t).pop();
+    const cam = (x) => (x.of?.[0] || x).cam, at2 = (x) => cam(x) === door, on = (x) => list3.some((m) => m.of?.includes(x) || cam(m) === x.cam && Math.abs((m.end ?? m.t) - x.t) < TWIN), who = list3.filter((m) => m.kind === "seen" || m.kind === "ring"), by = door ? who.filter(at2).pop() : who.pop();
+    const left = seen2.filter((x) => !x.mine && x.t <= c.t && c.t - x.t <= PARCEL && x.t >= from && (!door || at2(x)) && !about3(x.t - NEAR2, x.t) && !on(x)).sort((a, b) => a.t - b.t).pop();
     if (by && !(left && left.t > (by.end ?? by.t))) {
       by.kind = "package";
       by.box = c.t;
@@ -2223,13 +2758,13 @@ function parcels(w, from, now, told3, rest, seen2) {
       by.path ||= p.path;
       by.pics = [...by.pics, ...shows];
     } else if (left) rest.push({ t: left.t, end: c.t, box: c.t, kind: "package", place: left.place, words: left.words || c.what, pics: [...left.pics || [], ...shows], path: left.path || p.path, open: left.open || "", of: [left], key: `package:${Math.round(left.t)}:${left.cam}` });
-    else if (came.some((x) => Math.abs(x.t - c.t) < TWIN) || !about2(c.t - PARCEL, c.t)) rest.push({ t: c.t, end: c.t, box: c.t, kind: "package", place: p.where || "", words: c.what, pics: shows, path: p.path, open: "", of: [], key: `package:${Math.round(c.t)}` });
+    else if (came.some((x) => Math.abs(x.t - c.t) < TWIN) || !about3(c.t - PARCEL, c.t)) rest.push({ t: c.t, end: c.t, box: c.t, kind: "package", place: p.where || "", words: c.what, pics: shows, path: p.path, open: "", of: [], key: `package:${Math.round(c.t)}` });
   }
 }
 function caption(e, tz, o) {
   const [at2, what] = label(e, false, tz, { ...o, now: void 0, full: true });
-  if (e.kind === "entry") return [at2.split(" \xB7 ")[0], words3(e, tz, o)];
-  return [at2, e.kind === "seen" && !e.words ? words3(e) : what];
+  if (e.kind === "entry") return [at2.split(" \xB7 ")[0], words4(e, tz, o)];
+  return [at2, e.kind === "seen" && !e.words ? words4(e) : what];
 }
 function here(events, shown, tz, o) {
   const e = events[0], dot = (s) => `${s.replace(/[.\s]+$/, "")}.`;
@@ -2271,8 +2806,8 @@ var quiet = (p) => p.then((r) => r || {}, (e) => e?.code === "unknown_command" ?
 var MOVED = 2 * 86400;
 var CAUGHT = 3 * 86400;
 function caughtBy(world, rows) {
-  for (const [e, list2] of Object.entries(rows || {})) if (Array.isArray(list2)) list2.forEach((r, i) => {
-    if (!r || !i || r.s === list2[i - 1]?.s || e.startsWith("binary_sensor.") && !known(list2[i - 1]?.s)) return;
+  for (const [e, list3] of Object.entries(rows || {})) if (Array.isArray(list3)) list3.forEach((r, i) => {
+    if (!r || !i || r.s === list3[i - 1]?.s || e.startsWith("binary_sensor.") && !known(list3[i - 1]?.s)) return;
     const x = sighting(e, world.eyes[e], r.s, r.a, r.lc ?? r.lu);
     if (x) world.sightings.push(x);
   });
@@ -2415,9 +2950,9 @@ async function whose(hass, world, now) {
       const rows = await Promise.resolve().then(() => hass.callWS({ type: "logbook/get_events", start_time: iso(g2[0].t - AROUND), end_time: iso(g2[g2.length - 1].t + AROUND) })).catch(() => null);
       if (!Array.isArray(rows)) return;
       for (const c of g2) {
-        const near = rows.filter((r) => r && Number.isFinite(r.when) && Math.abs(r.when - c.t) <= AROUND), about2 = new Set(c.u.about || c.u.ents), mine3 = near.filter((r) => about2.has(r.entity_id));
+        const near = rows.filter((r) => r && Number.isFinite(r.when) && Math.abs(r.when - c.t) <= AROUND), about3 = new Set(c.u.about || c.u.ents), mine3 = near.filter((r) => about3.has(r.entity_id));
         const asked = (r) => !!r.context_domain || !!r.context_event_type && r.context_event_type !== "state_changed" || ACT.test(r.context_entity_id || "");
-        const acted = (r) => ACT.test(r.entity_id || "") && !(r.entity_id.startsWith("script.") && r.state === "off") && r.when >= c.t - ACTED && r.when <= c.t && !about2.has(r.context_entity_id);
+        const acted = (r) => ACT.test(r.entity_id || "") && !(r.entity_id.startsWith("script.") && r.state === "off") && r.when >= c.t - ACTED && r.when <= c.t && !about3.has(r.context_entity_id);
         known2.set(c.key, mine3.some((r) => r.context_user_id) ? "app" : mine3.some(asked) || near.some(acted) ? "ha" : "own");
         learned = true;
       }
@@ -2451,9 +2986,9 @@ async function daysBefore(hass, world, now) {
 }
 async function silences(hass, world, from, now, outs = [[from, now]]) {
   const KINDS = ["lock", "door", "bad", "lights", "light", "speaker"], live = (e) => known(world.states[e]?.state);
-  const still2 = KINDS.flatMap((k) => world.units.filter((u) => u.kind === k).map((u) => u.ents[0])).filter(live).slice(0, 12);
-  if (still2.length < 3) return [];
-  const rows = await quiet(past(hass, still2, from, now, { minimal_response: false })) || {}, anew = [], mute = [];
+  const still3 = KINDS.flatMap((k) => world.units.filter((u) => u.kind === k).map((u) => u.ents[0])).filter(live).slice(0, 12);
+  if (still3.length < 3) return [];
+  const rows = await quiet(past(hass, still3, from, now, { minimal_response: false })) || {}, anew = [], mute = [];
   for (const [e, l] of Object.entries(rows)) if (Array.isArray(l)) {
     let was2 = null;
     for (const r of l) {
@@ -2469,7 +3004,7 @@ async function silences(hass, world, from, now, outs = [[from, now]]) {
   const starts2 = [];
   for (let i = 0; i < anew.length; i++) {
     const t = anew[i][0], group = anew.filter(([x]) => x >= t && x < t + 300);
-    if (new Set(group.map((x) => x[1])).size < Math.max(3, still2.length / 2)) continue;
+    if (new Set(group.map((x) => x[1])).size < Math.max(3, still3.length / 2)) continue;
     starts2.push(Math.min(t, ...mute.filter((x) => x > t - 120 && x < t)));
     i += group.length - 1;
   }
@@ -2497,10 +3032,10 @@ async function silences(hass, world, from, now, outs = [[from, now]]) {
       if (a === lo) break;
     }
     if (!ts.length) return null;
-    const [last2, to] = hole(ts, start);
-    const hour2 = ts.filter((t) => t >= last2 - 3600 && t <= last2), pause = Math.max(0, ...hour2.slice(1).map((t, i) => t - hour2[i]));
-    if (!(to - last2 >= DOWN && hour2.length >= 5 && to - last2 > 3 * pause)) return null;
-    return sure ? { from: last2, to } : { from: to - silent, to, more: true };
+    const [last3, to] = hole(ts, start);
+    const hour3 = ts.filter((t) => t >= last3 - 3600 && t <= last3), pause = Math.max(0, ...hour3.slice(1).map((t, i) => t - hour3[i]));
+    if (!(to - last3 >= DOWN && hour3.length >= 5 && to - last3 > 3 * pause)) return null;
+    return sure ? { from: last3, to } : { from: to - silent, to, more: true };
   };
   const each = starts2.map((s, i) => [s, starts2[i - 1] ?? world.start]).filter(([s, lo]) => s - lo >= DOWN && outs.some(([a, b]) => s > a && s <= b + BOOT)).slice(-STARTS);
   return (await Promise.all(each.map(([s, lo]) => gap(s, lo)))).filter(Boolean);
@@ -2515,8 +3050,8 @@ function keepUp(world, hass, before, watch, unseen = false) {
     if (world.push(e, s ? s.state : "unavailable", t, stamp, unseen)) changed = true;
     if (s && e === world.opts.package?.entity && parcel(world, s.state, s.attributes)) changed = true;
     if (e.startsWith("climate.") && s) {
-      const rows = world.climate[e] ||= [], r = reading(s.attributes), last2 = rows[rows.length - 1]?.[1];
-      if (!last2 || last2.action !== r.action || last2.current !== r.current || last2.target !== r.target) {
+      const rows = world.climate[e] ||= [], r = reading(s.attributes), last3 = rows[rows.length - 1]?.[1];
+      if (!last3 || last3.action !== r.action || last3.current !== r.current || last3.target !== r.target) {
         rows.push([Math.max(stamp, (rows[rows.length - 1]?.[0] || 0) + 1e-3), r]);
         changed = true;
       }
@@ -2548,7 +3083,7 @@ function watched(found, opts) {
   }
   return { ids: [.../* @__PURE__ */ new Set([...ids, ...motion])], also: [...also] };
 }
-var THINGS = /* @__PURE__ */ new Set(["switch", "input_boolean", "fan", "humidifier", "media_player", "cover"]);
+var THINGS2 = /* @__PURE__ */ new Set(["switch", "input_boolean", "fan", "humidifier", "media_player", "cover"]);
 function startable(hass, opts, found) {
   const st = hass.states || {}, reg = hass.entities || {};
   const never = new Set([opts.water_valve, ...Object.values(opts.locks || {}), ...Object.values(opts.covers || {}), ...(found.units || []).filter((u) => u.kind === "door" || u.kind === "lock").flatMap((u) => [u.key, u.act])].filter(Boolean));
@@ -2558,7 +3093,7 @@ function startable(hass, opts, found) {
     const d = e.split(".")[0], r = reg[e];
     if (r?.hidden || r?.entity_category || found.excluded(e) || never.has(e) || beds.has(r?.device_id)) return false;
     if (d === "light") return lights.has(e) || Array.isArray(st[e].attributes?.entity_id);
-    if (!THINGS.has(d)) return false;
+    if (!THINGS2.has(d)) return false;
     if (d === "cover") return !["garage", "door", "gate"].includes(found.cls(e));
     return !(d === "media_player" && r?.platform === "spotify");
   });
@@ -2645,7 +3180,7 @@ function offsetOf(v) {
   if (!m || +m[3] > 59 || m[4] !== void 0 && +m[4] > 59) return null;
   return (m[1] === "-" ? -1 : 1) * (+m[2] * 3600 + +m[3] * 60 + +(m[4] || 0));
 }
-function entry(s, list2) {
+function entry(s, list3) {
   if (!s || typeof s !== "object" || Array.isArray(s)) return null;
   const bad = (why) => {
     console.warn(`Simple Status: the schedule entry ${JSON.stringify(typeof s.say === "string" ? s.say : s).slice(0, 120)} is left out: ${why}.`);
@@ -2662,34 +3197,34 @@ function entry(s, list2) {
     if (offset === null) return bad(`its offset ${JSON.stringify(s.offset)} is not seconds or -01:00:00`);
     when2 = { sun: s.sun, offset };
   } else return bad(s.sun !== void 0 ? `its sun ${JSON.stringify(s.sun)} is not sunset or sunrise` : "it has no at or sun");
-  return { say: s.say, ...when2, ...typeof s.entity === "string" ? { entity: s.entity } : {}, ...typeof s.when === "string" ? { when: s.when } : {}, ...Array.isArray(s.days) ? { days: list2(s.days).map((d) => d.slice(0, 3).toLowerCase()) } : {} };
+  return { say: s.say, ...when2, ...typeof s.entity === "string" ? { entity: s.entity } : {}, ...typeof s.when === "string" ? { when: s.when } : {}, ...Array.isArray(s.days) ? { days: list3(s.days).map((d) => d.slice(0, 3).toLowerCase()) } : {} };
 }
-var LOOKS = ["one-line", "pages", "one-thing", "margin"];
+var LOOKS2 = ["one-line", "pages", "one-thing", "margin"];
 var lookOf = (v) => {
   const n = typeof v === "string" ? v.trim().toLowerCase().replace(/[\s_]+/g, "-") : "";
-  return LOOKS.includes(n) || n === "timeline" ? n : LOOKS[0];
+  return LOOKS2.includes(n) || n === "timeline" ? n : LOOKS2[0];
 };
 function clean(c) {
-  const list2 = (v) => typeof v === "string" && v ? [v] : Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  const list3 = (v) => typeof v === "string" && v ? [v] : Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
   const map = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-  const strings = (v) => Object.fromEntries(Object.entries(map(v)).filter(([, x]) => typeof x === "string"));
+  const strings2 = (v) => Object.fromEntries(Object.entries(map(v)).filter(([, x]) => typeof x === "string"));
   const night = Array.isArray(c.night) && c.night.length === 2 && c.night.every((n) => Number.isFinite(+n)) ? c.night.map((n) => (Math.floor(+n) % 24 + 24) % 24) : [0, 6];
   const p = map(c.package);
   return {
-    exclude: list2(c.exclude),
-    may_be_offline: list2(c.may_be_offline),
+    exclude: list3(c.exclude),
+    may_be_offline: list3(c.may_be_offline),
     night,
-    locks: strings(c.locks),
-    covers: strings(c.covers),
-    motion: Object.fromEntries(Object.entries(map(c.motion)).map(([a, v]) => [a, list2(v)])),
-    protect: (Array.isArray(c.protect) ? c.protect : []).filter((x) => x && typeof x.entity === "string").map((x) => ({ entity: x.entity, areas: list2(x.areas) })),
+    locks: strings2(c.locks),
+    covers: strings2(c.covers),
+    motion: Object.fromEntries(Object.entries(map(c.motion)).map(([a, v]) => [a, list3(v)])),
+    protect: (Array.isArray(c.protect) ? c.protect : []).filter((x) => x && typeof x.entity === "string").map((x) => ({ entity: x.entity, areas: list3(x.areas) })),
     package: typeof p.entity === "string" ? { entity: p.entity, camera: typeof p.camera === "string" ? p.camera : "", path: typeof p.path === "string" ? p.path : "", where: typeof p.where === "string" ? p.where : "" } : null,
     timeline: typeof c.timeline === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(c.timeline) ? c.timeline : "",
-    schedule: (Array.isArray(c.schedule) ? c.schedule : []).map((s) => entry(s, list2)).filter(Boolean),
+    schedule: (Array.isArray(c.schedule) ? c.schedule : []).map((s) => entry(s, list3)).filter(Boolean),
     moves: Object.fromEntries(Object.entries(map(c.moves)).filter(([, v]) => typeof v === "string" || v && typeof v.say === "string")),
     learn_moves: c.learn_moves !== false,
     store: typeof map(c.store).hush === "string" && typeof map(c.store).normal === "string" ? { hush: c.store.hush, normal: c.store.normal } : null,
-    beds: c.beds === false ? false : list2(c.beds),
+    beds: c.beds === false ? false : list3(c.beds),
     // more beds than are found by themselves; false: none is one
     water_valve: typeof c.water_valve === "string" && /^(valve|switch)\./.test(c.water_valve) ? c.water_valve : "",
     low_battery: Number.isFinite(+c.low_battery) && c.low_battery !== null && c.low_battery !== "" ? +c.low_battery : 15,
@@ -2714,7 +3249,7 @@ function inRooms(opts, areas = {}) {
 }
 
 // src/looks/flick.js
-var still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+var still2 = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 var told2 = (c) => c._said?.tone === "calm" || c._said?.tone === "note" && !!c._sub?.both;
 var fresh = (c) => c.hasAttribute("own") && (!c._view.open && c._lies() || !!c._trip && told2(c) && !c._stale && c._pick === null && c._scrub === null && !c._view.open && !c._view.sel && c._news.length > 0 && !c._events.some((e) => e.going));
 var thrown = (c) => {
@@ -2739,7 +3274,7 @@ function letGo(c, dy, speed, lost) {
     c._goAt = -1e9;
     c._click({ composedPath: () => [{ dataset: { act: "seen" } }] });
   };
-  if (still()) return seen2();
+  if (still2()) return seen2();
   const run2 = el.animate([was2, { translate: "0 -70%", opacity: "0" }], { duration: 220, easing: "ease-in", fill: "forwards" });
   run2.onfinish = () => {
     seen2();
@@ -2828,7 +3363,7 @@ var esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)}
 var h1 = (html) => (html.match(/<h1[\s\S]*<\/h1>/) || [""])[0];
 var of = (html, c) => (html.match(new RegExp(`<p class="${c}">[\\s\\S]*?</p>`)) || [""])[0];
 var inner = (p) => p.replace(/^<p[^>]*>|<\/p>$/g, "");
-var GOLDEN = (html) => html.replace(/([^\s<>]+)\.(<\/(?:button|span)>)?<\/h1>/, (_, last2, end = "") => `<span class="fin">${last2}<i class="fs"></i></span>${end}</h1>`);
+var GOLDEN = (html) => html.replace(/([^\s<>]+)\.(<\/(?:button|span)>)?<\/h1>/, (_, last3, end = "") => `<span class="fin">${last3}<i class="fs"></i></span>${end}</h1>`);
 var li = (html, more = "") => html ? `<li${more}><span>${html}</span></li>` : "";
 var bare2 = (s) => s.trim().replace(/\.(<\/(?:span|button)>)*$/, "$1");
 var lines = (html) => inner(of(html, "body")).split(/(?<=\.(?:<\/span>)?) (?=[A-Z<])/).filter(Boolean);
@@ -2845,9 +3380,9 @@ function lay(P) {
   }
   const { _build, _render, _gone, _now, _earlier, _later, _slot, _set, _knob, _click } = P;
   P._sub = { words: [], when: "", out: null, slid: false, page: null, sorts: [], run: null, nth: -1 };
-  P._head = function(when2, words4, corner, opens) {
+  P._head = function(when2, words5, corner, opens) {
     this._sub.when = esc(when2);
-    this._sub.words = words4.filter(Boolean).map((w) => Array.isArray(w) ? w[0] : esc(w));
+    this._sub.words = words5.filter(Boolean).map((w) => Array.isArray(w) ? w[0] : esc(w));
     return "";
   };
   P._set = function(el, html) {
@@ -2866,15 +3401,15 @@ function lay(P) {
     const at2 = card._said?.package?.since, l = card._trip ? [] : card._marks.filter((m) => !(at2 && Math.abs(m.box - at2) < 5)), o = { h12, now, each: true };
     card._sub.sorts = [];
     if (!l.length) return "";
-    const word = (list2, t) => {
-      const keys = list2.map((m) => m.key).reverse();
+    const word = (list3, t) => {
+      const keys = list3.map((m) => m.key).reverse();
       card._sub.sorts.push(keys);
       return `<button class="u" data-act="fresh" data-k="${esc(keys[0])}">${esc(t)}</button>`;
     };
     if (l.length === 1) return word(l, `${bare2(card._there(l[0], now, { h12 }, true).t).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())} ${byDay(l, now, card._world.tz)[0].day}`);
-    const few = (bits, list2, n) => {
+    const few = (bits, list3, n) => {
       if (bits.length <= n) return bits;
-      const top = foremost(bits).slice(0, n - 1), rest = list2.filter((m) => !top.some((b) => b.list.includes(m)));
+      const top = foremost(bits).slice(0, n - 1), rest = list3.filter((m) => !top.some((b) => b.list.includes(m)));
       return [...top, { text: `${rest.length} more`, list: rest }];
     };
     const days = byDay(l, now, card._world.tz).map((d) => ({ ...d, bits: kinds(d.list, o) })), full = days.reduce((n, d) => n + d.bits.length, 0) > 3;
@@ -2896,12 +3431,12 @@ function lay(P) {
   const all = (card, said, now, html) => {
     const n = card._next?.first, news = card._news || [], trip2 = card._trip;
     const why = said.tone === "note" ? plain(of(html, "why")).split(/(?<=\.) /).slice(1) : [], body = lines(html), on_ = card._sub.words.filter((w) => !/^Out |^since /.test(plain(w)));
-    const rows = card._checked(said).replace(/^<ul class="list">|<\/ul>$/g, "").replace(/ · /g, ", ").replace(/\.<\/span><\/li>/g, "</span></li>");
+    const rows = card._checked(said, true).replace(/^<ul class="list">|<\/ul>$/g, "").replace(/ · /g, ", ").replace(/\.<\/span><\/li>/g, "</span></li>");
     const next2 = n && !trip2?.out && said.tone === "calm" ? `${esc(cap2(n.say))} ${/^around /.test(n.at) ? "" : "at "}${n.at}` : "", put = trip2 && news.length && said.tone === "calm" ? `<button class="u" data-act="seen">Clear what is new</button>` : lies(card) ? `<button class="u" data-act="seen">Put the picture of the package away</button>` : trip2 && news.length ? `<button class="u" data-act="fresh">${bare2(plain(card._tripTitle(said, now, { h12: true })))}</button>` : "";
     const away2 = put && said.tone === "note" && trip2 && !news.some((e) => e.going) ? `<button class="u" data-act="seen">Clear what is new</button>` : "";
-    return `<ul class="list">${[...why, ...body, body.length || said.tone === "note" ? cap2(join(on_)) : ""].map((x) => li(bare2(x))).join("")}${rows}${li(next2)}${li(put)}${li(away2)}</ul>`;
+    return `<ul class="list">${why.map((x) => li(bare2(x))).join("")}${card._missing(said)}${[...body, body.length || said.tone === "note" ? cap2(join(on_)) : ""].map((x) => li(bare2(x))).join("")}${rows}${li(next2)}${li(put)}${li(away2)}</ul>`;
   };
-  const last2 = (card, now, o) => {
+  const last3 = (card, now, o) => {
     const e = card._events[card._chosen()], pick = card._pick;
     if (!e || e.cleared) return null;
     card._pick = e.key;
@@ -2929,11 +3464,11 @@ function lay(P) {
     if (v.note) grey = esc(v.note.replace(/\.$/, ""));
     const head = h1(h) + und(this, grey);
     if (v.note && !v.open && !v.sel && s && !s.shot && !s.keys?.length && !s.step) {
-      const l = news.length ? last2(this, now, o) : null;
+      const l = news.length ? last3(this, now, o) : null;
       if (l?.shot) return [head, { ...s, shot: l.shot }];
     }
     if (v.open !== "checked") return [head, news.length && !this.hasAttribute("own") && !this._stale && !news.some((e) => e.going) && !s?.keys?.length && !s?.step ? { say: "", keys: [], ...s, link: ["seen", "Clear"] } : s];
-    return [head + all(this, said, now, h), s?.keys?.length || s?.step ? s : null];
+    return [head + all(this, said, now, h), s?.keys?.length || s?.step || /^didnt:/.test(v.sel || "") ? s : null];
   };
   P._now = function(said, nx, now, o) {
     const was2 = _now.call(this, said, nx, now, o), h = was2[0], v = this._view, x = this._sub, held = !!x.when;
@@ -2942,7 +3477,7 @@ function lay(P) {
     if (said.tone === "alarm") return [h1(h) + und(this, bare2(plain(of(h, "body"))), false), s];
     const temp = x.words[x.words.length - 1], busy = lines(h).map(short), who = x.words[0], some = x.words.slice(1, -1).filter((w) => /offline/.test(plain(w)));
     let grey = held ? `${lead(x.when)}${temp || ""}` : said.tone === "note" ? bare2(plain(of(h, "why")).split(/(?<=\.) (?=[A-Z])/)[0] || "") || join(x.words) : join([...busy, came(this, now, o.h12), ...busy.length ? [] : [who], ...some, x.words.length > 1 ? temp : ""]);
-    const live = !this._stale && this._hass.connected !== false, l = said.tone === "note" && live && !held && this._trip && this._news.length && !v.open && !v.sel ? last2(this, now, o) : null;
+    const live = !this._stale && this._hass.connected !== false, l = said.tone === "note" && live && !held && this._trip && this._news.length && !v.open && !v.sel ? last3(this, now, o) : null;
     if (l) {
       const why = bare2(plain(of(h, "why")).split(/(?<=\.) (?=[A-Z])/)[0] || "");
       x.both = true;
@@ -2954,7 +3489,7 @@ function lay(P) {
     const head = h1(h) + und(this, first(grey), !this._stale && !held);
     if (v.open === "list") return [head + this._list(said), s];
     if (v.open !== "checked") return [head, s];
-    return [head + all(this, said, now, h), s?.keys?.length || s?.step ? s : null];
+    return [head + all(this, said, now, h), s?.keys?.length || s?.step || /^didnt:/.test(v.sel || "") ? s : null];
   };
   P._earlier = function(said, T, now, o, held, at2) {
     const [h, s] = _earlier.call(this, said, T, now, o, held, at2), x = this._sub, what = s?.shot ? s.shot.line : s && !s.keys.length ? s.say : "";
@@ -3026,7 +3561,7 @@ function lay(P) {
     this.shadowRoot.querySelector(".knob").classList.toggle("hoop", !!near);
   };
   const fly = (el, from, ms) => {
-    if (!el?.animate || !from?.width || still()) return;
+    if (!el?.animate || !from?.width || still2()) return;
     const to = el.getBoundingClientRect();
     if (!to.width) return;
     const x = from.left + from.width / 2 - to.left - to.width / 2, y = from.top + from.height / 2 - to.top - to.height / 2, k = from.width / to.width;
@@ -3039,7 +3574,7 @@ function lay(P) {
     const root = this.shadowRoot, q = (s) => root.querySelector(s), x = this._sub, from = q(x.out ? ".knob" : ".fs")?.getBoundingClientRect(), r = _render.apply(this, a);
     if (!x.met && q(".fs")) {
       x.met = true;
-      if (!still() && !q(".go")) {
+      if (!still2() && !q(".go")) {
         x.hello = true;
         setTimeout(() => {
           x.hello = false;
@@ -3240,9 +3775,9 @@ function lay2(P) {
     return e && !e.cleared ? e.key : null;
   };
   function pages(c) {
-    const now = c._clock(), tr = c._trip, top = face(c), last2 = [...c._events].reverse().find((e) => !e.going)?.key, l = [];
+    const now = c._clock(), tr = c._trip, top = face(c), last3 = [...c._events].reverse().find((e) => !e.going)?.key, l = [];
     if (tr) {
-      for (const e of c._events) if (!e.going && (e.key !== top || e.key !== last2 || e.key === c._pick)) l.push({ key: e.key, t: e.t, bad: e.kind === "danger", old: !!e.cleared, e });
+      for (const e of c._events) if (!e.going && (e.key !== top || e.key !== last3 || e.key === c._pick)) l.push({ key: e.key, t: e.t, bad: e.kind === "danger", old: !!e.cleared, e });
     } else for (const e of c._marks || []) l.push({ key: e.key, t: e.on, bad: e.kind === "danger", e });
     const late = c._late(now) || [], over = c._trail?.open ? late.slice(0, -1) : late, all = tr ? c._events : c._marks || [];
     for (const [, , a, b] of over) if (!all.some((e) => e.kind === "danger" && (e.on ?? e.t) > a - 1800 && (e.on ?? e.t) < b + 1800)) l.push({ key: `late ${a}`, t: a, at: (a + b) / 2, a, b, bad: true });
@@ -3360,7 +3895,7 @@ function lay2(P) {
   }
   function settle(c, g2, speed) {
     const far = Math.abs(g2.x) / g2.wide, go = !!g2.to && (speed * g2.dir > 0.25 || far > 0.33 && speed * g2.dir > -0.15), w = wide(c), dir = g2.dir;
-    const a = g2.to ? g2.x - dir * g2.wide : g2.x, to = g2.to && !go ? -dir * g2.wide : 0, time = still() ? 1 : Math.min(420, Math.max(240, Math.abs(to - a) / Math.max(1, Math.abs(speed) * 1e3) * 2600)), how = { duration: time, easing: "cubic-bezier(.2,.85,.25,1)", fill: "forwards" };
+    const a = g2.to ? g2.x - dir * g2.wide : g2.x, to = g2.to && !go ? -dir * g2.wide : 0, time = still2() ? 1 : Math.min(420, Math.max(240, Math.abs(to - a) / Math.max(1, Math.abs(speed) * 1e3) * 2600)), how = { duration: time, easing: "cubic-bezier(.2,.85,.25,1)", fill: "forwards" };
     g2.mode = "rest";
     g2.go = go;
     if (go) {
@@ -3426,7 +3961,7 @@ function lay2(P) {
       d.style.setProperty("--o", quiet2 ? "0" : "1");
       d.className = how;
       d._x = x;
-      if (born && s.drawn && d.animate && !still()) d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
+      if (born && s.drawn && d.animate && !still2()) d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
     });
     for (const [k, d] of s.dots) if (!seen2.has(k)) {
       d.remove();
@@ -3597,7 +4132,7 @@ function lay2(P) {
   };
   const { _toNow, _earlier } = P;
   P._toNow = function() {
-    if (this._world && this.isConnected && !document.hidden && this._drag === null && !of2(this).g && !still()) {
+    if (this._world && this.isConnected && !document.hidden && this._drag === null && !of2(this).g && !still2()) {
       const l = pages(this), at2 = stand(this, l), n = l.find((p) => p.now);
       if (at2.i >= 0 && l[at2.i] !== n) {
         clearTimeout(this._back);
@@ -3620,7 +4155,7 @@ function lay2(P) {
   };
   function hint(c) {
     const s = of2(c);
-    if (s.told || !c._world || still()) return;
+    if (s.told || !c._world || still2()) return;
     s.told = true;
     try {
       if (localStorage.getItem(LEARNT)) return;
@@ -3633,8 +4168,8 @@ function lay2(P) {
     }, 2600);
   }
   const { _checked, _click } = P;
-  P._checked = function(said) {
-    const h = _checked.call(this, said);
+  P._checked = function(said, apart4) {
+    const h = _checked.call(this, said, apart4);
     const n = this._next?.first, next2 = n && !this._trip?.out && said.tone === "calm" ? `<li><em>\u2192</em><span>${esc2(n.say.slice(0, 1).toUpperCase() + n.say.slice(1))} ${/^around /.test(n.at) ? "" : "at "}${n.at}</span></li>` : "", clear = fresh(this) ? `<li><em>\xB7</em><span><button class="u" data-act="seen">Clear what is new</button></span></li>` : "";
     return h.replace(/<\/ul>$/, `${next2}${clear}</ul>`);
   };
@@ -3646,8 +4181,8 @@ function lay2(P) {
     }
     return _click.call(this, e);
   };
-  P._head = function(when2, words4, corner, opens) {
-    const h = _head.call(this, when2, words4, corner, opens);
+  P._head = function(when2, words5, corner, opens) {
+    const h = _head.call(this, when2, words5, corner, opens);
     return opens && this._view.open === "checked" ? h.replace(/(<button class="corner"|<\/div>$)/, '<button class="more up" data-act="proof" aria-expanded="true" aria-label="Close what was checked"></button>$1') : h;
   };
   P._shot = function(e, alone2, tz, o) {
@@ -3784,7 +4319,7 @@ function lay3(P) {
   }, plain2 = (n) => (n?.textContent || "").trim();
   const size = (t, sure) => sure && t.length <= 18 ? "gl-calm" : t.length > 58 ? "gl-long" : "";
   const HOW = { unlocked: "unlocked", open: "open", lit: "on", tv: "on", speaker: "on", running: "running" };
-  const RANK2 = { danger: 6, entry: 5, package: 4, ring: 3, seen: 2 }, rank = (e) => e.going ? 9 : RANK2[e.kind] || 1;
+  const RANK3 = { danger: 6, entry: 5, package: 4, ring: 3, seen: 2 }, rank = (e) => e.going ? 9 : RANK3[e.kind] || 1;
   const PUT = "simple-status-put";
   P._glPut = /* @__PURE__ */ new Map();
   try {
@@ -3817,8 +4352,8 @@ function lay3(P) {
   };
   P._glOne = function(said, one, o) {
     this._glMode = "one";
-    const k = this._view.sel, name = one.open && this._hass.states[one.open] ? `<button data-act="open" data-k="${esc5(one.open)}">${esc5(one.title)}</button>` : esc5(one.title), words4 = this._words(one) || (one.step ? esc5(one.text) : "");
-    return [`${this._glRow(said, o, `data-act="word" data-k="${esc5(k)}"`)}<h1>${name}</h1>${words4 ? `<p class="gl-sub">${words4.replace(/^[a-z]/, (c) => c.toUpperCase())}</p>` : ""}`, { say: "", keys: one.keys, step: one.step }];
+    const k = this._view.sel, name = one.open && this._hass.states[one.open] ? `<button data-act="open" data-k="${esc5(one.open)}">${esc5(one.title)}</button>` : esc5(one.title), words5 = this._words(one) || (one.step ? esc5(one.text) : "");
+    return [`${this._glRow(said, o, `data-act="word" data-k="${esc5(k)}"`)}<h1>${name}</h1>${words5 ? `<p class="gl-sub">${words5.replace(/^[a-z]/, (c) => c.toUpperCase())}</p>` : ""}`, { say: "", keys: one.keys, step: one.step }];
   };
   P._glNote = function(said, o) {
     const v = this._view;
@@ -3842,7 +4377,7 @@ function lay3(P) {
     }
     return this._glSee(said, now, o) || (this._glMode = "calm", [`${this._glRow(said, o)}<h1 class="${size(quiet2, true)}"><button data-act="proof">${esc5(quiet2)}</button></h1>`, null]);
   };
-  P._glSee = function(said, now, o, last2 = null) {
+  P._glSee = function(said, now, o, last3 = null) {
     const l = pile(this), e = l[0];
     if (!e) return null;
     const pick = this._with;
@@ -3853,7 +4388,7 @@ function lay3(P) {
     });
     this._with = pick;
     this._glMode = "see";
-    this._glPile = [...it.map(({ e: x, f: f2, pic: pic2 }) => ({ key: x.key, pic: pic2, words: pic2 ? "" : f2.t.replace(/(\d) (h|min|AM|PM)\b/g, "$1\xA0$2").replace(/(h) (\d)/g, "$1\xA0$2"), path: x.path })), ...last2 ? [last2] : []];
+    this._glPile = [...it.map(({ e: x, f: f2, pic: pic2 }) => ({ key: x.key, pic: pic2, words: pic2 ? "" : f2.t.replace(/(\d) (h|min|AM|PM)\b/g, "$1\xA0$2").replace(/(h) (\d)/g, "$1\xA0$2"), path: x.path })), ...last3 ? [last3] : []];
     const { f, pic } = it[0], rest = pic ? f.s?.shot?.line : (f.s?.say || "").replace(/<\/?button[^>]*>/g, "");
     return [`${this._glRow(said, o)}<h1 class="${pic ? "gl-cap" : "aloud"}">${esc5(f.t)}</h1><p class="gl-sub">${rest ? `${rest} \xB7 ` : ""}${esc5(rest ? f.when : bare5(f.when))}</p>`, null];
   };
@@ -3903,8 +4438,8 @@ function lay3(P) {
     this._glFoot = `<button class="gl-back" data-act="now" aria-label="Back to now">Back</button>`;
     this._glWhen = bits[0] || "";
     this._glPile = shot ? [{ key: shot.of || shot.id, pic: { url: shot.url, id: shot.id }, path: shot.open }] : [];
-    const words4 = quiet2 && !shot ? "All quiet." : plain2(h), under = shot ? shot.line : s?.say ? s.say.replace(/<\/?button[^>]*>/g, "") : esc5(bare5([why, body, bits.slice(1).join(" \xB7 ")].filter(Boolean)[0] || ""));
-    return [`<h1 class="${shot ? "gl-cap" : size(words4, h.classList.contains("big") || quiet2)}">${quiet2 && !shot ? words4 : h.innerHTML}</h1>${under ? `<p class="gl-sub">${under}</p>` : ""}`, s?.keys?.length ? { say: "", keys: s.keys } : null];
+    const words5 = quiet2 && !shot ? "All quiet." : plain2(h), under = shot ? shot.line : s?.say ? s.say.replace(/<\/?button[^>]*>/g, "") : esc5(bare5([why, body, bits.slice(1).join(" \xB7 ")].filter(Boolean)[0] || ""));
+    return [`<h1 class="${shot ? "gl-cap" : size(words5, h.classList.contains("big") || quiet2)}">${quiet2 && !shot ? words5 : h.innerHTML}</h1>${under ? `<p class="gl-sub">${under}</p>` : ""}`, s?.keys?.length ? { say: "", keys: s.keys } : null];
   };
   P._earlier = function(said, T, now, o, held, at2 = null) {
     const r = _earlier.call(this, said, T, now, o, held, at2);
@@ -3993,12 +4528,12 @@ function lay3(P) {
       wide.prepend(deck);
       this._glTouch(wide);
     }
-    const list2 = this._glPile || [], keep = new Map([...deck.children].filter((c) => !c.classList.contains("gl-go") && !c._glOff).map((c) => [c._glKey, c]));
-    if (!list2.length && !this._glPile) {
+    const list3 = this._glPile || [], keep = new Map([...deck.children].filter((c) => !c.classList.contains("gl-go") && !c._glOff).map((c) => [c._glKey, c]));
+    if (!list3.length && !this._glPile) {
       if (!deck.querySelector(".gl-go")) deck.replaceChildren();
       return;
     }
-    list2.forEach((it, i) => {
+    list3.forEach((it, i) => {
       let c = keep.get(it.key);
       keep.delete(it.key);
       if (!c) {
@@ -4173,7 +4708,7 @@ function lay3(P) {
 var GAP = 17;
 var HALF = 8;
 var REACH = 12;
-var WEEK = 6;
+var WEEK2 = 6;
 var WEEKPX = 17;
 var STEPS = [60, 300, 600, 900, 1800, 3600, 7200, 10800, 21600];
 var CSS2 = `
@@ -4289,9 +4824,9 @@ function lay4(P) {
       ts.push(t);
       xs.push(Math.max(x, xs[xs.length - 1] ?? x));
     };
-    const week = tr ? 0 : Math.min(WEEK * (len > 560 ? 20 : WEEKPX), len * 0.24), a = top + week, b = tr ? bottom : this._reel(bottom - (soon.length ? GAP * soon.length + 6 : 0), start), stop = tr ? end : now;
+    const week = tr ? 0 : Math.min(WEEK2 * (len > 560 ? 20 : WEEKPX), len * 0.24), a = top + week, b = tr ? bottom : this._reel(bottom - (soon.length ? GAP * soon.length + 6 : 0), start), stop = tr ? end : now;
     const lin = (t) => a + (Math.min(stop, Math.max(start, t)) - start) / Math.max(1, stop - start) * (b - a), gap = len > 560 ? 20 : GAP, ps = apart2(things.map((e) => lin(e.t)), gap, a, b - GAP);
-    if (week) put(start - WEEK * 86400, top);
+    if (week) put(start - WEEK2 * 86400, top);
     put(start, a);
     things.forEach((e, i) => put(Math.max(start, e.t), ps[i]));
     put(stop, b);
@@ -4393,7 +4928,7 @@ function lay4(P) {
       const { off: off2 } = wall2(T, tz);
       return Math.floor((T + off2) / 86400) * 86400 - off2;
     }, s0 = pl.start;
-    if (pl.week) for (let d = 1; d <= WEEK; d++) {
+    if (pl.week) for (let d = 1; d <= WEEK2; d++) {
       const T = s0 - (d - 0.5) * 86400;
       add(pl.at(T), wall2(T, tz).day);
     }
@@ -4453,9 +4988,9 @@ function lay4(P) {
   P._tripLine = function(said, now, T, live, o) {
     this._tmDraw(this._events.map((e) => ({ key: e.key, t: e.t, news: !e.cleared, bad: e.kind === "danger" })), [], now, T, live, o, said);
   };
-  P._head = function(when2, words4, corner, opens) {
+  P._head = function(when2, words5, corner, opens) {
     if (when2 && !this._trip && this._scrub !== null && this._scrub < this._range(this._clock()).start) when2 = `${this._tmDay(this._scrub, this._clock())} ${when2}`;
-    return _head.call(this, when2, words4, corner, opens);
+    return _head.call(this, when2, words5, corner, opens);
   };
   P._toNow = function(...a) {
     this._tmWas = null;
@@ -4465,7 +5000,7 @@ function lay4(P) {
 }
 
 // src/looks.js
-var LOOKS2 = { "one-line": [STYLE, lay], pages: [STYLE2, lay2], "one-thing": [STYLE3, lay3], margin: [STYLE4, lay4] };
+var LOOKS3 = { "one-line": [STYLE, lay], pages: [STYLE2, lay2], "one-thing": [STYLE3, lay3], margin: [STYLE4, lay4] };
 function tell(card) {
   const set = (k, on, val = "") => on ? card.getAttribute(k) !== val && card.setAttribute(k, val) : card.hasAttribute(k) && card.removeAttribute(k);
   set("tone", !!card._said, card._said?.tone);
@@ -4478,7 +5013,7 @@ function tell(card) {
 function wear(card, name) {
   for (const k of card._worn || []) delete card[k];
   for (const k of ["tone", "past", "touch", "open", "away", "news"]) card.removeAttribute?.(k);
-  const look2 = LOOKS2[name], had = new Set(Object.keys(card));
+  const look2 = LOOKS3[name], had = new Set(Object.keys(card));
   if (!look2) {
     card._worn = [];
     card.removeAttribute?.("look");
@@ -4603,12 +5138,12 @@ var Store = class {
   _text(hass, e) {
     const s = hass.states[e], own = s.state === "unknown" || s.state === "unavailable" ? "" : s.state, sent = this._sent[e];
     if (!sent) return own;
-    const last2 = sent.values[sent.values.length - 1];
-    if (own === last2 || seen(s) !== sent.over && !sent.values.includes(own) || Date.now() / 1e3 - sent.at > HELD) {
+    const last3 = sent.values[sent.values.length - 1];
+    if (own === last3 || seen(s) !== sent.over && !sent.values.includes(own) || Date.now() / 1e3 - sent.at > HELD) {
       delete this._sent[e];
       return own;
     }
-    return last2;
+    return last3;
   }
   _texts(hass) {
     if (this._shared(hass)) return [this._text(hass, this.where.hush), this._text(hass, this.where.normal)];
@@ -4809,7 +5344,7 @@ button.go:active { transform: scale(.985); }
 .knob.lens { top: 16.5px; width: 39px; height: 39px; margin-left: -19.5px; background: transparent; box-shadow: 0 0 0 1.5px var(--ink); }
 .knob.lens.small { top: 23.5px; width: 25px; height: 25px; margin-left: -12.5px; } .ev.sel.held:not(.hole) { box-shadow: 0 0 0 2.5px var(--bg); } .ev.held { scale: 1.1; } .ev.bare.held { scale: 1.3; } .ev.bare.old.held { scale: 1.8; } /* (one ring, the knob's: what is shown is larger) */
 
-.list { margin: 8px 0 0; padding: 0; list-style: none; }
+.list { margin: 8px 0 0; padding: 0; list-style: none; text-wrap: pretty; }
 .list li { display: grid; grid-template-columns: 20px 1fr; align-items: baseline; padding: 3.5px 0; font-size: 14px; line-height: 20px; color: var(--soft); }
 .list li em { font-style: normal; color: var(--soft); }
 /* What is not as it should be has the colour of a warning, its name too, and only that much of the row: not the good news beside it. */
@@ -4894,6 +5429,11 @@ function touch(w, said, k, T, hass, keep) {
     const p = said.package;
     return p && { title: "Package", text: `${p.where || "at the door"} since ${since(p.since, T, w.tz, { h12, ampm: false })}`, keys: p.path ? [{ label: "See the package", act: "package" }] : [] };
   }
+  const d = (said.didnt || []).find((x) => x.key === k);
+  if (d) {
+    const r = d.rule, kind = r && (r.script ? "script" : "automation"), name = r && bare3(r.name), on2 = d.call && `Turn ${d.call.name} on`;
+    return { title: name || d.what, text: r ? `${new RegExp(`${kind}s?$`, "i").test(name) ? "" : `${kind} `}${r.did}` : d.usual ? `${d.text.trim()}` : "", open: r?.entity || own(d.units[0].key), keys: d.call ? [{ label: on2.length > 32 ? "Turn the lights on" : on2, calls: [d.call], ask: false, quiet: true }] : [] };
+  }
   const a = said.aside.find((x) => x.key === k);
   if (a) {
     const text2 = a.alarm ? a.until ? `silenced until ${clock(a.until, w.tz, o)}` : "marked as handled" : a.how === "hush" ? a.until ? `snoozed until ${clock(a.until, w.tz, o)}` : "snoozed until it ends" : "always snoozed at this hour";
@@ -4914,13 +5454,13 @@ function touch(w, said, k, T, hass, keep) {
     const how = fix[0]?.fix[0], same2 = fix.filter((f2) => f2.fix[0] === how);
     return { title: g2 === "speaker" ? "Music" : g2 === "tv" ? "TVs" : bare3(g2), text: fs.map((f2) => f2.u.place.replace(/^the /, "") || f2.u.name).join(", "), keys: same2.length ? [{ label: `${DO[how]}${how === "dock" ? "" : " all"}`, calls: same2.map((f2) => call(how, f2, f2.fix[1])), ask: how === "lock" || how === "close" }] : [] };
   }
-  const list2 = (l) => l.flatMap((i, n) => [...n ? [", "] : [], { t: i.name, k: i.key }]);
+  const list3 = (l) => l.flatMap((i, n) => [...n ? [", "] : [], { t: i.name, k: i.key }]);
   if (k === "silent") {
     const l = alone({ things: said.silent || [], out: w.quiets?.out }, T);
-    return l.length ? { title: "Not answering", text: l.map((i) => i.name).join(", "), words: list2(l), keys: [] } : null;
+    return l.length ? { title: "Not answering", text: l.map((i) => i.name).join(", "), words: list3(l), keys: [] } : null;
   }
   let f = said.facts.find((x) => x.u.key === k && x.tier !== "small");
-  if (f?.group === "power") return { title: bare3(f.u.label), text: f.things.map((i) => i.name).join(", "), words: list2(f.things), keys: [{ label: snooze, act: "fine", quiet: true, what: bare3(f.u.label), always: `Always snooze ${BAND[band(hourOf(T, w.tz))]}` }] };
+  if (f?.group === "power") return { title: bare3(f.u.label), text: f.things.map((i) => i.name).join(", "), words: list3(f.things), keys: [{ label: snooze, act: "fine", quiet: true, what: bare3(f.u.label), always: `Always snooze ${BAND[band(hourOf(T, w.tz))]}` }] };
   const u = w.byKey.get(k);
   if (u?.kind === "bed") {
     if (!f) return null;
@@ -4962,13 +5502,14 @@ function touch(w, said, k, T, hass, keep) {
   }
   return out;
 }
-var DOING = { lock: "Locking", close: "Closing", off: "Turning off", pause: "Pausing", play: "Starting", stop: "Stopping", dock: "Sending home", shut: "Shutting off" };
+var DOING = { on: "Turning on", lock: "Locking", close: "Closing", off: "Turning off", pause: "Pausing", play: "Starting", stop: "Stopping", dock: "Sending home", shut: "Shutting off" };
 var doing = (calls) => `${calls.every((c) => c.how === calls[0].how) ? DOING[calls[0].how] : "Putting it right"}\u2026`;
-var PAST = { lock: "locked", close: "closed", off: "off", pause: "paused", play: "playing", stop: "stopped", dock: "heading back", shut: "shut off" };
-var NOT = { lock: "did not lock", close: "did not close", off: "did not turn off", pause: "did not pause", play: "did not start", stop: "did not stop", dock: "did not turn back", shut: "is still open" };
+var PAST = { on: "on", lock: "locked", close: "closed", off: "off", pause: "paused", play: "playing", stop: "stopped", dock: "heading back", shut: "shut off" };
+var NOT = { on: "did not turn on", lock: "did not lock", close: "did not close", off: "did not turn off", pause: "did not pause", play: "did not start", stop: "did not stop", dock: "did not turn back", shut: "is still open" };
 var patience = (calls) => Math.max(...calls.map((c) => ({ close: 45, shut: 45, lock: 20, dock: 20 })[c.how] || 12));
 function did(c, w, states) {
   const s = states[c.entity]?.state, u = w.byKey.get(c.key);
+  if (c.how === "on") return !!u && u.ents.some((e) => states[e]?.state === "on");
   if (c.how === "lock") return s === "locked";
   if (c.how === "close" || c.how === "shut") return s === "closed" || s === "off";
   if (c.how === "off" && u?.kind === "bed") return s === "off";
@@ -4986,7 +5527,7 @@ function outcome(calls, fine) {
 }
 
 // src/card.js
-var VERSION = true ? "0.17.4" : "dev";
+var VERSION = true ? "0.18.0" : "dev";
 var TAG = "simple-status-card";
 var esc4 = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
 var lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
@@ -5050,7 +5591,7 @@ var PAPER = "--lovelace-background";
 var LOOK = { "one-line": "One line: a sentence, one line under it, and nothing else", pages: "Pages: swipe from one thing that happened to the next", "one-thing": "One thing: large words, a picture or a button, in the middle", margin: "Margin: the day runs down the right edge" };
 var LABEL = { look: "Look", theme: "Light or dark", height: "Height", wide: "This card has a page of its own", exclude: "Leave these out", may_be_offline: "Labels of things that may be offline", water_valve: "Main water valve", low_battery: "Mention a battery at or under", learn_moves: "Suggest what you start or switch on by hand about now", hush: "Helper for \u201CSnooze\u201D", normal: "Helper for \u201CAlways snooze\u201D" };
 var HELP = { height: "A CSS length, such as 600px", wide: "It then has the whole width, where Home Assistant keeps a section to 500 pixels, and no frame: the page is its paper", exclude: "Entity ids. * stands for anything: camera.*_snapshot", water_valve: "Offered as \u201CShut off the water\u201D when a leak sensor is wet", hush: "Two text helpers, 255 characters long, and both are needed. Without them each device remembers for itself" };
-var cut = (words4, tone) => tone !== "note" && words4.length <= 24 ? "big" : words4.length > 96 ? "long" : "";
+var cut = (words5, tone) => tone !== "note" && words5.length <= 24 ? "big" : words5.length > 96 ? "long" : "";
 var roundTo = (T, per, start, end, tz) => {
   const step = [60, 300, 600, 900, 1800, 3600].find((v) => v >= per * 0.8) || 7200, day = midnight(T, tz);
   return Math.min(end, Math.max(start, day + Math.round((T - day) / step) * step));
@@ -5136,7 +5677,7 @@ var SimpleStatusCard = class extends HTMLElement {
     const names = { text: { multiple: true } }, helper = { entity: { filter: { domain: "input_text" } } };
     return {
       schema: [
-        { name: "look", default: LOOKS[0], selector: { select: { mode: "list", options: LOOKS.map((value) => ({ value, label: LOOK[value] })) } } },
+        { name: "look", default: LOOKS2[0], selector: { select: { mode: "list", options: LOOKS2.map((value) => ({ value, label: LOOK[value] })) } } },
         { name: "theme", selector: { select: { mode: "dropdown", options: [{ value: "auto", label: "Follow Home Assistant" }, { value: "paper", label: "Light" }, { value: "night", label: "Dark" }] } } },
         { name: "height", selector: { text: {} } },
         { name: "wide", selector: { boolean: {} } },
@@ -5587,8 +6128,8 @@ var SimpleStatusCard = class extends HTMLElement {
    * holds is old. It stays as it stood, and the house is read before anything new is said.
    */
   _woke(now) {
-    const last2 = Math.max(this._beat || 0, this._heard || 0);
-    if (!this._world || !last2 || now - last2 < HIDDEN) return false;
+    const last3 = Math.max(this._beat || 0, this._heard || 0);
+    if (!this._world || !last3 || now - last3 < HIDDEN) return false;
     this._beat = now;
     this._epoch++;
     this._freeze();
@@ -5915,15 +6456,15 @@ var SimpleStatusCard = class extends HTMLElement {
     if (this._trip) {
       this._homed = false;
       const reach2 = this._reaches();
-      const last2 = (!z.on || z.last) && r.width - px < r.width * 0.03, edge = last2 || end - there < Math.max(60, shown * 0.03);
+      const last3 = (!z.on || z.last) && r.width - px < r.width * 0.03, edge = last3 || end - there < Math.max(60, shown * 0.03);
       const late2 = this._late(now), on = late2.find(([a, b]) => there >= a && there <= b), when2 = (k) => this._events.find((e) => e.key === k)?.t;
       const spots = (this._spots || []).filter((s) => !(on && !(when2(s.key) >= on[0] && when2(s.key) <= on[1])));
-      const at3 = last2 ? void 0 : spots.filter((s) => Math.abs(s.x - px) <= reach2.get(s.key)).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
-      const hit = at3 || last2 && !on ? null : on || late2.filter(([a, b]) => px >= X(a) - NEAR3 && px <= X(b) + NEAR3).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px) - Math.abs(X((q[2] + q[3]) / 2) - px))[0];
+      const at3 = last3 ? void 0 : spots.filter((s) => Math.abs(s.x - px) <= reach2.get(s.key)).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+      const hit = at3 || last3 && !on ? null : on || late2.filter(([a, b]) => px >= X(a) - NEAR3 && px <= X(b) + NEAR3).sort((p, q) => Math.abs(X((p[2] + p[3]) / 2) - px) - Math.abs(X((q[2] + q[3]) / 2) - px))[0];
       const all2 = [...spots.map((s) => ({ id: s.key, a: s.x, b: s.x, r: reach2.get(s.key), key: s.key, dot: s.dot })), ...late2.map((l) => ({ id: `late ${l[2]}`, a: X(l[0]), b: X(l[1]), r: NEAR3, late: l }))];
       const under2 = at3 ? all2.find((s) => s.key === at3.key) : hit ? all2.find((s) => s.late === hit) : null;
       const home2 = !under2 && edge;
-      this._reach(this._at, px, r.width, home2 || last2);
+      this._reach(this._at, px, r.width, home2 || last3);
       const stop = this._catch(px, t, under2, all2, home2);
       if (stop && stop.key !== void 0) {
         if (moved && stop.dot) wait(SOONER);
@@ -6244,10 +6785,10 @@ var SimpleStatusCard = class extends HTMLElement {
     if (!this._trail || this._trail.start !== start) this._trail = { start, upto: start + Math.ceil(Math.max(0, w.start + 300 - start) / step) * step, late: [], open: false };
     const tr = this._trail;
     for (let T = tr.upto, n = 0; T <= until2 && n < 300; T += step, n++) {
-      const s = say(w, T, { teach: this._teach }), on = s.loose.length + s.alarm.length > 0, last2 = tr.late[tr.late.length - 1];
-      if (on && tr.open && last2) {
-        last2[1] = T + step / 2;
-        last2[3] = T;
+      const s = say(w, T, { teach: this._teach }), on = s.loose.length + s.alarm.length > 0, last3 = tr.late[tr.late.length - 1];
+      if (on && tr.open && last3) {
+        last3[1] = T + step / 2;
+        last3[3] = T;
       } else if (on) tr.late.push([Math.max(start, T - step / 2), T + step / 2, T, T]);
       tr.open = on;
       tr.upto = T + step;
@@ -6256,8 +6797,8 @@ var SimpleStatusCard = class extends HTMLElement {
   }
   /** Those stretches as the line draws them: the last one runs up to `to` while the screen is amber or red right now. */
   _amber(now, open, to) {
-    const late = this._late(now).map((x) => x.slice()), last2 = late[late.length - 1], { start, end } = this._range(now);
-    if (open && last2 && this._trail.open) last2[1] = to;
+    const late = this._late(now).map((x) => x.slice()), last3 = late[late.length - 1], { start, end } = this._range(now);
+    if (open && last3 && this._trail.open) last3[1] = to;
     else if (open) late.push([Math.max(start, to - (end - start) / 576), to, to, to]);
     return late.map((x) => {
       x[1] = Math.min(x[1], to);
@@ -6307,9 +6848,9 @@ var SimpleStatusCard = class extends HTMLElement {
    * Each is a verb: beside the hour of what was found, a bare "Now" read as when that happened.
    * words: strings, or [html] for a word that is a control of its own.
    */
-  _head(when2, words4, corner, opens = false) {
+  _head(when2, words5, corner, opens = false) {
     const open = `data-act="proof" aria-expanded="${this._view.open === "checked"}"`, low = (s) => s.replace(/^(Every|No|Out )/, (x) => x.toLowerCase());
-    const bits = [...when2 ? [`<b>${esc4(cap(when2))}</b>`] : [], ...words4.filter(Boolean).map((x, i) => {
+    const bits = [...when2 ? [`<b>${esc4(cap(when2))}</b>`] : [], ...words5.filter(Boolean).map((x, i) => {
       if (Array.isArray(x)) return x[0];
       const t = esc4(when2 && !i ? low(x) : x);
       return opens ? `<button ${open}>${t}</button>` : `<span>${t}</span>`;
@@ -6397,7 +6938,10 @@ var SimpleStatusCard = class extends HTMLElement {
       const a = this._found?.areaOf(e);
       return !!a && said.guarded.has(a);
     } });
-    if (live) this._said = said;
+    if (live) {
+      this._unsaid(said, now, off);
+      this._said = said;
+    }
     const away2 = this._trip, seen2 = away2 && live && said.tone === "calm";
     this._next = nx;
     const at2 = away2 && live && this._pick !== null && said.tone !== "alarm" ? this._events.find((e) => e.key === this._pick && !e.going) : null;
@@ -6408,7 +6952,7 @@ var SimpleStatusCard = class extends HTMLElement {
     else if (seen2) [html, s] = this._gone(said, nx, now, o);
     else [html, s] = this._now(said, nx, now, o);
     this._keys = s?.keys || [];
-    const sig = JSON.stringify([live ? said.key : "", away2 ? [away2.from, away2.out, this._pick, this._news.map((e) => e.key)] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key, s?.shot?.act, v.more?.[2]]);
+    const sig = JSON.stringify([live ? said.key : "", away2 ? [away2.from, away2.out, this._pick, this._news.map((e) => e.key)] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key, s?.shot?.act, v.more?.[2], v.open && said.didnt?.map((d) => d.key)]);
     if (sig !== this._sig) {
       this._sig = sig;
       this._goAt = performance.now();
@@ -6571,14 +7115,14 @@ var SimpleStatusCard = class extends HTMLElement {
     if (!one) v.sel = null;
     if (!tr.out) v.open = null;
     const corner = v.open ? ["proof", "Close"] : at2 ? ["now", "Back"] : !tr.out ? ["seen", "Close"] : clear ? ["seen", "Clear"] : null;
-    let words4 = [outSince(tr, tz, o, now)];
-    if (at2) words4 = [this._warm(said, at2.e.t)];
+    let words5 = [outSince(tr, tz, o, now)];
+    if (at2) words5 = [this._warm(said, at2.e.t)];
     else if (tr.out) {
       const st = standing(said, w), sel = v.sel === "lit";
       const blind = said.unseen.length > 1 ? `${said.unseen.length} cameras offline` : said.unseen.length ? "camera offline" : "", lit = st.lit && (this._touches("lit") && !this._stale ? [`<button class="u${sel ? " sel" : ""}" data-act="word" data-k="lit" aria-pressed="${sel}">${esc4(st.lit)}</button>`] : st.lit);
-      words4.push(blind || lit, this._warm(said));
+      words5.push(blind || lit, this._warm(said));
     }
-    let h = this._stale ? this._stood(false, o) : this._head(at2 ? at2.when : "", words4, corner, tr.out && !at2);
+    let h = this._stale ? this._stood(false, o) : this._head(at2 ? at2.when : "", words5, corner, tr.out && !at2);
     h += this._tripTitle(said, now, o, tr.out && !at2);
     if (tr.out && said.busy.length && !at2) h += `<p class="body">${this._parts(said.busy, "body")}</p>`;
     if (v.open === "checked") h += this._checked(said);
@@ -6595,9 +7139,9 @@ var SimpleStatusCard = class extends HTMLElement {
   /** What the home will do, or what the people here usually do, at about the time under the finger. */
   _later(nx, T, o) {
     const w = this._world, near = nx.soon.filter((s) => Math.abs(s.t - T) <= 1200).sort((a, b) => Math.abs(a.t - T) - Math.abs(b.t - T))[0], after = nx.soon.find((s) => s.t > T);
-    const person2 = (s) => s.entity?.startsWith("person."), at2 = (s) => clock(about(s.t), w.tz, { ...o, ampm: false });
+    const person2 = (s) => s.entity?.startsWith("person."), at2 = (s) => clock(about2(s.t), w.tz, { ...o, ampm: false });
     const tell2 = (s) => s.kind === "set" ? `At ${clockWord(s.t, w.tz, { ...o, ampm: false })}, ${s.say}.` : person2(s) ? `${s.say} around ${at2(s)}.` : `Around ${at2(s)}, usually ${s.say}.`;
-    const what = (s) => s.kind === "set" ? `${cap(s.say)}.` : person2(s) ? `${s.say}.` : `Usually ${s.say}.`, when2 = near ? `${near.kind === "set" ? "" : "Around "}${near.kind === "set" ? cap(clockWord(near.t, w.tz, o)) : clock(about(near.t), w.tz, o)}` : clock(T, w.tz, o);
+    const what = (s) => s.kind === "set" ? `${cap(s.say)}.` : person2(s) ? `${s.say}.` : `Usually ${s.say}.`, when2 = near ? `${near.kind === "set" ? "" : "Around "}${near.kind === "set" ? cap(clockWord(near.t, w.tz, o)) : clock(about2(near.t), w.tz, o)}` : clock(T, w.tz, o);
     let h = this._head(when2, [], ["now", "Back"]);
     h += `<h1>${esc4(near ? what(near) : after ? "Nothing is set." : "Nothing more is set.")}</h1>`;
     const nights = near && isNight(near.t, w.tz) ? "nights" : "days";
@@ -6613,10 +7157,10 @@ var SimpleStatusCard = class extends HTMLElement {
    * opens the recording, or the camera. -> { t: the sentence, when: its hours, act: what touching it opens, s: what stands under it }
    */
   _there(e, now, o, lone) {
-    const tz = this._world.tz, list2 = this._trip ? this._events : this._marks, all = this._with ? list2.filter((x) => this._with.includes(x.key)) : [], many = !lone && all.length > 1 && all.includes(e), full = { ...o, now };
+    const tz = this._world.tz, list3 = this._trip ? this._events : this._marks, all = this._with ? list3.filter((x) => this._with.includes(x.key)) : [], many = !lone && all.length > 1 && all.includes(e), full = { ...o, now };
     const shown = many && !this._picOf(e) ? all.filter((x) => this._picOf(x)).pop() || e : e, pic = this._picOf(shown);
     const soon = !pic && shown.pics.some((p) => ours(p) && !isEntity(p) && this._pics.has(p) && this._pics.get(p).url === void 0);
-    const [t, rest] = here(many ? all : [e], !!pic || soon, tz, full), [hour2, own] = caption(shown, tz, o), what = many || lone ? own : rest, at2 = many ? hour2 : "";
+    const [t, rest] = here(many ? all : [e], !!pic || soon, tz, full), [hour3, own] = caption(shown, tz, o), what = many || lone ? own : rest, at2 = many ? hour3 : "";
     const when2 = (many ? all[0] : e).old ? label(many ? all[0] : e, false, tz, full)[0].split(" \xB7 ")[0] : many ? hoursOn(all[0].after || all[0].t, all[all.length - 1].t, now, tz, full) : e.after ? hoursOn(e.after, e.t, now, tz, full) : hourOn(e.t, now, tz, full);
     if (pic) return { t, when: when2, many, act: "", s: { say: "", keys: [], shot: { ...pic, what: own, line: what ? `${at2 ? `<b>${esc4(at2)}</b> ` : ""}${esc4(what)}` : "", open: ours(shown.path), of: shown.key } } };
     const act = ours(e.path) ? ' data-act="event"' : isEntity(e.open) && this._hass.states[e.open] ? ` data-act="open" data-k="${esc4(e.open)}"` : "", line = `${at2 ? `<b>${esc4(at2)}</b> \xB7 ` : ""}${esc4(what)}`;
@@ -6647,10 +7191,10 @@ var SimpleStatusCard = class extends HTMLElement {
     const s = this._said, v = this._view;
     return !!this._lay && !!s?.package && s.tone === "calm" && !this._trip && !this._stale && this._pick === null && this._scrub === null && !v.sel && !!this._parcel(s)?.shot;
   }
-  _parcel(said, then = false) {
-    const p = said.package, e = this._marks.find((m) => m.box && Math.abs(m.box - p.since) < 5), pic = !then && p.camera && this._picOf({ pics: [p.camera] }) || e && this._picOf(e), what = "The picture of the package";
-    if (pic && !this._view.open) return { say: "", keys: [], shot: then ? { ...pic, what, line: "", open: ours(e.path), of: e.key } : { ...pic, what, line: "", open: ours(p.path), act: "package" } };
-    return p.path ? { say: "", keys: [{ label: "See the package", act: "package", quiet: !then }] } : null;
+  _parcel(said, then2 = false) {
+    const p = said.package, e = this._marks.find((m) => m.box && Math.abs(m.box - p.since) < 5), pic = !then2 && p.camera && this._picOf({ pics: [p.camera] }) || e && this._picOf(e), what = "The picture of the package";
+    if (pic && !this._view.open) return { say: "", keys: [], shot: then2 ? { ...pic, what, line: "", open: ours(e.path), of: e.key } : { ...pic, what, line: "", open: ours(p.path), act: "package" } };
+    return p.path ? { say: "", keys: [{ label: "See the package", act: "package", quiet: !then2 }] } : null;
   }
   /**
    * The line over a screen that is not live: the house is being read again, or it is not connected. That is written
@@ -6696,7 +7240,7 @@ var SimpleStatusCard = class extends HTMLElement {
       return p?.shot ? p : { say: `${this._name(one)} ${this._words(one)}`.trim(), keys: one.keys, step: one.step };
     }
     if (v.open === "list") return v.note ? { say: "", keys: [] } : null;
-    const m = this._trip?.out ? null : nx.offer, offer = m ? { label: cap(m.name), move: m.entity, ask: true, quiet: true, does: m.does } : null, unusual = m && `Usually around ${esc4(clock(about(m.t), this._world.tz, { ...o, ampm: false }))}`;
+    const m = this._trip?.out ? null : nx.offer, offer = m ? { label: cap(m.name), move: m.entity, ask: true, quiet: true, does: m.does } : null, unusual = m && `Usually around ${esc4(clock(about2(m.t), this._world.tz, { ...o, ampm: false }))}`;
     if (go) return { say: esc4(said.does), keys: [go] };
     if (offer) return { say: said.does ? esc4(said.does) : unusual, link: ["offer-skip", isNight(now, this._world.tz) ? "Not tonight" : "Not today", m.entity], keys: [offer] };
     if (said.does) return { say: esc4(said.does), keys: [] };
@@ -6789,11 +7333,11 @@ var SimpleStatusCard = class extends HTMLElement {
     const names = [];
     if (live && said.tone !== "alarm" && this._drag === null) {
       const size = (t) => t.length * 6.4, first = nx.first;
-      const list2 = [...(first ? soon.filter((s) => s.say === first.say) : []).slice(0, 1), ...soon.filter((s) => s.say !== first?.say && s.t > (soon.find((x2) => x2.say === first?.say)?.t ?? 0))].map((s) => ({ s, at: s.kind === "set" ? clockWord(s.t, tz, { ...o, ampm: false }) : `around ${clock(about(s.t), tz, { ...o, ampm: false })}`, say: s.say.replace(/^the /, "") }));
-      for (const { i, left } of fit(list2.map((l) => ({ x: share(l.s.t) * width, width: size(`${l.say} ${l.at}`) })), 0, width)) {
-        const wide = size(`${list2[i].say} ${list2[i].at}`), right = left + wide >= width - 1;
+      const list3 = [...(first ? soon.filter((s) => s.say === first.say) : []).slice(0, 1), ...soon.filter((s) => s.say !== first?.say && s.t > (soon.find((x2) => x2.say === first?.say)?.t ?? 0))].map((s) => ({ s, at: s.kind === "set" ? clockWord(s.t, tz, { ...o, ampm: false }) : `around ${clock(about2(s.t), tz, { ...o, ampm: false })}`, say: s.say.replace(/^the /, "") }));
+      for (const { i, left } of fit(list3.map((l) => ({ x: share(l.s.t) * width, width: size(`${l.say} ${l.at}`) })), 0, width)) {
+        const wide = size(`${list3[i].say} ${list3[i].at}`), right = left + wide >= width - 1;
         names.push(right ? [width - wide, width] : [left, left + wide]);
-        m += `<div class="name${right || !left ? "" : " mid"}" style="${right ? "right:0" : left ? `left:${(left + wide / 2).toFixed(0)}px` : "left:0"}">${esc4(list2[i].say)} <s>${esc4(list2[i].at)}</s></div>`;
+        m += `<div class="name${right || !left ? "" : " mid"}" style="${right ? "right:0" : left ? `left:${(left + wide / 2).toFixed(0)}px` : "left:0"}">${esc4(list3[i].say)} <s>${esc4(list3[i].at)}</s></div>`;
       }
     }
     this._set(root.querySelector(".marks"), m);
@@ -6865,33 +7409,33 @@ var SimpleStatusCard = class extends HTMLElement {
       ...now === null ? [] : [{ t: now, x: px(now), now: true, ord: 3 * amber.length }]
     ].sort((p, q) => p.t - q.t || p.ord - q.ord);
     for (const p of pts) p.to = wide(p.t);
-    const list2 = pts.filter((p) => p.t >= a && p.t <= b), is = (p) => p.ev !== void 0, within = (e, m2) => e.ord === 3 * m2.am + 1;
+    const list3 = pts.filter((p) => p.t >= a && p.t <= b), is = (p) => p.ev !== void 0, within = (e, m2) => e.ord === 3 * m2.am + 1;
     const gap = (p, q) => !p ? a <= start && is(q) ? lead : 0 : !q ? b >= end && is(p) ? tail : 0 : is(p) && is(q) ? apart3 : p.now || q.now ? is(p) || is(q) ? clear : 0 : !is(p) && !is(q) ? p.am === q.am ? WIDE : 4 : (is(p) ? within(p, q) : within(q, p)) ? apart3 - 4 : apart3 / 2;
-    if (list2.length) {
+    if (list3.length) {
       const gaps = [];
-      for (let i2 = 0; i2 <= list2.length; i2++) gaps.push(gap(list2[i2 - 1], list2[i2]));
-      let last2 = list2.length - 1;
-      while (last2 >= 0 && !is(list2[last2])) last2--;
-      if (b >= end && last2 >= 0 && last2 < list2.length - 1) gaps[last2 + 1] = Math.max(gaps[last2 + 1], tail - gaps.slice(last2 + 2).reduce((p, q) => p + q, 0));
+      for (let i2 = 0; i2 <= list3.length; i2++) gaps.push(gap(list3[i2 - 1], list3[i2]));
+      let last3 = list3.length - 1;
+      while (last3 >= 0 && !is(list3[last3])) last3--;
+      if (b >= end && last3 >= 0 && last3 < list3.length - 1) gaps[last3 + 1] = Math.max(gaps[last3 + 1], tail - gaps.slice(last3 + 2).reduce((p, q) => p + q, 0));
       const need = gaps.reduce((p, q) => p + q, 0), free = gaps[0] + gaps[gaps.length - 1];
       if (need > FILL * width && need > free) {
         const cut2 = Math.max(0, FILL * width - free) / (need - free);
         for (let i2 = 1; i2 < gaps.length - 1; i2++) gaps[i2] *= cut2;
       }
       const x = z.pin.x * (width / (z.pin.w || width));
-      let i = z.pin.key !== void 0 ? list2.findIndex((p) => is(p) && things[p.ev].key === z.pin.key) : -1;
+      let i = z.pin.key !== void 0 ? list3.findIndex((p) => is(p) && things[p.ev].key === z.pin.key) : -1;
       if (i < 0 && z.pin.t !== void 0) {
-        i = list2.findIndex((p2) => p2.t > z.pin.t);
-        if (i < 0) i = list2.length;
-        const g2 = gaps[i], p = list2[i - 1], q = list2[i], left = Math.max(0, x - (p ? p.to : 0)), right = Math.max(0, (q ? q.to : width) - x), of2 = left + right;
-        list2.splice(i, 0, { t: clip(z.pin.t), x: px(clip(z.pin.t)), to: x });
+        i = list3.findIndex((p2) => p2.t > z.pin.t);
+        if (i < 0) i = list3.length;
+        const g2 = gaps[i], p = list3[i - 1], q = list3[i], left = Math.max(0, x - (p ? p.to : 0)), right = Math.max(0, (q ? q.to : width) - x), of2 = left + right;
+        list3.splice(i, 0, { t: clip(z.pin.t), x: px(clip(z.pin.t)), to: x });
         gaps.splice(i, 1, ...!p ? [0, Math.max(0, g2 - x)] : !q ? [Math.max(0, g2 - (width - x)), 0] : of2 ? [g2 * left / of2, g2 * right / of2] : [g2 / 2, g2 / 2]);
       }
-      spread(list2.map((p) => p.to), gaps, width, i >= 0 ? { i, x, tight: TIGHT } : null).forEach((v, j) => {
-        list2[j].to = v;
+      spread(list3.map((p) => p.to), gaps, width, i >= 0 ? { i, x, tight: TIGHT } : null).forEach((v, j) => {
+        list3[j].to = v;
       });
     }
-    const all = [{ t: start, x: 0, to: wide(start) }, ...pts.filter((p) => p.t < a), { t: a, x: px(a), to: 0 }, ...list2, { t: b, x: px(b), to: width }, ...pts.filter((p) => p.t > b), { t: end, x: width, to: wide(end) }];
+    const all = [{ t: start, x: 0, to: wide(start) }, ...pts.filter((p) => p.t < a), { t: a, x: px(a), to: 0 }, ...list3, { t: b, x: px(b), to: width }, ...pts.filter((p) => p.t > b), { t: end, x: width, to: wide(end) }];
     const ev = [], am = amber.map(() => [0, 0]), xs = [];
     for (const p of all) {
       const to = was2 ? place(was2.ts, was2.xs, p.t) + ease(m) * (p.to - place(was2.ts, was2.xs, p.t)) : p.to, v = p.x + k * (to - p.x);
@@ -6913,8 +7457,8 @@ var SimpleStatusCard = class extends HTMLElement {
     }
     return out;
   }
-  _under(list2, width, seen2) {
-    return list2.map(({ x, text: text2 }) => `<span class="${x >= width ? "last" : ""}" style="${x >= width ? "right:0" : `left:${(x / width * 100).toFixed(2)}%`};opacity:${seen2.toFixed(2)}">${esc4(text2)}</span>`).join("");
+  _under(list3, width, seen2) {
+    return list3.map(({ x, text: text2 }) => `<span class="${x >= width ? "last" : ""}" style="${x >= width ? "right:0" : `left:${(x / width * 100).toFixed(2)}%`};opacity:${seen2.toFixed(2)}">${esc4(text2)}</span>`).join("");
   }
   /** Where the finger is on the line, px (null: none is). */
   _finger(width = this._box.width) {
@@ -7017,10 +7561,32 @@ var SimpleStatusCard = class extends HTMLElement {
     const e = l[chosen];
     line.setAttribute("aria-valuetext", !live ? clock(T, w.tz, o) : e ? label(e, false, w.tz, { ...o, now }).join(", ") : `Now, ${clock(now, w.tz, o)}`);
   }
-  /** "All is well." unfolded: what was looked at, and what it showed. */
-  _checked(said) {
+  /** What did not happen, and why (see didnt): asked when what was checked is opened, and anew while it stays open. A moment later it leads the list: it is what a finger came for, and a low screen shows the first lines only. */
+  _unsaid(said, now, off) {
+    const x = this._why ||= { at: 0, rows: [], busy: false, open: false }, w = this._world, open = this._view.open === "checked", fresh2 = open && !x.open;
+    x.open = open;
+    if (!open || off || said.tone === "alarm") return;
+    if (fresh2 && now - x.at > 30) x.rows = [];
+    if (!x.busy && now - x.at > 30) {
+      x.busy = true;
+      didnt(this._hass, w, { now, loose: said.loose, home: !said.away, guarded: said.guarded, h12: w.opts.h24 !== true }).catch(() => []).then((rows) => {
+        x.busy = false;
+        x.at = Date.now() / 1e3;
+        if (rows.length || x.rows.length) {
+          x.rows = rows;
+          this._refresh();
+        }
+      });
+    }
+    said.didnt = x.rows.filter((r) => still(w, r, now, this._hass.states));
+  }
+  _missing(said) {
+    return (said.didnt || []).map((d) => `<li class="${d.no ? "no" : ""}"><em>${d.no ? "!" : "\xB7"}</em><span>${this._bits([{ t: d.what, k: d.key, no: d.no }, `${d.text}${d.why ? `: ${d.why}` : ""}`], !this._stale)}</span></li>`).join("");
+  }
+  /** "All is well." unfolded: what was looked at, and what it showed. apart: what did not happen is put where the look wants it. */
+  _checked(said, apart3 = false) {
     const live = !this._stale;
-    let h = `<ul class="list">`;
+    let h = `<ul class="list">${apart3 ? "" : this._missing(said)}`;
     if (said.people && (!said.who || /^\d/.test(said.who))) h += `<li><em>\xB7</em><span>${esc4(said.people)}</span></li>`;
     for (const r of said.checked) {
       if (r.name === "Inside" || r.name === "Seen" || r.name === "In order" && !r.ok && !r.more?.length) continue;
@@ -7184,6 +7750,7 @@ var SimpleStatusCard = class extends HTMLElement {
   /** One call of a fix, as a service of Home Assistant. */
   _call(c) {
     const hass = this._hass, u = this._world.byKey.get(c.key), e = c.entity;
+    if (c.how === "on") return c.scene ? hass.callService("scene", "turn_on", { entity_id: c.scene }) : hass.callService("light", "turn_on", { entity_id: c.lamps });
     if (c.how === "lock") return hass.callService("lock", "lock", { entity_id: e });
     if (c.how === "shut") return e.startsWith("valve.") ? hass.callService("valve", "close_valve", { entity_id: e }) : hass.callService("homeassistant", "turn_off", { entity_id: e });
     if (c.how === "close") return e.startsWith("valve.") ? hass.callService("valve", "close_valve", { entity_id: e }) : hass.callService("cover", "close_cover", { entity_id: e });
@@ -7213,7 +7780,7 @@ var SimpleStatusCard = class extends HTMLElement {
     v.waits.push(x);
     for (const c of x.calls) {
       const u = w.byKey.get(c.key);
-      if (u) w.pressed(u, Date.now() / 1e3);
+      if (u && c.how !== "on") w.pressed(u, Date.now() / 1e3);
       Promise.resolve().then(() => this._call(c)).then(() => {
         c.until = performance.now() + patience([c]) * 1e3;
       }, () => {
@@ -7453,7 +8020,7 @@ function entitiesOf(r) {
   for (const e of r?.entities || []) out[e.ei] = { entity_id: e.ei, device_id: e.di, area_id: e.ai, labels: e.lb || [], translation_key: e.tk, platform: e.pl, entity_category: e.ec !== void 0 ? cats[e.ec] : void 0, name: e.en, hidden: e.hb, has_entity_name: e.hn, display_precision: e.dp, icon: e.ic };
   return out;
 }
-var byKey = (list2, key2) => Object.fromEntries((list2 || []).map((x) => [x[key2], x]));
+var byKey = (list3, key2) => Object.fromEntries((list3 || []).map((x) => [x[key2], x]));
 var House = class {
   /** changed(): something of the house is new (called at most every quarter of a second). */
   constructor(link, changed = () => {
@@ -7696,12 +8263,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 var ICON = { calm: "mdi:check-circle-outline", note: "mdi:alert-circle-outline", alarm: "mdi:alert" };
 var NAME = "Simple Status now";
-var AGAIN3 = [5, 10, 20, 40, 60];
+var AGAIN4 = [5, 10, 20, 40, 60];
 var SETTLE5 = 2e3;
 var short2 = (s, n = 255) => s.length > n ? `${s.slice(0, n - 1)}\u2026` : s;
 function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "", dir = null, dry = false, log = () => {
 }, said = () => {
-}, Socket = globalThis.WebSocket, fetch = globalThis.fetch, again = AGAIN3, settle = SETTLE5 } = {}) {
+}, Socket = globalThis.WebSocket, fetch = globalThis.fetch, again = AGAIN4, settle = SETTLE5 } = {}) {
   const file = dir ? path.join(dir, "kept.json") : null;
   let had = {};
   if (file) try {
@@ -7732,7 +8299,7 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
     }
   });
   const card = new (customElements.get("simple-status-card"))();
-  let stopped = false, link = null, house = null, last2 = null, sent = "", sending = false, owed = false, flight = null, retry = null, calm2 = null, opts = null, first, gaveUp, timer = null, looking = null;
+  let stopped2 = false, link = null, house = null, last3 = null, sent = "", sending = false, owed = false, flight = null, retry = null, calm2 = null, opts = null, first, gaveUp, timer = null, looking = null;
   const ready = new Promise((ok) => {
     first = ok;
   }), refused = new Promise((ok) => {
@@ -7743,12 +8310,12 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
     if (!r.ok) throw new Error(`Home Assistant answered ${r.status}`);
   });
   async function write(force = false) {
-    if (!last2 || stopped) return;
+    if (!last3 || stopped2) return;
     if (sending) {
       owed ||= force;
       return;
     }
-    const body = bodyOf(last2);
+    const body = bodyOf(last3);
     if (body === sent && !force) return;
     if (dry) {
       sent = body;
@@ -7766,7 +8333,7 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
     }
     sending = false;
     flight = null;
-    if (stopped) return;
+    if (stopped2) return;
     if (!done) {
       if (link?.open) {
         retry = setTimeout(() => write(true), 5e3);
@@ -7776,15 +8343,15 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
     }
     const more = owed;
     owed = false;
-    if (more || bodyOf(last2) !== sent) write(more);
+    if (more || bodyOf(last3) !== sent) write(more);
   }
   card.addEventListener("simple-status-report", (e) => {
-    last2 = e.detail;
-    log(`${last2.state}${[last2.people, last2.detail, last2.next].filter(Boolean).map((x) => `  \xB7  ${x}`).join("")}`);
-    said(last2);
-    first(last2);
+    last3 = e.detail;
+    log(`${last3.state}${[last3.people, last3.detail, last3.next].filter(Boolean).map((x) => `  \xB7  ${x}`).join("")}`);
+    said(last3);
+    first(last3);
     clearTimeout(calm2);
-    if (last2.tone === "alarm" || !settle) write();
+    if (last3.tone === "alarm" || !settle) write();
     else {
       calm2 = setTimeout(write, settle);
       calm2.unref?.();
@@ -7793,7 +8360,7 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
   async function follow() {
     const l = link;
     const found = await options(l, dashboard);
-    if (l !== link || stopped) return;
+    if (l !== link || stopped2) return;
     if (!found.where && found.unsure) {
       clearTimeout(looking);
       looking = setTimeout(() => follow().catch(() => {
@@ -7811,7 +8378,7 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
     link = new Link(url, token, { Socket });
     await link.connect();
     const l = link, h = house = new House(l, () => {
-      if (l === link && !stopped) card.hass = h.hass();
+      if (l === link && !stopped2) card.hass = h.hass();
     });
     log(`Connected to Home Assistant${l.version ? ` ${l.version}` : ""}.`);
     await h.read();
@@ -7826,10 +8393,10 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
       card.connectedCallback();
     }
     card.hass = h.hass();
-    if (last2) {
+    if (last3) {
       sent = "";
       clearTimeout(calm2);
-      if (last2.tone === "alarm" || !settle) write(true);
+      if (last3.tone === "alarm" || !settle) write(true);
       else {
         calm2 = setTimeout(() => write(true), settle);
         calm2.unref?.();
@@ -7837,32 +8404,32 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
     }
     await l.closed;
     h.stop();
-    if (!stopped) {
+    if (!stopped2) {
       card.hass = h.hass(false);
       log("The connection to Home Assistant closed.");
     }
   }
   (async () => {
-    for (let n = 0; !stopped; ) {
+    for (let n = 0; !stopped2; ) {
       const began = Date.now();
       try {
         await once();
       } catch (e) {
         if (e instanceof Refused) {
           log(`Home Assistant does not accept the token (${e.message}). Stopping.`);
-          stopped = true;
+          stopped2 = true;
           gaveUp();
           break;
         }
-        if (!stopped) log(`Not connected: ${e.message}`);
+        if (!stopped2) log(`Not connected: ${e.message}`);
         link?.close();
         house?.stop();
-        if (house && !stopped && card.isConnected) try {
+        if (house && !stopped2 && card.isConnected) try {
           card.hass = house.hass(false);
         } catch (_) {
         }
       }
-      if (stopped) break;
+      if (stopped2) break;
       n = Date.now() - began > 12e4 ? 0 : n + 1;
       await new Promise((ok) => {
         timer = setTimeout(ok, again[Math.min(n, again.length) - 1] * 1e3 || 1e3);
@@ -7876,8 +8443,8 @@ function run({ url, api, token, sensor = "sensor.simple_status", dashboard = "",
     refused,
     /** Stop. gone: also say that the sensor no longer speaks (a sentence nobody keeps true must not stand). */
     async stop(gone2 = true) {
-      if (stopped && !link) return;
-      stopped = true;
+      if (stopped2 && !link) return;
+      stopped2 = true;
       clearTimeout(timer);
       clearTimeout(looking);
       clearTimeout(retry);

@@ -135,10 +135,10 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
   const all = (card, said, now, html) => {
     const n = card._next?.first, news = card._news || [], trip = card._trip;
     const why = said.tone === "note" ? plain(of(html, "why")).split(/(?<=\.) /).slice(1) : [], body = lines(html), on_ = card._sub.words.filter((w) => !/^Out |^since /.test(plain(w)));
-    const rows = card._checked(said).replace(/^<ul class="list">|<\/ul>$/g, "").replace(/ · /g, ", ").replace(/\.<\/span><\/li>/g, "</span></li>");
+    const rows = card._checked(said, true).replace(/^<ul class="list">|<\/ul>$/g, "").replace(/ · /g, ", ").replace(/\.<\/span><\/li>/g, "</span></li>");
     const next = n && !trip?.out && said.tone === "calm" ? `${esc(cap(n.say))} ${/^around /.test(n.at) ? "" : "at "}${n.at}` : "", put = trip && news.length && said.tone === "calm" ? `<button class="u" data-act="seen">Clear what is new</button>` : lies(card) ? `<button class="u" data-act="seen">Put the picture of the package away</button>` : trip && news.length ? `<button class="u" data-act="fresh">${bare(plain(card._tripTitle(said, now, { h12: true })))}</button>` : "";
     const away = put && said.tone === "note" && trip && !news.some((e) => e.going) ? `<button class="u" data-act="seen">Clear what is new</button>` : "";
-    return `<ul class="list">${[...why, ...body, body.length || said.tone === "note" ? cap(join(on_)) : ""].map((x) => li(bare(x))).join("")}${rows}${li(next)}${li(put)}${li(away)}</ul>`;
+    return `<ul class="list">${why.map((x) => li(bare(x))).join("")}${card._missing(said)}${[...body, body.length || said.tone === "note" ? cap(join(on_)) : ""].map((x) => li(bare(x))).join("")}${rows}${li(next)}${li(put)}${li(away)}</ul>`;
   };
   /** The newest thing of a time out, as it is shown at rest: its hour and what the camera saw, for the grey line, and its picture. */
   const last = (card, now, o) => {
@@ -161,7 +161,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     const head = h1(h) + und(this, grey);
     if (v.note && !v.open && !v.sel && s && !s.shot && !s.keys?.length && !s.step) { const l = news.length ? last(this, now, o) : null; if (l?.shot) return [head, { ...s, shot: l.shot }]; } // (a word about what was just done takes no picture away)
     if (v.open !== "checked") return [head, news.length && !this.hasAttribute("own") && !this._stale && !news.some((e) => e.going) && !s?.keys?.length && !s?.step ? { say: "", keys: [], ...s, link: ["seen", "Clear"] } : s]; // (where no flick is: the word)
-    return [head + all(this, said, now, h), s?.keys?.length || s?.step ? s : null];
+    return [head + all(this, said, now, h), s?.keys?.length || s?.step || /^didnt:/.test(v.sel || "") ? s : null];
   };
   P._now = function (said, nx, now, o) {
     const was = _now.call(this, said, nx, now, o), h = was[0], v = this._view, x = this._sub, held = !!x.when; let s = was[1];
@@ -176,7 +176,7 @@ const more = opens ? `<button class="more${open ? " up" : ""}" ${at}></button>` 
     const head = h1(h) + und(this, first(grey), !this._stale && !held);
     if (v.open === "list") return [head + this._list(said), s];
     if (v.open !== "checked") return [head, s];
-    return [head + all(this, said, now, h), s?.keys?.length || s?.step ? s : null];
+    return [head + all(this, said, now, h), s?.keys?.length || s?.step || /^didnt:/.test(v.sel || "") ? s : null];
   };
   /** A moment of the line: the same three. The grey line begins with its hour. */
   P._earlier = function (said, T, now, o, held, at) {

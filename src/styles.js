@@ -103,7 +103,7 @@ button.go:active { transform: scale(.985); }
 .knob.lens { top: 16.5px; width: 39px; height: 39px; margin-left: -19.5px; background: transparent; box-shadow: 0 0 0 1.5px var(--ink); }
 .knob.lens.small { top: 23.5px; width: 25px; height: 25px; margin-left: -12.5px; } .ev.sel.held:not(.hole) { box-shadow: 0 0 0 2.5px var(--bg); } .ev.held { scale: 1.1; } .ev.bare.held { scale: 1.3; } .ev.bare.old.held { scale: 1.8; } /* (one ring, the knob's: what is shown is larger) */
 
-.list { margin: 8px 0 0; padding: 0; list-style: none; }
+.list { margin: 8px 0 0; padding: 0; list-style: none; text-wrap: pretty; }
 .list li { display: grid; grid-template-columns: 20px 1fr; align-items: baseline; padding: 3.5px 0; font-size: 14px; line-height: 20px; color: var(--soft); }
 .list li em { font-style: normal; color: var(--soft); }
 /* What is not as it should be has the colour of a warning, its name too, and only that much of the row: not the good news beside it. */

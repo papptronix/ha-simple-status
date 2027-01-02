@@ -27,6 +27,8 @@ export const MOMENTS = {
   R: { now: at("2026-02-12T03:10:00Z"), title: "Home: a room without power", dark: true },     // Wednesday 9:10 PM
   S: { now: at("2026-02-11T17:20:00Z"), title: "Out: the heating failed", dark: false },
   T: { now: at("2026-02-11T20:50:00Z"), title: "Out: a door open since 1 PM", dark: false },
+  U: { now: at("2026-02-11T01:40:00Z"), title: "Home: two lights that did not come on", dark: true }, // Tuesday 7:40 PM
+  V: { now: at("2026-02-11T04:50:00Z"), title: "Two loose ends, and why", dark: true },    // Tuesday 10:50 PM
   W: { now: at("2026-02-12T03:00:00Z"), title: "Out: lights, and a camera offline", dark: true },
   X: { now: at("2026-02-11T20:50:00Z"), title: "Out: small things", dark: false },
   Y: { now: at("2026-02-12T03:10:00Z"), title: "A home with much in it", dark: true },         // Wednesday 9:10 PM
@@ -83,6 +85,34 @@ const FULL = {
   ...sensors("carbon_monoxide", "co", [["hall", "Hall carbon monoxide alarm", "hall"]]),
   "light.dining_room": ["Dining room", "dining_room", {}, "off"], "light.nursery": ["Nursery", "nursery", {}, "off"], "light.basement": ["Basement", "basement", {}, "off"],
 };
+// Automations, for the moments where one of them did not do what it usually does. runs: what Home Assistant keeps of its last ones: [minutes ago, what set it off, what its conditions came to].
+const state = (entity_id, state, more) => ({ condition: "state", entity_id, state, ...more });
+const RULES = {
+  U: {
+    "automation.office_lights": { name: "Office lights on motion", near: ["light.office", "office"], config: { triggers: [{ trigger: "state", entity_id: "binary_sensor.office_motion", to: "on" }], conditions: [state("input_boolean.guest_mode", "off")], actions: [{ action: "light.turn_on", target: { area_id: "office" } }] },
+      runs: [[3, "state of binary_sensor.office_motion", { "condition/0": { result: false }, "condition/0/entity_id/0": { result: false, state: "on", wanted_state: "off" } }]] },
+    "automation.evening_lights": { name: "Evening lights", near: ["light.living_room", "living_room"], off: 20, config: { triggers: [{ trigger: "sun", event: "sunset" }], actions: [{ action: "light.turn_on", target: { entity_id: ["light.living_room"] }, data: { brightness_pct: 60 } }] }, runs: [1, 2, 3].map((d) => [d * 1440 + 124 + d, "sunset", { "action/0": undefined }, "finished"]) }, // on each of the last days it did
+  },
+  V: {
+    "automation.lock_up": { name: "Lock up at 10:30 PM", near: ["lock.back_door", "lock.front_door"], config: { triggers: [{ trigger: "time", at: "22:30:00" }], conditions: [{ condition: "template", value_template: "{{ is_state('input_boolean.movie_night', 'off') }}" }], actions: [{ action: "lock.lock", target: { entity_id: ["lock.front_door", "lock.back_door"] } }] },
+      runs: [[20, "time", { "condition/0": { result: false, entities: ["input_boolean.movie_night"] } }]] },
+    "automation.garage_lights_off": { name: "Garage lights off when empty", near: ["light.garage", "garage"], config: { triggers: [{ trigger: "state", entity_id: "binary_sensor.garage_motion", to: "off", for: "00:10:00" }], actions: [{ action: "light.turn_off", target: { area_id: "garage" } }] }, runs: [] },
+  },
+};
+const HELPERS = {
+  U: { "binary_sensor.office_motion": ["Office motion", "office", { device_class: "motion" }, "off"], "input_boolean.guest_mode": ["Guest mode", null, {}, "on"] },
+  V: { "input_boolean.movie_night": ["Movie night", null, {}, "on"] },
+};
+/** What Home Assistant answers an administrator who asks about these. */
+function asked(key, now, msg) {
+  const all = Object.entries(RULES[key] || {}), iso = (t) => new Date(t * 1000).toISOString(), named = (e) => RULES[key]?.[e];
+  const runs = all.flatMap(([e, r]) => r.runs.map(([ago, trigger, found, how = "failed_conditions"], i) => ({ domain: "automation", item_id: e.split(".")[1], run_id: `${e}-${i}`, state: "stopped", script_execution: how, trigger, last_step: Object.keys(found).pop(), timestamp: { start: iso(now - ago * 60), finish: iso(now - ago * 60) }, found, config: r.config })));
+  if (msg.type === "trace/list") return runs.filter((r) => r.domain === msg.domain).map(({ found, config, ...r }) => r);
+  if (msg.type === "trace/get") { const { found, ...r } = runs.find((x) => x.run_id === msg.run_id); return { ...r, trace: Object.fromEntries(Object.entries(found).map(([path, result]) => [path, [{ path, timestamp: r.timestamp.start, result }]])) }; }
+  if (msg.type === "automation/config") return { config: named(msg.entity_id).config };
+  if (msg.type === "search/related") { const l = all.filter(([, r]) => r.near.includes(msg.item_id)).map(([e]) => e); return l.length ? { automation: l } : {}; }
+  return null;
+}
 /** The card's options for this home. */
 export const OPTIONS = {
   type: "custom:simple-status-card",
@@ -144,12 +174,16 @@ function moment(key, now, ev, log) {
   const put = (e, t, s, a) => { ev[e] = (ev[e] || []).filter((r) => r[0] < t); ev[e].push([t, s, a]); };
   for (const [e, rows] of Object.entries(ev)) ev[e] = rows.filter((r) => r[0] <= now);
   const cut = log.filter((r) => r.when <= now); log.length = 0; log.push(...cut);
-  if (key === "B") {
+  for (const [e, r] of Object.entries(RULES[key] || {})) if (r.off) put(e, now - r.off * H, "off"); // somebody switched this rule off
+  if (key === "U") { // the living room, dark since last night
+    ev["light.living_room"] = ev["light.living_room"].filter((r) => r[0] < t0(now)); ev["binary_sensor.office_motion"] = [[now - 180, "on"], [now - 60, "off"]];
+  }
+  if (key === "B" || key === "V") {
     put("lock.back_door", now - 80 * 60, "unlocked");
     ev["binary_sensor.garage_motion"].push([now - 41 * 60, "on"], [now - 39 * 60, "off"]);
     put("light.garage", now - 40 * 60, "on");
-    put("camera.side", midnight(now, TZ) + 15 * H, "unavailable");
-    put("sensor.back_door_battery", now - 5 * H, "8");
+    if (key === "B") { put("camera.side", midnight(now, TZ) + 15 * H, "unavailable"); put("sensor.back_door_battery", now - 5 * H, "8"); }
+    else ev["binary_sensor.garage_motion"] = [...ev["binary_sensor.garage_motion"].slice(0, -1), [now - 40 * 60 + 20, "unavailable"]]; // seen once more, then silent
     while (log.length && log[log.length - 1].when > now - 6 * H) log.pop(); // nobody has said good night yet
   }
   if (key === "C") { put("binary_sensor.package", now - 20 * 60, "on"); put("sensor.robot_progress", now - 60, "62"); }
@@ -252,7 +286,7 @@ function moment(key, now, ev, log) {
 
 /** The home at one of the moments, as Home Assistant would hand it to a card. */
 export function makeHome(key = "A") {
-  const { now, dark } = MOMENTS[key] || MOMENTS.A, { ev, log, start } = history(now), things = { ...THINGS, ...(EXTRA[key] || (full(key) ? FULL : {})) };
+  const { now, dark } = MOMENTS[key] || MOMENTS.A, { ev, log, start } = history(now), things = { ...THINGS, ...(EXTRA[key] || (full(key) ? FULL : {})), ...HELPERS[key], ...Object.fromEntries(Object.entries(RULES[key] || {}).map(([e, r]) => [e, [r.name, null, { id: e.split(".")[1] }, "on"]])) };
   moment(key, now, ev, log);
   const states = {}, entities = {}, areas = {};
   for (const [id, name] of Object.entries({ ...AREAS, ...(full(key) ? MORE_AREAS : {}) })) areas[id] = { area_id: id, name };
@@ -296,6 +330,7 @@ export function makeHome(key = "A") {
       }
       if (ev.seen && msg.type === "best_nest/captions") return { captions: Object.fromEntries(ev.seen.filter((x) => x.said).map((x) => [`${x.day}/${x.base}`, x.said])) };
       if (ev.seen && msg.type === "auth/sign_path") { const x = ev.seen.find((r) => msg.path.includes(`/${r.base}.`)); if (!x) throw new Error("not found"); return { path: `/demo/${x.pic}.svg?authSig=demo` }; }
+      const answer = asked(key, now, msg); if (answer) return answer;
       throw new Error(`unknown command ${msg.type}`);
     },
   };
@@ -314,7 +349,7 @@ export function act(states, domain, service, data, now) {
   if (domain === "vacuum" && service === "pause") for (const e of ids) set(e, "paused");
   if (domain === "media_player" && service === "media_play") for (const e of ids) set(e, "playing");
   if (domain === "climate" && service === "set_temperature") for (const e of ids) set(e, out[e]?.state, Object.fromEntries(["temperature", "target_temp_low", "target_temp_high"].filter((k) => data[k] !== undefined).map((k) => [k, data[k]]))); // (in Auto: its two targets)
-  if (domain === "homeassistant" && service === "turn_on") for (const e of ids) set(e, "on");
+  if ((domain === "homeassistant" || domain === "light") && service === "turn_on") for (const e of ids) set(e, "on");
   if (domain === "climate" && service === "set_hvac_mode") for (const e of ids) set(e, data.hvac_mode);
   if (domain === "climate" && service === "set_fan_mode") for (const e of ids) set(e, out[e]?.state, { fan_mode: data.fan_mode });
   if (domain === "input_text" && service === "set_value") for (const e of ids) set(e, String(data.value));

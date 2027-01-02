@@ -14,11 +14,11 @@ try:
     with sync_playwright() as p:
         b = p.webkit.launch()
 
-        def shot(moment, w, h, card, touch=None, bar=True, pick=None, drag=None, look="one-line", caret=None):
+        def shot(moment, w, h, card, touch=None, bar=True, pick=None, drag=None, look="one-line", caret=None, then=None):
             pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=2)
             pg.goto(f"http://127.0.0.1:8097/demo/?s={moment}&bare=1&own&look={look}&height={card}px")
             pg.wait_for_selector("simple-status-card h1")
-            dark = moment in "ABDGMNQYZ"
+            dark = moment in "ABDGMNQUVYZ"
             pg.wait_for_timeout(300)
             tint = pg.evaluate("getComputedStyle(document.querySelector('hui-view-background')).backgroundColor")  # (a page of the card's own: all of it is its paper)
             if bar:
@@ -40,6 +40,9 @@ try:
             if caret == "open":  # all that was checked
                 pg.locator("simple-status-card .more").first.click()
                 pg.wait_for_timeout(700)
+            if then:  # and one line of it touched
+                pg.locator(f"simple-status-card .list [data-k='{then}']").first.click()
+                pg.wait_for_timeout(700)
             png = pg.screenshot()
             pg.close()
             return png
@@ -56,6 +59,9 @@ try:
 
         # What one sentence holds: a home with much in it, calm; the same with the caret tapped; and at bedtime with two loose ends and a silent sensor.
         fan(b, [shot("Y", 390, 790, 700, caret="ring"), shot("Y", 390, 790, 700, caret="open"), shot("Z", 390, 790, 700, caret="open")], HERE / "checked.png")
+
+        # Why something did not happen: two lights, one of them touched, and two loose ends at bedtime.
+        fan(b, [shot("U", 390, 790, 700, caret="open"), shot("U", 390, 790, 700, caret="open", then="didnt:on:lights:office"), shot("V", 390, 790, 700, caret="open")], HERE / "why.png")
 
         fan(b, [shot("F", 390, 790, 700), shot("E", 390, 790, 700), shot("H", 390, 790, 700)], HERE / "away.png")
 

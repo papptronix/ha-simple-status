@@ -5,6 +5,7 @@
 // the browser from those (engine: world, usual, facts, say, next).
 import { clock, clockWord, hourOf, hoursOn, hourOn, local, midnight, nextDay, since, wall } from "./clock.js";
 import { dayStart, fit, homeBand } from "./day.js";
+import { didnt, still } from "./didnt.js";
 import { outKey, quietNow } from "./quiet.js";
 import { mind } from "./finger.js";
 import { causes, daysBefore, homeOf, keepUp, learnMoves, load, look, lookBack, noteRuns, present, recordings, shape, watched } from "./data.js";
@@ -903,7 +904,7 @@ class SimpleStatusCard extends HTMLElement {
     const said = say(w, Math.min(T, now), { live, alone: live ? !!this._trip?.out : !!this._trip, inside: live && this._events.some((e) => e.going), teach: this._teach, upkeep: live ? upkeep(homeOf(hass), this._found, w.opts) : [], doubt: this._doubt, past: this._past, warm: false });
     // (Whose habits: this screen's own person's, where they have some. Nothing is offered in a room that is guarded.)
     const nx = finger && this._next ? this._next : next(w, now, { schedule: w.opts.schedule, found: this._moves || [], skip: this._teach.skip, h12, me: hass.user?.id || null, kept: (e) => { const a = this._found?.areaOf(e); return !!a && said.guarded.has(a); } });
-    if (live) this._said = said;
+    if (live) { this._unsaid(said, now, off); this._said = said; }
     const away = this._trip, seen = away && live && said.tone === "calm"; // a loose end or a danger comes first
     this._next = nx;
 
@@ -917,7 +918,7 @@ class SimpleStatusCard extends HTMLElement {
     // A tap counts only once the screen under it has settled: what is said, what is touched or opened, and what the
     // buttons would do. (Not how long a thing has lasted: that changes every minute and is no new screen.)
     this._keys = s?.keys || [];
-    const sig = JSON.stringify([live ? said.key : "", away ? [away.from, away.out, this._pick, this._news.map((e) => e.key)] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key, s?.shot?.act, v.more?.[2]]);
+    const sig = JSON.stringify([live ? said.key : "", away ? [away.from, away.out, this._pick, this._news.map((e) => e.key)] : 0, live ? v.sel : "", v.open, off, this._keys.map((k) => [k.label, k.calls, k.move, k.act]), s?.step?.entity, held?.key, s?.shot?.act, v.more?.[2], v.open && said.didnt?.map((d) => d.key)]);
     if (sig !== this._sig) { this._sig = sig; this._goAt = performance.now(); v.armed = null; }
     // Full ink is live, faded is not: the past on the line, and a screen that stands where the house was last heard. Danger stays red.
     const how = [dark ? "night" : "", live && said.tone === "alarm" ? "alarm" : "", !live || at || (st && said.tone !== "alarm") ? "then" : ""].filter(Boolean).join(" ");
@@ -1389,10 +1390,23 @@ class SimpleStatusCard extends HTMLElement {
     line.setAttribute("aria-valuetext", !live ? clock(T, w.tz, o) : e ? label(e, false, w.tz, { ...o, now }).join(", ") : `Now, ${clock(now, w.tz, o)}`);
   }
 
-  /** "All is well." unfolded: what was looked at, and what it showed. */
-  _checked(said) {
+  /** What did not happen, and why (see didnt): asked when what was checked is opened, and anew while it stays open. A moment later it leads the list: it is what a finger came for, and a low screen shows the first lines only. */
+  _unsaid(said, now, off) {
+    const x = (this._why ||= { at: 0, rows: [], busy: false, open: false }), w = this._world, open = this._view.open === "checked", fresh = open && !x.open;
+    x.open = open;
+    if (!open || off || said.tone === "alarm") return;
+    if (fresh && now - x.at > 30) x.rows = []; // (what was so a while ago is not shown first)
+    if (!x.busy && now - x.at > 30) {
+      x.busy = true;
+      didnt(this._hass, w, { now, loose: said.loose, home: !said.away, guarded: said.guarded, h12: w.opts.h24 !== true }).catch(() => []).then((rows) => { x.busy = false; x.at = Date.now() / 1000; if (rows.length || x.rows.length) { x.rows = rows; this._refresh(); } });
+    }
+    said.didnt = x.rows.filter((r) => still(w, r, now, this._hass.states));
+  }
+  _missing(said) { return (said.didnt || []).map((d) => `<li class="${d.no ? "no" : ""}"><em>${d.no ? "!" : "·"}</em><span>${this._bits([{ t: d.what, k: d.key, no: d.no }, `${d.text}${d.why ? `: ${d.why}` : ""}`], !this._stale)}</span></li>`).join(""); }
+  /** "All is well." unfolded: what was looked at, and what it showed. apart: what did not happen is put where the look wants it. */
+  _checked(said, apart = false) {
     const live = !this._stale; // (as it stood: read, not used)
-    let h = `<ul class="list">`;
+    let h = `<ul class="list">${apart ? "" : this._missing(said)}`;
     // Who is home and how warm it is stand over the sentence; what is on, under it; and what is watched is counted in the
     // rows themselves. What is left: the doors, the sensors, and whether anything is on that should not be.
     if (said.people && (!said.who || /^\d/.test(said.who))) h += `<li><em>·</em><span>${esc(said.people)}</span></li>`;
@@ -1480,6 +1494,7 @@ class SimpleStatusCard extends HTMLElement {
   /** One call of a fix, as a service of Home Assistant. */
   _call(c) {
     const hass = this._hass, u = this._world.byKey.get(c.key), e = c.entity;
+    if (c.how === "on") return c.scene ? hass.callService("scene", "turn_on", { entity_id: c.scene }) : hass.callService("light", "turn_on", { entity_id: c.lamps });
     if (c.how === "lock") return hass.callService("lock", "lock", { entity_id: e });
     if (c.how === "shut") return e.startsWith("valve.") ? hass.callService("valve", "close_valve", { entity_id: e }) : hass.callService("homeassistant", "turn_off", { entity_id: e });
     if (c.how === "close") return e.startsWith("valve.") ? hass.callService("valve", "close_valve", { entity_id: e }) : hass.callService("cover", "close_cover", { entity_id: e });
@@ -1506,7 +1521,7 @@ class SimpleStatusCard extends HTMLElement {
     v.armed = null; v.note = ""; v.more = null; v.waits.push(x);
     for (const c of x.calls) {
       // A light or TV that falls silent on being switched off has answered: it leaves the sentence at once.
-      const u = w.byKey.get(c.key); if (u) w.pressed(u, Date.now() / 1000);
+      const u = w.byKey.get(c.key); if (u && c.how !== "on") w.pressed(u, Date.now() / 1000);
       Promise.resolve().then(() => this._call(c)).then(() => { c.until = performance.now() + patience([c]) * 1000; }, () => {
         c.failed = true;
         // A lock that wants its code: Home Assistant's own dialog asks for it.
